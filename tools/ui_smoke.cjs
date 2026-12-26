@@ -1,0 +1,106 @@
+// Optional browser checks. Pass a running local workbench URL. No live EDA reads.
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const root = path.resolve(__dirname, '..');
+const file = name => path.join(root, 'examples', 'phase2', name+'.json');
+
+async function test() {
+  const address = new URL(process.argv[2]);
+  assert.equal(address.protocol, 'http:');
+  assert.equal(address.hostname, '127.0.0.1');
+  const options = {headless:true};
+  if(process.env.EEMIND_CHROME) options.executablePath = process.env.EEMIND_CHROME;
+  const browser = await chromium.launch(options);
+  try {
+    const page = await browser.newPage({viewport:{width:1440,height:960}});
+    const errors = [];
+    page.on('pageerror', err=>errors.push(err.message));
+    page.setDefaultTimeout(7000);
+    const click = sel=>page.locator(sel).first().click();
+    const count = sel=>page.locator(sel).count();
+    const wait = sel=>page.waitForSelector(sel);
+    const ready = ()=>page.locator('#busy').waitFor({state:'hidden'});
+    const capture = async name=>{
+      if (process.env.EEMIND_SCREENSHOTS==='1') {
+        await page.screenshot({path:path.join(root,'artifacts',name+'.png'),fullPage:true});
+      }
+    };
+    await page.goto(address.origin);
+    await wait('#content:not([hidden])');
+    assert.equal(await count('#rows .error'),2);
+    assert.equal(await count('.padlock.closed'),2);
+    await capture('workbench-before');
+    await click('#filters .error');
+    assert.equal(await count('#rows tr'),2);
+    await click('#rows tr');
+    await wait('tr.chosen');
+    await click('#solve');
+    await wait('#outcome.ok');
+    assert.equal(await count('#rows .no_conflict'),4);
+    await page.mouse.move(0,0);
+    await capture('workbench-after');
+    await click('#exports');
+    assert.equal(await count('.export'),8);
+    for(const link of await page.locator('.export').all()){
+      const url = new URL(await link.getAttribute('href'), address.origin);
+      assert.equal(url.origin,address.origin);
+      const res = await page.request.get(url.href);
+      assert.equal(res.status(),200);
+      if (url.pathname.endsWith('/solved.json')){
+        assert.deepEqual((await res.json()).wires, JSON.parse(fs.readFileSync(file('rewired'))).wires);
+      }
+    }
+    await click('#close');
+    await click('[data-view=old]');
+    await click('[data-lock="1"]');
+    await click('#solve');
+    await wait('#outcome.bad');
+    assert.match(await page.locator('#outcome').innerText(),/UART RX/);
+    await click('#exports');
+    assert.equal(await count('[href$="wiring.csv"]'),0);
+    await click('#close');
+
+    const items=await count('[data-case]');
+    assert.equal(items,14);
+    for(let i=0; i<items; i++) {
+      await click('[data-case="'+i+'"]');
+      await ready();
+      assert.equal(await count('#notice:not([hidden])'),0);
+      assert.equal(await count('#canvas .graph'),1);
+    }
+    await page.fill('#search','电流');
+    await click('[data-case]');
+    await wait('#pair');
+    await click('[data-lock="0"]');
+    await page.selectOption('#pair','1');
+    assert.equal(await count('.closed'),1);
+    await page.selectOption('#pair','0');
+    assert.equal(await count('.closed'),0);
+
+    await click('#open');
+    await page.setInputFiles('#system',file('upgrade'));
+    await page.setInputFiles('#snap',file('boards'));
+    await page.setInputFiles('#config',file('uart-blocked'));
+    await click('#confirm');
+    await wait('#name:text-is("upgrade")');
+    await click('#solve');
+    await wait('#outcome.bad');
+    await click('#scope');
+    await page.selectOption('#lockMode','visual');
+    await click('#confirm');
+    await click('#solve');
+    await wait('#outcome.ok');
+    await page.setViewportSize({width:390,height:844});
+    await wait('svg.graph[viewBox^="0 0 420"]');
+    for(const sel of ['#drawing','.tablewrap','body']){
+      const overflow=await page.locator(sel).evaluate(el=>el.scrollWidth-el.clientWidth);
+      assert.ok(overflow<2,sel+' overflows');
+    }
+    await capture('workbench-mobile');
+    assert.deepEqual(errors,[]);
+    console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, import, mobile layout');
+  } finally { await browser.close(); }
+}
+test().catch(err=>{console.error(err);process.exitCode=1;});

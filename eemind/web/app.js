@@ -27,6 +27,9 @@ document.querySelectorAll('[data-icon]').forEach(n=>n.insertAdjacentHTML('afterb
 const statusText={error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 let cases=[], current, original, solution, after=false, filter='all', focus=-1, pair=0, locks=new Set();
 let zoom=1, constraints=null, timer, working=false;
+const pairLocks = new Map();
+const narrow = matchMedia('(max-width:710px)');
+narrow.onchange = () => { if(original) draw(); };
 const active=()=>after?solution:original;
 const graph=()=>active().graph;
 const ports=()=>scopes(graph())[pair];
@@ -118,10 +121,12 @@ function review(item, source) {
     const value=await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined});
     if(item.custom && !cases.includes(item)) {cases.unshift(item);$('search').value='';}
     item.source=source;
+    const same = item===current && key(value.graph.wires)===key(original.graph.wires);
+    if (!same) pairLocks.clear();
     original=value;
     current=item;
     pair=0; zoom=1; solution=null; after=false; filter='all'; focus=-1;
-    constraints=item.constraints || null;
+    if (!same) constraints=item.constraints || null;
     resetLocks();
     $('empty').hidden=true;
     $('content').hidden=false;
@@ -132,6 +137,11 @@ function review(item, source) {
 function resetLocks() {
   locks=new Set();
   if(!ports())return;
+  if(pairLocks.has(ports().id)){
+    locks=pairLocks.get(ports().id);
+    return;
+  }
+  pairLocks.set(ports().id,locks);
   const facts=new Map(graph().pins.map(p=>[key([p.board,p.ref,p.number]),p.declaration]));
   for (const wire of ports().wires) {
     const [a,b]=wire.map(e=>facts.get(key(e)));
@@ -177,9 +187,16 @@ $('open').onclick=()=>{
 };
 function draw() {
   $('canvas').style.width=zoom*100+'%';
-  $('canvas').innerHTML=diagram(graph(), ports(), locks, focus, after);
+  let shown = locks;
+  if (after || constraints) {
+    const cfg = after ? solution.solution.constraints : JSON.parse(constraints);
+    const fixed = Array.isArray(cfg?.locked) ? cfg.locked : [];
+    shown = new Set((ports()?.wires||[]).filter(w=>fixed.some(pair=>
+      key(w)===key(pair) || key([w[1],w[0]])===key(pair))).map(key));
+  }
+  $('canvas').innerHTML=diagram(graph(), ports(), shown, focus, after || !!constraints, narrow.matches);
   $('fit').textContent=Math.round(zoom*100)+'%';
-  $('locks').innerHTML=icon('lock')+(constraints?'使用导入的约束':`${locks.size} 对锁定${after?'':'　点击锁图标调整'}`);
+  $('locks').innerHTML=icon('lock')+(constraints?'使用自定义约束':`${shown.size} 对锁定${after?'':'　点击锁图标调整'}`);
 }
 function dirty() {
   solution=null; after=false; focus=-1; filter='all';
@@ -245,6 +262,7 @@ $('scope').onclick=()=>{
       } else {
         constraints=null;
         locks=new Set([...document.querySelectorAll('[data-idx]:checked')].map(c=>key(p.wires[+c.dataset.idx])));
+        pairLocks.set(p.id,locks);
       }
       close(); dirty();
     });
@@ -282,7 +300,10 @@ function outcome() {
 $('outcome').onclick=e=>{
   const b=e.target.closest('[data-view]');
   if(!b)return;
-  after=b.dataset.view==='new'; focus=-1; filter='all'; render();
+  after=b.dataset.view==='new'; focus=-1; filter='all';
+  if(!ports()) pair=0;
+  if(!after) resetLocks();
+  render();
 };
 function rows() {
   const review=graph().review;
@@ -318,7 +339,7 @@ $('rows').onclick=e=>{
   if(focus!==-1&&!all.some(related)){say('该项不在跨板导线上，请查看完整报告。');}
   else if(focus!==-1&&!related(ports())){
     pair=all.findIndex(related);
-    if(!after){solution=null;resetLocks();}
+    if(!after)resetLocks();
   }
   render(); $('drawing').scrollIntoView({block:'nearest',behavior:'smooth'});
 };
@@ -333,12 +354,12 @@ function render() {
   $('pairs').innerHTML=all.length>1?`<select aria-label="连接器对" id="pair">${all.map((p,i)=>`<option value="${i}" ${pair===i?'selected':''}>${esc(p.left[0].slice(0,2).join('/')+' ↔ '+p.right[0].slice(0,2).join('/'))}</option>`).join('')}</select>`:'';
   if($('pair')) $('pair').onchange=e=>{
     pair=+e.target.value; focus=-1;
-    if(!after){resetLocks();solution=null;}
+    if(!after)resetLocks();
     render();
   };
   $('full').href=url(active(),'topology.html');
   $('scope').disabled=after;
-  $('solve').disabled=after;
+  $('solve').disabled=after || (!ports() && !constraints);
   $('foot').textContent=(original.source==='eda'?'嘉立创客户端只读采集':'离线网表快照')+
     (current.custom?' · 自定义工程':' · 样例中的电气参数与线束为测试声明')+'　|　图示按针号排列，装配前请核对连接器朝向。';
   outcome();draw();rows();

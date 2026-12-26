@@ -52,13 +52,14 @@ function lockIcon(locked) {
 }
 
 const palette = {no_conflict:'#41d8bf', error:'#ff7775', unknown:'#ffc163'};
-export function diagram(graph, scope, locks, focus, solved) {
+export function diagram(graph, scope, locks, focus, solved, compact) {
   if (!scope) return '<div class="noview">清单中没有导线。请在求解约束中导入端子配对范围。</div>';
   const pins = new Map(graph.pins.map(p=>[key([p.board,p.ref,p.number]), p]));
   const problemsByPin = problems(graph);
   const height = 139 + 42 * scope.left.length;
   const y = i => 130+i*42;
   const selected = new Set((graph.review[focus]?.endpoints || []).map(key));
+  if (compact) return compactDiagram(scope, pins, problemsByPin, locks, selected, solved);
   function board(side, list) {
     const [id,ref] = list[0];
     const project = graph.boards.find(b => b.id===id).project;
@@ -115,4 +116,39 @@ export function diagram(graph, scope, locks, focus, solved) {
   });
   return `<svg class="graph" viewBox="0 0 1024 ${height}" role="group" aria-label="线束拓扑图">
     ${wires.join('')}${board(false,scope.left)}${board(true,scope.right)}${controls.join('')}</svg>`;
+}
+function compactDiagram(scope, pins, byPin, locks, selected, solved) {
+  const y=i=>86+i*48;
+  const h=75+scope.left.length*48;
+  const short=s=>s.length>13?s.slice(0,12)+'…':s;
+  const boards=[scope.left,scope.right].map((list,side)=>{
+    const x=side?268:8;
+    return `<rect x="${x}" y="10" width="144" height="${h-20}" rx="9" fill="#16273d" stroke="#405572"/>
+      <text x="${x+72}" y="34" text-anchor="middle" fill="#fff" font-weight="650" font-size="15">${esc(short(list[0][0]))}</text>
+      <text x="${x+72}" y="53" text-anchor="middle" fill="#adbfda" font-size="12">${esc(short(list[0][1]))}</text>
+      ${list.map((pin,i)=>{
+        const net=pins.get(key(pin)).net||'未命名';
+        const color=palette[byPin.get(key(pin))?.status||'unknown'];
+        return `<g><title>${esc(label(pin)+' · '+net)}</title>
+          <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="4" fill="${color}" opacity="${selected.has(key(pin))?'.18':'0'}"/>
+          <text class="code" x="${x+(side?36:108)}" y="${y(i)+5}" text-anchor="${side?'start':'end'}" fill="#e3eefa">${esc(net.length>10?net.slice(0,9)+'…':net)}</text>
+          <text class="code" x="${x+(side?17:127)}" y="${y(i)+5}" text-anchor="middle" fill="${color}">${esc(pin[2].length>3?'…':pin[2])}</text>
+        </g>`;
+      }).join('')}`;
+  });
+  const wires=scope.wires.map(([a,b],i)=>{
+    const from=y(scope.left.findIndex(p=>key(p)===key(a)));
+    const to=y(scope.right.findIndex(p=>key(p)===key(b)));
+    const {index,status}=byPin.get(key(a))||{index:-1,status:'unknown'};
+    const color=palette[status], locked=locks.has(key([a,b]));
+    const d=`M152 ${from}H185C224 ${from} 218 ${to} 268 ${to}`;
+    return `<g data-row="${index}" class="wire">
+      <path d="${d}" fill="none" stroke="#101d30" stroke-width="9"/>
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" ${status==='no_conflict'?'':'stroke-dasharray="6 4"'}/>
+      <path d="${d}" fill="none" stroke="transparent" stroke-width="18"/></g>
+      ${solved&&!locked?'':`<g class="padlock" transform="translate(181,${from})"
+      ${solved?'':`role="button" aria-label="${locked?'解除锁定':'锁定'} ${esc(label(a))}" aria-pressed="${locked}" tabindex="0" data-lock="${i}"`}>
+      <circle r="18" fill="#132337" stroke="${color}"/><g transform="scale(1.25)" stroke="${locked?'white':'#9ab4cc'}" stroke-width="1.6" fill="none">${lockIcon(locked)}</g></g>`}`;
+  });
+  return `<svg class="graph" viewBox="0 0 420 ${h}" role="group" aria-label="接线拓扑">${boards.join('')}${wires.join('')}</svg>`;
 }

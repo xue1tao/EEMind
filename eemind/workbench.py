@@ -80,6 +80,7 @@ class Workbench:
     def _get(self, key):
         if not isinstance(key, str) or key not in self.sessions:
             raise ValueError("结果已过期，请重新运行审查")
+        self.sessions.move_to_end(key)
         return self.sessions[key]
 
     def artifact(self, key, filename):

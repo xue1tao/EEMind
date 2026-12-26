@@ -165,3 +165,18 @@ textarea{resize:vertical;font-family:Consolas,monospace}
  #drawing{min-height:205px}.results{margin-top:14px}#canvas{min-width:600px}
  #outcome .grow{display:none}.expanded{inset:4px}
 }
+@media(max-width:710px){
+  #canvas{min-width:0}
+  .graph{max-width:580px}
+  .results table,.results tbody{display:block;min-width:0}
+  .results thead{display:none}
+  .results tr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;padding:12px 14px;gap:5px 12px;border-top:1px solid var(--line)}
+  .results td{border:0;padding:0;width:auto}
+  .results td:nth-child(3),.results td:nth-child(4),.results .empty{grid-column:1/-1}
+  .results td:nth-child(5){grid-column:3;grid-row:1}
+  .results td.ends{font-weight:600}
+  .results tr.chosen{box-shadow:inset 3px 0 var(--blue)}
+  .results tr.chosen td:first-child{box-shadow:none}
+  .legend{gap:10px}.legend i{width:13px}
+  #outcome .switch{flex-shrink:0}
+}

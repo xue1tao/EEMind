@@ -81,6 +81,13 @@ class WorkbenchTests(unittest.TestCase):
 
         payload = {"case": "upgrade", "source": "offline"}
         headers = {"X-EEMind": server.token}
+        for path in ("/", "/app.js", "/diagram.js", "/style.css"):
+            status, raw = call(path)
+            self.assertEqual(status, 200)
+            if path == "/":
+                self.assertIn(server.token.encode(), raw)
+                self.assertNotIn(b"__TOKEN__", raw)
+        self.assertEqual(len(json.loads(call("/api/cases")[1])), len(CASES))
         self.assertEqual(call("/api/cases", Host="other")[0], 403)
         self.assertEqual(call("/api/review", payload)[0], 403)
         self.assertEqual(call("/api/review", payload, Origin="https://other.invalid", **headers)[0], 403)
@@ -93,3 +100,12 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(call(base + "topology.html")[0], 200)
         self.assertEqual(call(base + "../boards.json")[0], 404)
         self.assertEqual(call(base + "03-doctor.json")[0], 404)
+
+    def test_repeated_solve_keeps_active_snapshot(self):
+        data = self.work.review(dict(case="upgrade", source="offline"))
+        cfg = read_json(EXAMPLES / "uart-pins.json")
+        for _ in range(18):
+            result = self.work.solve(dict(id=data["id"], constraints=cfg))
+            self.assertEqual(result["solution"]["status"], "solved")
+        self.assertEqual(len(self.work.sessions), 16)
+        self.assertTrue(self.work.artifact(data["id"], "topology.json").exists())
