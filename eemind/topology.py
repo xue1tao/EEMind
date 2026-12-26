@@ -1,0 +1,129 @@
+"""Electrical graph. Board-local nets never join by name across instances."""
+from collections import defaultdict
+from dataclasses import asdict
+import re
+
+from .netlist import pins_for, require_text
+
+
+def check_id(value):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", require_text(value, "board ID")):
+        raise ValueError("Use letters, digits, _ or - for instance IDs")
+    return value
+
+
+def projects(spec):
+    boards = spec.get("boards") if isinstance(spec, dict) else None
+    if not isinstance(boards, list) or not boards:
+        raise ValueError("Expected boards list")
+    ids = set()
+    names = []
+    for board in boards:
+        if not isinstance(board, dict):
+            raise ValueError("Invalid board")
+        key = check_id(board.get("id"))
+        if key in ids:
+            raise ValueError(f"Duplicate board ID {key}")
+        ids.add(key)
+        name = require_text(board.get("project"), "project")
+        if name in (".", "..") or any(c in name for c in "/\\:"):
+            raise ValueError("Expected a project name, not a path")
+        names.append(name)
+    return names
+
+
+def detect(data):
+    """A designator or footprint is evidence for a candidate, never a signal role."""
+    if not isinstance(data, dict) or not isinstance(data.get("components"), dict):
+        raise ValueError("Missing components")
+    result = {}
+    for component in data["components"].values():
+        props = component.get("props") if isinstance(component, dict) else None
+        if not isinstance(props, dict):
+            raise ValueError("Missing component props")
+        ref = require_text(props.get("Designator"), "Designator")
+        footprint = props.get("FootprintName") or ""
+        reasons = []
+        if re.fullmatch(r"(J|CN|P|CON|HDR|X)[0-9]+[A-Z]?", ref, re.I):
+            reasons.append("designator")
+        if re.match(r"^(HDR|CONN?|USB|RJ45|FPC|TERMINAL|SOCKET)[-_]", footprint, re.I):
+            reasons.append("footprint")
+        if reasons:
+            result[ref] = reasons
+    return result
+
+
+def build(spec, snapshots):
+    projects(spec)
+    nodes = {}
+    nets = defaultdict(list)
+    records = []
+    for board in spec["boards"]:
+        key, name = board["id"], board["project"]
+        snap = snapshots.get(name)
+        if not isinstance(snap, dict) or snap.get("name") != name:
+            raise ValueError(f"Missing or mismatched snapshot: {name}")
+        sheet = require_text(snap.get("schematic"), "schematic")
+        data = snap["netlist"]
+        candidates = detect(data)
+        refs = board.get("connectors", sorted(candidates))
+        if not isinstance(refs, list) or not refs or not all(isinstance(r, str) for r in refs):
+            raise ValueError(f"Select at least one connector for {key}")
+        pins = pins_for(data, refs)
+        records.append({"id": key, "project": name, "schematic": sheet,
+                        "pages": snap.get("pages"), "drc_count": len(snap["drc"]) if
+                        isinstance(snap.get("drc"), list) else None,
+                        "candidates": candidates, "selected": sorted(refs),
+                        "selection": "manual" if "connectors" in board else "automatic"})
+        for p in pins:
+            endpoint = (key, p.ref, p.number)
+            nodes[endpoint] = asdict(p)
+            if p.net is not None:
+                nets[(key, sheet, p.net)].append(endpoint)
+
+    # Union by physical connectivity. Isolated unconnected pins start as singletons.
+    parent = {p: p for p in nodes}
+
+    def find(p):
+        while parent[p] != p:
+            parent[p] = parent[parent[p]]
+            p = parent[p]
+        return p
+
+    def join(a, b):
+        parent[find(b)] = find(a)
+
+    for group in nets.values():
+        for p in group[1:]:
+            join(group[0], p)
+
+    links = spec.get("wires", [])
+    if not isinstance(links, list):
+        raise ValueError("Invalid wire list")
+    occupied = set()
+    for wire in links:
+        if not isinstance(wire, list) or len(wire) != 2:
+            raise ValueError("Expected a wire with two endpoints")
+        for endpoint in wire:
+            if (not isinstance(endpoint, list) or len(endpoint) != 3
+                    or not all(isinstance(x, str) for x in endpoint)
+                    or tuple(endpoint) not in nodes):
+                raise ValueError(f"Unknown endpoint {endpoint}")
+            if tuple(endpoint) in occupied:
+                raise ValueError(f"Terminal already occupied: {endpoint}")
+            occupied.add(tuple(endpoint))
+        a, b = map(tuple, wire)
+        if a[0] == b[0]:
+            raise ValueError("Harness wires must cross boards")
+        join(a, b)
+
+    groups = defaultdict(list)
+    for p in sorted(nodes):
+        groups[find(p)].append(list(p))
+    return {"schema": 1, "boards": records,
+            "pins": [{"board": p[0], **nodes[p]} for p in sorted(nodes)],
+            "local_nets": [{"board": key, "schematic": sheet, "net": net,
+                            "pins": [list(p) for p in sorted(pins)]}
+                           for (key, sheet, net), pins in sorted(nets.items())],
+            "wires": links, "groups": sorted(groups.values()),
+            "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}

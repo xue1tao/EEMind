@@ -1,0 +1,74 @@
+{
+  "boards": [
+    {
+      "id": "main",
+      "project": "EEMind-Main"
+    },
+    {
+      "id": "comm",
+      "project": "EEMind-Comm"
+    },
+    {
+      "id": "sensor",
+      "project": "EEMind-Sensor"
+    },
+    {
+      "id": "motor",
+      "project": "EEMind-Motor"
+    },
+    {
+      "id": "power",
+      "project": "EEMind-Power"
+    }
+  ],
+  "wires": [
+    [
+      [
+        "main",
+        "J1",
+        "1"
+      ],
+      [
+        "comm",
+        "J1",
+        "1"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "2"
+      ],
+      [
+        "comm",
+        "J1",
+        "2"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "3"
+      ],
+      [
+        "comm",
+        "J1",
+        "3"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "4"
+      ],
+      [
+        "comm",
+        "J1",
+        "4"
+      ]
+    ]
+  ]
+}
