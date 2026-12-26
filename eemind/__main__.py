@@ -11,26 +11,45 @@ from .topology import build, projects
 from .report import write_report
 from .contracts import read_json
 from .review import review
+from .solver import solve
+from .solution import export_solution
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
 SYSTEM = EXAMPLE.parent / "phase2"
 
 
-def topology(args):
+def analyze(args):
     spec = read_json(args.system)
+    constraints = read_json(args.constraints) if args.mode == "solve" else None
     names = projects(spec)
     if args.from_eda:
-        snapshots, output = capture(args.config, names)
+        snapshots, output = capture(args.config, names, phase=4 if args.mode == "solve" else 2)
     else:
         path = args.snapshots or args.system.with_name("boards.json")
         snapshots = read_json(path)
         output = None
-    graph = build(spec, snapshots)
-    graph["review"] = review(graph)
     if output is None:
         from datetime import datetime
-        output = Path("artifacts") / datetime.now().strftime("replay-%Y%m%d-%H%M%S-%f")
+        prefix = "solve" if args.mode == "solve" else "replay"
+        output = Path("artifacts") / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
         output.mkdir(parents=True)
+    if args.mode == "solve":
+        result = solve(spec, snapshots, constraints)
+        export_solution(output, spec, snapshots, result)
+        print("Solution:", (output / "solution.json").resolve())
+        print("Report:", (output / "solution.html").resolve())
+        if result["status"] != "solved":
+            print(result["status"], result["reason"])
+            for code, reason in result.get("issues", {}).items():
+                print(code, reason)
+            return 2 if result["status"] == "unsatisfiable" else 3
+        print("solved | changed:", result["changed"], "added:", result["added"])
+        for row in result["mapping"]:
+            print(row["action"], "/".join(row["left"]), "->", "/".join(row["right"]))
+        print("Verified:", (output / "solved.json").resolve())
+        return 0
+    graph = build(spec, snapshots)
+    graph["review"] = review(graph)
     path = output / "topology.json"
     path.write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf8")
     if json.loads(path.read_text(encoding="utf8")) != graph:
@@ -74,8 +93,9 @@ def verify(snapshot, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology"])
-    parser.add_argument("--system", type=Path, default=SYSTEM / "system.json")
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve"])
+    parser.add_argument("--system", type=Path)
+    parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -83,12 +103,17 @@ def main():
     parser.add_argument("--config", type=Path,
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
-    if args.mode == "topology":
+    if args.mode == "solve" and (not args.system or not args.constraints):
+        parser.error("solve requires --system and --constraints")
+    if args.constraints and args.mode != "solve":
+        parser.error("--constraints requires solve")
+    if args.mode in ("topology", "solve"):
+        args.system = args.system or SYSTEM / "system.json"
         try:
-            return topology(args)
+            return analyze(args)
         except (ValueError, OSError, RuntimeError) as exc:
             parser.exit(1, f"Input or capture failed: {exc}\n")
-    if args.from_eda or args.snapshots or args.strict or args.system != SYSTEM / "system.json":
+    if args.from_eda or args.snapshots or args.strict or args.system:
         parser.error("Source selection requires topology mode")
     expected = json.loads((EXAMPLE / "expected.json").read_text(encoding="utf8"))
     if args.mode == "replay":

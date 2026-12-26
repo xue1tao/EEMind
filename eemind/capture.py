@@ -4,11 +4,11 @@ from pathlib import Path
 from .bridge import Bridge, locate_project
 
 
-def capture(config, names):
+def capture(config, names, *, phase=2):
     targets = {name: locate_project(config, name) for name in dict.fromkeys(names)}
     if not targets:
         raise ValueError("No boards requested")
-    bridge = Bridge(next(iter(targets.values()))[0], phase=2)
+    bridge = Bridge(next(iter(targets.values()))[0], phase=phase)
     bridge.probe()
     results = {}
     for name, (_, project) in targets.items():
