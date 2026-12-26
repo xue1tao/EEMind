@@ -16,6 +16,16 @@ python -m eemind ui
 
 ![主控改版示例中两组 UART 接线冲突](docs/workbench-before.png)
 
+## 判断旧线束能否沿用
+
+在「主控改版」示例中点击「版本对比」，以「原版主控」为基线。分别查看旧板原接线、新板沿用旧线束、新板当前接线。工作台支持固定自己的快照作为基线，并可导出变更报告、差异表和通过复验的建议清单。
+
+```powershell
+python -m eemind compare --baseline examples/phase2/uart.json --system examples/phase2/upgrade.json --strict
+```
+
+预期识别 4 个针脚变更、8 个新增针脚和 2 根受影响的原导线。当前清单存在两个 UART 冲突，命令返回 2。查看[版本对比、锁定与变更报告](docs/compare.md)。
+
 ## 用命令行复现主控改版
 
 原版与改版主控的 UART 针序相反。使用相同的四芯线束，再交换通信板一端的 2、3 号针脚，对比三份报告。
