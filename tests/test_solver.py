@@ -7,6 +7,7 @@ from eemind.contracts import read_json
 from eemind.review import review
 from eemind.solver import solve
 from eemind.topology import build
+from tools.solver_benchmark import run as compare_orders
 
 
 EX = Path(__file__).resolve().parents[1] / "examples/phase2"
@@ -37,6 +38,34 @@ class SolverTests(unittest.TestCase):
         self.assertEqual([m["locked"] for m in result["mapping"]], [True, False, False, True])
         self.assertEqual({f["code"] for f in result["before"]}, {"UART-01", "UART-02"})
         self.assertEqual(before, (self.spec, self.config, self.boards))
+
+    def test_exhaustive_minimum_and_ambiguity_oracle(self):
+        report = compare_orders()
+        self.assertEqual([r for r in report["cases"] if not r["ok"]], [])
+        self.assertEqual(report["counts"], dict(solved=87, unsatisfiable=48, unknown=9, failed=0))
+
+    def test_range_cannot_hide_failure_elsewhere(self):
+        self.config = {k: v[1:3] for k, v in self.config.items() if k != "locked"}
+        self.spec["declarations"][3]["range_v"] = [11, 12]
+        result = self.run_case()
+        self.assertEqual(result["status"], "unsatisfiable")
+        self.assertIn("PWR-05", result["issues"])
+
+    def test_partial_harness_preserves_compatible_destination(self):
+        self.spec["wires"] = read("rewired")["wires"][:2]
+        result = self.run_case()
+        self.assertEqual(result["wires"], read("rewired")["wires"])
+        self.assertEqual((result["added"], result["changed"]), (2, 0))
+
+    def test_hall_deficiency_lists_competing_pins(self):
+        self.spec["declarations"][1]["signal"] = "TX"
+        self.spec["declarations"][1]["net"] = "UART_TX"
+        board = self.boards["EEMind-Main-V2"]
+        board["netlist"]["components"]["gge1"]["pinInfoMap"]["2"]["net"] = "UART_TX"
+        result = self.run_case()
+        self.assertEqual(result["status"], "unsatisfiable")
+        self.assertEqual(result["candidates"][1]["right"], result["candidates"][2]["right"])
+        self.assertEqual(result["stats"]["reviews"], 0)
 
     def test_locked_rx_pair_cannot_be_overridden(self):
         self.config = read("uart-blocked")
