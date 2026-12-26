@@ -52,7 +52,9 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
         unit = "项" if any(row.get("kind") == "i2c_bus" for row in results) else "组"
         blocks.append(" ".join(f'<strong class="{k}">{v}　{counts[k]} {unit}</strong>'
                                for k,v in states.items()))
-        blocks.append("<p>只核对已接线端子的声明。未见冲突仅限已实现规则，不代表整机可以上电。"
+        if not graph["wires"]:
+            blocks.append("<p>未声明跨板导线，以下仅有板内检查结果。</p>")
+        blocks.append("<p>按已接线端子和显式声明的设备核对。未见冲突仅限已实现规则，不代表整机可以上电。"
                       "点击组号查看组内全部针脚。</p>")
         rows = []
         for row in sorted(results, key=lambda r: list(states).index(r["status"])):
@@ -100,7 +102,8 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
         dev_rows = []
         for dev in i2c_devices:
             addr = (f"0x{dev['address']:02X} ({dev['address']})"
-                    if dev.get("address") is not None else "待确认")
+                    if dev.get("address") is not None else
+                    "不适用" if dev["role"] == "controller" else "待确认")
             role = role_names.get(dev.get("role", "target"), dev.get("role"))
             if dev.get("via_mux"):
                 role += f"（经 {dev['via_mux']}）"

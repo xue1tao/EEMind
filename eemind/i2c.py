@@ -21,7 +21,6 @@ def review_i2c_devices(graph, group_rows):
     wired_groups = {group_of[e] for e in wired}
     error_groups = {r["group"] for r in group_rows if r["status"] == "error"}
 
-    inspected = []
     by_bus = defaultdict(list)
     by_sda = defaultdict(list)
     by_scl = defaultdict(list)
@@ -77,7 +76,6 @@ def review_i2c_devices(graph, group_rows):
             "scl_wired": scl_wired,
             "one_wire_only": sda_gid != scl_gid and (sda_wired != scl_wired),
         }
-        inspected.append(info)
         by_bus[(sda_gid, scl_gid)].append(info)
         if sda_gid != scl_gid:
             by_sda[sda_gid].append(info)
@@ -92,6 +90,8 @@ def review_i2c_devices(graph, group_rows):
 
         if sda_gid == scl_gid:
             for item in members:
+                if not item["pins_valid"]:
+                    continue
                 dev = item["dev"]
                 add("error", "I2C-01",
                     f"{item['label']} 的 SDA（{'/'.join(dev['sda'])}）与 SCL（{'/'.join(dev['scl'])}）位于同一连通组 G{sda_gid:02}")
@@ -163,8 +163,7 @@ def review_i2c_devices(graph, group_rows):
                 add("info", "I2C-02",
                     f"同总线已声明目标设备 7 位地址未见冲突（{', '.join(addrs)}）；未检查 10 位地址、上拉阻值与动态寻址")
             else:
-                add("info", "I2C-02",
-                    "该总线未见目标设备地址冲突；未检查 10 位地址、上拉阻值与动态寻址")
+                add("unknown", "I2C-06", "仅声明了控制端，缺少可核对地址的目标设备")
 
         status = ("error" if any(f["level"] == "error" for f in findings) else
                   "unknown" if any(f["level"] == "unknown" for f in findings) else

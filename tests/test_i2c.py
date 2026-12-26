@@ -134,6 +134,32 @@ class I2CAddressReviewTests(unittest.TestCase):
         rows = review(build(spec, boards or self.boards))
         return [r for r in rows if r.get("kind") == "i2c_bus"]
 
+    def test_misbound_scl_is_not_evidence_of_a_short(self):
+        self.conflict["i2c_devices"][0]["scl"] = ["sensor_a", "J2", "2"]
+        rows = self.bus_rows(self.conflict)
+        codes = {f["code"] for r in rows for f in r["findings"]}
+        self.assertIn("I2C-04", codes)
+        self.assertNotIn("I2C-01", codes)
+
+    def test_controller_only_has_no_address_evidence(self):
+        for dev in self.ok["i2c_devices"]:
+            dev["role"] = "controller"
+            dev.pop("address", None)
+        self.assertEqual(self.bus_rows(self.ok)[0]["status"], "unknown")
+
+    def test_local_bus_does_not_replace_cross_board_review(self):
+        self.ok["wires"] = []
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "local.json"
+            path.write_text(json.dumps(self.ok), encoding="utf8")
+            proc = subprocess.run(
+                [sys.executable, "-X", "utf8", "-m", "eemind", "topology",
+                 "--system", str(path), "--snapshots", str(EX / "boards.json"), "--strict"],
+                cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)},
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 3, proc.stderr)
+
     def test_same_bus_same_address_reports_conflict(self):
         buses = self.bus_rows(self.conflict)
         self.assertEqual(len(buses), 1)
