@@ -4,6 +4,7 @@ from dataclasses import asdict
 import re
 
 from .netlist import pins_for, require_text
+from .interfaces import annotate
 
 
 def check_id(value):
@@ -120,8 +121,9 @@ def build(spec, snapshots):
     groups = defaultdict(list)
     for p in sorted(nodes):
         groups[find(p)].append(list(p))
-    return {"schema": 1, "boards": records,
-            "pins": [{"board": p[0], **nodes[p]} for p in sorted(nodes)],
+    pins = [{"board": p[0], **nodes[p]} for p in sorted(nodes)]
+    interfaces = annotate(pins)
+    return {"schema": 2, "boards": records, "interfaces": interfaces, "pins": pins,
             "local_nets": [{"board": key, "schematic": sheet, "net": net,
                             "pins": [list(p) for p in sorted(pins)]}
                            for (key, sheet, net), pins in sorted(nets.items())],
