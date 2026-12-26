@@ -33,17 +33,61 @@ p{color:#516377}div{overflow:auto;background:white;border:1px solid #dce5ea;bord
 table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
 th,td{padding:9px 14px;border-bottom:1px solid #edf1f5}th{background:#17354f;color:white}
 a{color:#006f64;font-weight:bold}details{padding:10px 16px;background:white;border-bottom:1px solid #dce5ea}
-summary{cursor:pointer}details:target{background:#d4f6ea;scroll-margin:38vh}tr:hover{background:#edf8ff}
+summary{cursor:pointer}details:target{background:#d4f6ea;scroll-margin:25vh}tr:hover{background:#edf8ff}
+strong{display:inline-block;padding:3px 10px;border-radius:6px;background:#e8eef4}
+.error{color:#a52521;background:#ffebe7}.unknown{color:#824709;background:#fff1d2}
+.no_conflict{color:#00685d;background:#d4f6ea}header{border-bottom:2px solid #148374;padding:14px 0}
+td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:6em}
+small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
+@media(max-width:680px){body{padding:5%}h1{font-size:23px}th,td{padding:9px}}
 @media print{body{background:white;padding:0}div{overflow:visible}th{color:#142e42}tr{break-inside:avoid}}
 </style><body id="top"><header>EEMind</header><h1>多板连接清单</h1>"""]
     blocks.append(f'<p>{len(graph["boards"])} 个板卡实例，{len(pins)} 个针脚，'
                   f'{len(graph["local_nets"])} 个板内网络，{len(graph["wires"])} 根声明导线，'
                   f'{len(graph["groups"])} 个连通组。缺少网络名的针脚共 {len(graph["unresolved"])} 个。</p>')
-    blocks.append("<p>点击组号可定位连接路径。线束来自输入清单，电压、电流和通信方向尚未审查。</p>")
-    rows = [(text(b["id"]), text(b["project"]), text(", ".join(b["selected"])),
+    states = {"error":"冲突", "unknown":"待确认", "no_conflict":"未见冲突"}
+    results = graph.get("review", [])
+    if results:
+        counts = {k:sum(row["status"] == k for row in results) for k in states}
+        blocks.append(" ".join(f'<strong class="{k}">{v}　{counts[k]} 组</strong>'
+                               for k,v in states.items()))
+        blocks.append("<p>只核对已接线端子的声明。未见冲突仅限已实现规则，不代表整机可以上电。"
+                      "点击组号查看组内全部针脚。</p>")
+        rows = []
+        for row in sorted(results, key=lambda r: list(states).index(r["status"])):
+            status = row["status"]
+            badge = f'<strong class="{status}">{states[status]}</strong>'
+            why = "<br>".join(text(f["code"]+"　"+f["reason"]) for f in row["findings"])
+            ends = "<br>".join(terminal(e)+"　"+text(pins[tuple(e)]["net"]) for e in row["endpoints"])
+            rows.append((link(row["endpoints"][0]), badge, ends, why or "已核对声明"))
+        blocks.append(panel("跨板检查", ["组号","结果","线束端点与网络","依据或待办"], rows))
+    else:
+        blocks.append("<p>本报告没有跨板检查结果。</p>")
+    rows = [(text(b["id"]), text(b["project"]), text(", ".join(b.get("pages") or [])),
+             text(", ".join(b["selected"])),
              "自动候选" if b["selection"] == "automatic" else "手动指定", text(b["drc_count"]))
             for b in graph["boards"]]
-    blocks.append(panel("板卡与连接器", ["实例","工程","位号","来源","原理图 DRC 条目"], rows))
+    blocks.append(panel("板卡与连接器", ["实例","工程","图页","位号","来源","原理图 DRC 条目"], rows))
+    if graph.get("interfaces"):
+        rows = []
+        for bus in graph["interfaces"]:
+            members = "　".join(text(m["number"]+" "+m["signal"]) for m in bus["members"])
+            notes = [label + text(", ".join(bus[k])) for k,label in
+                     [("missing","未识别 "), ("duplicates","重复 ")] if bus[k]]
+            rows.append((terminal([bus["board"],bus["ref"]]),text(bus["bus"]), members,
+                         "<br>".join(notes) or "—"))
+        blocks.append(panel("接口候选", ["实例 / 位号", "类型", "针号和信号", "名称线索"], rows))
+    declared = []
+    for endpoint,pin in pins.items():
+        fact = pin.get("declaration")
+        if not fact:
+            continue
+        state = {"declared":"已声明","stale":"已过期","conflict":"与名称冲突"}[fact["status"]]
+        bounds = text(fact["range_v"])+" V" if "range_v" in fact else "—"
+        declared.append((terminal(endpoint), state, text(fact["net"]), text(fact["protocol"]+" "+fact["signal"]),
+                         bounds, text(fact["source"])))
+    if declared:
+        blocks.append(panel("端子声明", ["端点","状态","绑定网络","角色","电压范围","来源"], declared))
     rows = [(terminal(a), text(pins[tuple(a)]["net"]), terminal(b), text(pins[tuple(b)]["net"]), link(a))
             for a,b in graph["wires"]]
     blocks.append(panel("跨板线束", ["端点 A","网络 A","端点 B","网络 B","组号"], rows)
@@ -54,9 +98,10 @@ summary{cursor:pointer}details:target{background:#d4f6ea;scroll-margin:38vh}tr:h
         label = " ↔ ".join(f"{text(b)} / {text(n)}" for b,n in nets)
         detail = "<br>".join(terminal(p) for p in group)
         blocks.append(f'<details id="g{i}"><summary>G{i:02}　{label}　({len(group)} 针)</summary>{detail}</details>')
-    rows = [(terminal(p), text(v["name"]), text(v["net"]), text(v["supplier_part"]), link(p))
+    rows = [(terminal(p), text(v.get("page")), text(v["name"]), text(v["net"]), text(v["supplier_part"]), link(p),
+             {"candidate":"候选", "ambiguous":"命名冲突", "unknown":"待确认"}[v.get("hint",{}).get("status","unknown")])
             for p,v in pins.items()]
-    blocks.append(panel("逐针索引", ["实例 / 位号 / 针号","针名","板内网络","物料号","组号"], rows))
+    blocks.append(panel("逐针索引", ["实例 / 位号 / 针号","图页","针名","板内网络","物料号","组号","识别"], rows))
     return "\n".join(blocks) + '<p><a href="#top">回到顶部</a></p></body></html>'
 
 

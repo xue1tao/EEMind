@@ -1,0 +1,96 @@
+{
+  "boards": [
+    {
+      "id": "main",
+      "project": "EEMind-Main"
+    },
+    {
+      "id": "comm",
+      "project": "EEMind-Comm"
+    }
+  ],
+  "wires": [
+    [
+      ["main","J1","1"],
+      ["comm","J1","1"]
+    ],
+    [
+      ["main","J1","2"],
+      ["comm","J1","2"]
+    ],
+    [
+      ["main","J1","3"],
+      ["comm","J1","3"]
+    ],
+    [
+      ["main","J1","4"],
+      ["comm","J1","4"]
+    ]
+  ],
+  "declarations": [
+    {
+      "endpoint": ["main","J1","1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · EEMind-Main 接口约定"
+    },
+    {
+      "endpoint": ["main","J1","2"],
+      "net": "UART_TX",
+      "protocol": "UART",
+      "signal": "TX",
+      "source": "测试假设 · EEMind-Main 接口约定"
+    },
+    {
+      "endpoint": ["main","J1","3"],
+      "net": "UART_RX",
+      "protocol": "UART",
+      "signal": "RX",
+      "source": "测试假设 · EEMind-Main 接口约定"
+    },
+    {
+      "endpoint": ["main","J1","4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "source": "测试假设 · EEMind-Main 接口约定",
+      "range_v": [
+        3.2,
+        3.4
+      ]
+    },
+    {
+      "endpoint": ["comm","J1","1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · EEMind-Comm 接口约定"
+    },
+    {
+      "endpoint": ["comm","J1","2"],
+      "net": "UART_RX",
+      "protocol": "UART",
+      "signal": "RX",
+      "source": "测试假设 · EEMind-Comm 接口约定"
+    },
+    {
+      "endpoint": ["comm","J1","3"],
+      "net": "UART_TX",
+      "protocol": "UART",
+      "signal": "TX",
+      "source": "测试假设 · EEMind-Comm 接口约定"
+    },
+    {
+      "endpoint": ["comm","J1","4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "source": "测试假设 · EEMind-Comm 接口约定",
+      "range_v": [
+        3,
+        3.6
+      ]
+    }
+  ]
+}

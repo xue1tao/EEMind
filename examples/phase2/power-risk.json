@@ -1,0 +1,16 @@
+{
+  "boards": [
+    {"id": "power", "project": "EEMind-Power"},
+    {"id": "sensor", "project": "EEMind-Sensor"}
+  ],
+  "wires": [
+    [["power","J1","1"], ["sensor","J1","1"]],
+    [["power","J1","2"], ["sensor","J1","4"]]
+  ],
+  "declarations": [
+    {"endpoint":["power","J1","1"],"net":"GND","protocol":"POWER","signal":"GND","source":"测试假设，电源板地"},
+    {"endpoint":["sensor","J1","1"],"net":"GND","protocol":"POWER","signal":"GND","source":"测试假设，传感器地"},
+    {"endpoint":["power","J1","2"],"net":"VCC_12V","protocol":"POWER","signal":"SOURCE","range_v":[11.4,12.6],"source":"故障注入，假设输出范围"},
+    {"endpoint":["sensor","J1","4"],"net":"VCC_3V3","protocol":"POWER","signal":"SINK","range_v":[3.0,3.6],"source":"故障注入，假设输入范围"}
+  ]
+}

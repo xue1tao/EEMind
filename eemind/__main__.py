@@ -10,6 +10,7 @@ from .capture import capture
 from .topology import build, projects
 from .report import write_report
 from .contracts import read_json
+from .review import review
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
 SYSTEM = EXAMPLE.parent / "phase2"
@@ -25,6 +26,7 @@ def topology(args):
         snapshots = read_json(path)
         output = None
     graph = build(spec, snapshots)
+    graph["review"] = review(graph)
     if output is None:
         from datetime import datetime
         output = Path("artifacts") / datetime.now().strftime("replay-%Y%m%d-%H%M%S-%f")
@@ -38,6 +40,18 @@ def topology(args):
     print("Boards:", len(graph["boards"]), "pins:", len(graph["pins"]),
           "local nets:", len(graph["local_nets"]), "wires:", len(graph["wires"]),
           "groups:", len(graph["groups"]), "unresolved:", len(graph["unresolved"]))
+    errors = sum(r["status"] == "error" for r in graph["review"])
+    unknown = sum(r["status"] == "unknown" for r in graph["review"])
+    print("Reviewed groups:", len(graph["review"]), "errors:", errors, "unknown:", unknown)
+    for row in graph["review"]:
+        for item in row["findings"]:
+            print(f"G{row['group']:02} {item['code']} {item['reason']}")
+    if args.strict:
+        if errors:
+            return 2
+        if unknown or not graph["review"]:
+            return 3
+    return 0
 
 
 def verify(snapshot, expected):
@@ -58,6 +72,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["replay", "live", "topology"])
     parser.add_argument("--system", type=Path, default=SYSTEM / "system.json")
+    parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
     source.add_argument("--snapshots", type=Path)
@@ -68,8 +83,8 @@ def main():
         try:
             return topology(args)
         except (ValueError, OSError, RuntimeError) as exc:
-            parser.error(str(exc))
-    if args.from_eda or args.snapshots or args.system != SYSTEM / "system.json":
+            parser.exit(1, f"Input or capture failed: {exc}\n")
+    if args.from_eda or args.snapshots or args.strict or args.system != SYSTEM / "system.json":
         parser.error("Source selection requires topology mode")
     expected = json.loads((EXAMPLE / "expected.json").read_text(encoding="utf8"))
     if args.mode == "replay":
@@ -94,4 +109,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
