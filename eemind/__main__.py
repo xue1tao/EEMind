@@ -9,19 +9,20 @@ from .netlist import pins_for, check_connections
 from .capture import capture
 from .topology import build, projects
 from .report import write_report
+from .contracts import read_json
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
 SYSTEM = EXAMPLE.parent / "phase2"
 
 
 def topology(args):
-    spec = json.loads(args.system.read_text(encoding="utf-8-sig"))
+    spec = read_json(args.system)
     names = projects(spec)
     if args.from_eda:
         snapshots, output = capture(args.config, names)
     else:
         path = args.snapshots or args.system.with_name("boards.json")
-        snapshots = json.loads(path.read_text(encoding="utf-8-sig"))
+        snapshots = read_json(path)
         output = None
     graph = build(spec, snapshots)
     if output is None:
@@ -64,7 +65,10 @@ def main():
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
     if args.mode == "topology":
-        return topology(args)
+        try:
+            return topology(args)
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.error(str(exc))
     if args.from_eda or args.snapshots or args.system != SYSTEM / "system.json":
         parser.error("Source selection requires topology mode")
     expected = json.loads((EXAMPLE / "expected.json").read_text(encoding="utf8"))

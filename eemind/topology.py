@@ -5,6 +5,7 @@ import re
 
 from .netlist import pins_for, require_text
 from .interfaces import annotate
+from .contracts import attach
 
 
 def check_id(value):
@@ -44,6 +45,8 @@ def detect(data):
             raise ValueError("Missing component props")
         ref = require_text(props.get("Designator"), "Designator")
         footprint = props.get("FootprintName") or ""
+        if not isinstance(footprint, str):
+            raise ValueError(f"Invalid footprint for {ref}")
         reasons = []
         if re.fullmatch(r"(J|CN|P|CON|HDR|X)[0-9]+[A-Z]?", ref, re.I):
             reasons.append("designator")
@@ -56,6 +59,8 @@ def detect(data):
 
 def build(spec, snapshots):
     projects(spec)
+    if not isinstance(snapshots, dict):
+        raise ValueError("Expected snapshots keyed by project")
     nodes = {}
     nets = defaultdict(list)
     records = []
@@ -65,12 +70,20 @@ def build(spec, snapshots):
         if not isinstance(snap, dict) or snap.get("name") != name:
             raise ValueError(f"Missing or mismatched snapshot: {name}")
         sheet = require_text(snap.get("schematic"), "schematic")
-        data = snap["netlist"]
+        pages = snap.get("pages")
+        if pages is not None and (not isinstance(pages, list) or not pages
+                or not all(isinstance(p, str) and p.strip() for p in pages)
+                or len(set(pages)) != len(pages)):
+            raise ValueError(f"Invalid or duplicate page names in {name}")
+        data = snap.get("netlist")
         candidates = detect(data)
         refs = board.get("connectors", sorted(candidates))
         if not isinstance(refs, list) or not refs or not all(isinstance(r, str) for r in refs):
             raise ValueError(f"Select at least one connector for {key}")
-        pins = pins_for(data, refs)
+        try:
+            pins = pins_for(data, refs)
+        except ValueError as exc:
+            raise ValueError(f"{key}/{name}/{sheet}: {exc}") from exc
         records.append({"id": key, "project": name, "schematic": sheet,
                         "pages": snap.get("pages"), "drc_count": len(snap["drc"]) if
                         isinstance(snap.get("drc"), list) else None,
@@ -123,6 +136,7 @@ def build(spec, snapshots):
         groups[find(p)].append(list(p))
     pins = [{"board": p[0], **nodes[p]} for p in sorted(nodes)]
     interfaces = annotate(pins)
+    attach(pins, spec.get("declarations", []))
     return {"schema": 2, "boards": records, "interfaces": interfaces, "pins": pins,
             "local_nets": [{"board": key, "schematic": sheet, "net": net,
                             "pins": [list(p) for p in sorted(pins)]}

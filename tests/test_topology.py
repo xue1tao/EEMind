@@ -99,6 +99,16 @@ class TopologyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Motor"):
             self.run_graph()
 
+    def test_duplicate_pages(self):
+        self.boards["EEMind-Comm"]["pages"] = ["P1","P1"]
+        with self.assertRaisesRegex(ValueError, "duplicate page names.*Comm"):
+            self.run_graph()
+
+    def test_bad_pin_reports_its_board(self):
+        del self.main["pinInfoMap"]["2"]["net"]
+        with self.assertRaisesRegex(ValueError, "main/EEMind-Main/Schematic1:.*J1.2"):
+            self.run_graph()
+
     def test_refuse_relative_path(self):
         self.spec["boards"][0]["project"] = "../escape"
         with self.assertRaisesRegex(ValueError, "path"):
