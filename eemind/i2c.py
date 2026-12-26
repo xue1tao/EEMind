@@ -19,7 +19,8 @@ def review_i2c_devices(graph, group_rows):
     group_of = {tuple(ep): gid for gid, group in enumerate(graph["groups"], 1) for ep in group}
     wired = {tuple(e) for pair in graph["wires"] for e in pair}
     wired_groups = {group_of[e] for e in wired}
-    error_groups = {r["group"] for r in group_rows if r["status"] == "error"}
+    error_groups = {r["group"] for r in group_rows
+                    if any(f["code"] in ("LINK-01", "I2C-01") for f in r["findings"])}
 
     by_bus = defaultdict(list)
     by_sda = defaultdict(list)
@@ -161,7 +162,7 @@ def review_i2c_devices(graph, group_rows):
             addrs = [_fmt_addr(a) for a in sorted(by_addr)]
             if addrs:
                 add("info", "I2C-02",
-                    f"同总线已声明目标设备 7 位地址未见冲突（{', '.join(addrs)}）；未检查 10 位地址、上拉阻值与动态寻址")
+                    f"同总线已声明目标设备 7 位地址未见冲突（{', '.join(addrs)}）；未检查 10 位地址与动态寻址，上拉见各线说明")
             else:
                 add("unknown", "I2C-06", "仅声明了控制端，缺少可核对地址的目标设备")
 

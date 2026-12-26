@@ -2,6 +2,7 @@
 from .i2c import review_i2c_devices
 from .digital import spi_ports, review_spi, review_gpio
 from .power import review_power
+from .resistors import review_can, review_pullups
 
 
 def review(graph):
@@ -56,6 +57,8 @@ def review(graph):
         elif protocols == {"CAN"}:
             if set(roles) == {"H", "L"}:
                 add("error", "CAN-01", "CAN_H 和 CAN_L 接在同一连通组")
+            elif "H" in roles and len(facts) == len(endpoints):
+                review_can(declared, graph, pins, wired, add)
         elif protocols == {"I2C"}:
             sda = ["/".join(e) for e, f in declared if f["signal"] == "SDA"]
             scl = ["/".join(e) for e, f in declared if f["signal"] == "SCL"]
@@ -64,12 +67,10 @@ def review(graph):
                     f"I2C 的 SDA 与 SCL 接在同一连通组（SDA: {', '.join(sda)}；SCL: {', '.join(scl)}），请核对线序")
             elif len(facts) == len(endpoints):
                 signal = roles[0]
-                if group_id in i2c_device_groups:
-                    add("info", "I2C-02",
-                        f"仅确认同类 I2C ({signal}) 线序未交叉；上拉电阻未检查（设备地址另见 I2C 总线项）")
-                else:
-                    add("info", "I2C-02",
-                        f"仅确认同类 I2C ({signal}) 线序未交叉；设备地址冲突与上拉电阻未检查")
+                addr = "设备地址另见 I2C 总线项" if group_id in i2c_device_groups else "设备地址冲突未检查"
+                pullup = "上拉另列" if any("pullup" in f for f in facts) else "上拉电阻未检查"
+                add("info", "I2C-02", f"仅确认同类 I2C ({signal}) 线序未交叉；{addr}；{pullup}")
+                review_pullups(declared, add)
         elif protocols == {"SPI"}:
             review_spi(declared, ports, len(facts) == len(endpoints), add)
         elif protocols == {"GPIO"}:

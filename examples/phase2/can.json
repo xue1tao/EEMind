@@ -11,11 +11,11 @@
   ],
   "declarations": [
     {"endpoint":["left","J1","1"], "net":"GND", "protocol":"POWER", "signal":"GND", "source":"测试假设"},
-    {"endpoint":["left","J1","2"], "net":"CAN_H", "protocol":"CAN", "signal":"H", "source":"测试假设"},
+    {"endpoint":["left","J1","2"], "net":"CAN_H", "protocol":"CAN", "signal":"H", "can_termination_ohm":120, "source":"测试假设"},
     {"endpoint":["left","J1","3"], "net":"CAN_L", "protocol":"CAN", "signal":"L", "source":"测试假设"},
     {"endpoint":["left","J1","4"], "net":"VCC_5V", "protocol":"POWER", "signal":"SOURCE", "range_v":[4.9,5.1], "source":"测试假设"},
     {"endpoint":["right","J1","1"], "net":"GND", "protocol":"POWER", "signal":"GND", "source":"测试假设"},
-    {"endpoint":["right","J1","2"], "net":"CAN_H", "protocol":"CAN", "signal":"H", "source":"测试假设"},
+    {"endpoint":["right","J1","2"], "net":"CAN_H", "protocol":"CAN", "signal":"H", "can_termination_ohm":120, "source":"测试假设"},
     {"endpoint":["right","J1","3"], "net":"CAN_L", "protocol":"CAN", "signal":"L", "source":"测试假设"},
     {"endpoint":["right","J1","4"], "net":"VCC_5V", "protocol":"POWER", "signal":"SINK", "range_v":[4.75,5.25], "source":"测试假设"}
   ]

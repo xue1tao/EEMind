@@ -96,6 +96,13 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
             if field in fact:
                 bounds += f"<br>{label} {text(fact[field])} mA"
         detail = fact.get("spi_role") or fact.get("drive") or ""
+        if "pullup" in fact:
+            pu = fact["pullup"]
+            resistance = "未装" if pu["ohm"] is None else f"{pu['ohm']} Ω"
+            detail = f"上拉 {resistance} · {pu['rail']} · 允许 {pu['window_ohm']} Ω"
+        if "can_termination_ohm" in fact:
+            r = fact["can_termination_ohm"]
+            detail = "终端未装" if r is None else f"终端 {r} Ω"
         role = " ".join((fact["protocol"], fact["signal"], detail)).strip()
         declared.append((terminal(endpoint), state, text(fact["net"]), text(role),
                          bounds, text(fact["source"])))

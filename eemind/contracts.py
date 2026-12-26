@@ -14,7 +14,7 @@ ROLES = {
     "POWER": {"GND", "SOURCE", "SINK"},
 }
 FIELDS = {"endpoint", "net", "source", "protocol", "signal", "range_v", "spi_role", "drive",
-          "max_current_ma", "load_ma"}
+          "max_current_ma", "load_ma", "pullup", "can_termination_ohm"}
 I2C_DEVICE_FIELDS = {"board", "id", "sda", "scl", "address", "source", "role", "via_mux"}
 I2C_ROLES = {"target", "controller", "mux"}
 
@@ -66,6 +66,20 @@ def attach(pins, declarations):
             if field in item and (signal != role or type(item[field]) is not int
                                   or item[field] < (1 if role == "SOURCE" else 0)):
                 raise ValueError(f"Invalid {field} for {key}")
+        if "can_termination_ohm" in item:
+            value = item["can_termination_ohm"]
+            if proto != "CAN" or signal != "H" or (value is not None and (type(value) is not int or value <= 0)):
+                raise ValueError(f"Invalid can_termination_ohm for {key}")
+        if "pullup" in item:
+            pu = item["pullup"]
+            if proto != "I2C" or not isinstance(pu, dict) or set(pu) != {"ohm", "rail", "window_ohm"}:
+                raise ValueError(f"Invalid pullup for {key}")
+            require_text(pu["rail"], f"{key}.pullup.rail")
+            r, window = pu["ohm"], pu["window_ohm"]
+            if ((r is not None and (type(r) is not int or r <= 0))
+                    or not isinstance(window, list) or len(window) != 2
+                    or not all(type(v) is int and v > 0 for v in window) or window[0] > window[1]):
+                raise ValueError(f"Invalid pullup resistance for {key}")
         if "range_v" in item:
             bounds = item["range_v"]
             if (proto != "POWER" or signal == "GND"
