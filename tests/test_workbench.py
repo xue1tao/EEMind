@@ -1,0 +1,95 @@
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from unittest.mock import patch
+
+from eemind.contracts import read_json
+from eemind.ui import Server
+from eemind.workbench import CASES, EXAMPLES, Workbench
+
+
+class WorkbenchTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        self.work = Workbench(self.path / "config.json", self.path)
+
+    def test_examples(self):
+        for name, *_ in CASES:
+            with self.subTest(case=name):
+                data = self.work.review(dict(case=name, source="offline"))
+                file = self.work.artifact(data["id"], "topology.json")
+                self.assertEqual(read_json(file), data["graph"])
+                self.assertIn("topology.html", data["files"])
+
+    def test_import_solve_and_blocked(self):
+        data = self.work.review(dict(system=(EXAMPLES / "upgrade.json").read_text(encoding="utf8"),
+                                     snapshots=(EXAMPLES / "boards.json").read_text(encoding="utf8"),
+                                     source="offline"))
+        for name, expected in (("uart-pins", "solved"), ("uart-blocked", "unsatisfiable")):
+            result = self.work.solve(dict(id=data["id"], constraints=read_json(EXAMPLES / (name + ".json"))))
+            self.assertEqual(result["solution"]["status"], expected)
+            self.assertEqual("wiring.csv" in result["files"], expected == "solved")
+            self.assertEqual("graph" in result, expected == "solved")
+        self.assertEqual([r["status"] for r in data["graph"]["review"]].count("error"), 2)
+
+    def test_untrusted_paths_and_duplicates(self):
+        for case in ("../boards", "boards", "C:/Windows", None):
+            with self.assertRaises(ValueError):
+                self.work.review(dict(case=case, source="offline"))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.work.review(dict(system='{"boards":[],"boards":[]}', source="offline"))
+        data = self.work.review(dict(case="uart", source="offline"))
+        for file in ("../config.json", "01-invoke.json", "solved.json"):
+            with self.assertRaises(ValueError):
+                self.work.artifact(data["id"], file)
+
+    @patch("eemind.workbench.capture")
+    def test_live_only_on_explicit_project_match_and_once(self, capture):
+        request = dict(case="upgrade", source="eda")
+        with self.assertRaises(ValueError):
+            self.work.review(dict(request, confirmed=["wrong"]))
+        capture.assert_not_called()
+        names = ["EEMind-Main-V2", "EEMind-Comm"]
+        capture.return_value = read_json(EXAMPLES / "boards.json"), self.path
+        data = self.work.review(dict(request, confirmed=names))
+        self.work.solve(dict(id=data["id"], constraints=read_json(EXAMPLES / "uart-pins.json")))
+        capture.assert_called_once_with(self.work.config, names, phase=5)
+
+    def test_http_boundaries(self):
+        server = Server(self.work)
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def call(path, data=None, **headers):
+            conn = HTTPConnection(*server.server_address, timeout=5)
+            try:
+                conn.request("GET" if data is None else "POST", path,
+                             None if data is None else json.dumps(data),
+                             {"Content-Type": "application/json", **headers})
+                response = conn.getresponse()
+                return response.status, response.read()
+            finally:
+                conn.close()
+
+        payload = {"case": "upgrade", "source": "offline"}
+        headers = {"X-EEMind": server.token}
+        self.assertEqual(call("/api/cases", Host="other")[0], 403)
+        self.assertEqual(call("/api/review", payload)[0], 403)
+        self.assertEqual(call("/api/review", payload, Origin="https://other.invalid", **headers)[0], 403)
+        self.assertEqual(call("/api/review", [], **headers)[0], 400)
+        with server.busy:
+            self.assertEqual(call("/api/review", payload, **headers)[0], 409)
+        status, data = call("/api/review", payload, **headers)
+        self.assertEqual(status, 200)
+        base = "/files/" + json.loads(data)["id"] + "/"
+        self.assertEqual(call(base + "topology.html")[0], 200)
+        self.assertEqual(call(base + "../boards.json")[0], 404)
+        self.assertEqual(call(base + "03-doctor.json")[0], 404)

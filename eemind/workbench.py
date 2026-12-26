@@ -1,0 +1,127 @@
+"""Local UI use cases. Only named examples or file contents enter the application."""
+from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from secrets import token_hex
+
+from .capture import capture
+from .contracts import parse_json, read_json
+from .review import review
+from .solution import export_solution, _json
+from .solver import solve
+from .topology import build, projects
+from .report import write_report
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples/phase2"
+CASES = [
+    ("upgrade", "主控改版", "UART"),
+    ("uart", "原版主控", "UART"),
+    ("rewired", "线序修正", "UART"),
+    ("i2c-addr-conflict", "地址冲突", "I²C"),
+    ("i2c-addr-ok", "多总线寻址", "I²C"),
+    ("i2c-addr-incomplete", "地址缺失", "I²C"),
+    ("i2c", "总线直连", "I²C"),
+    ("i2c-swap", "信号交叉", "I²C"),
+    ("spi-swap", "数据线互换", "SPI"),
+    ("spi", "四线直连", "SPI"),
+    ("can", "双端终端", "CAN"),
+    ("power-budget", "电流预算", "电源"),
+    ("power-risk", "电压越界", "电源"),
+    ("system", "五板拓扑", "系统"),
+]
+FILES = ("topology.html", "topology.json", "solution.html", "solution.json",
+         "solved.json", "wiring.csv", "before.html", "before.json")
+
+
+def _input(text, name):
+    if not isinstance(text, str):
+        raise ValueError(f"请选择{name} JSON 文件")
+    try:
+        data = parse_json(text)
+    except ValueError as exc:
+        raise ValueError(f"{name}格式有误 · {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{name}必须是 JSON 对象")
+    return data
+
+
+def manifest(request):
+    if "case" in request:
+        name = request["case"]
+        if name not in [c[0] for c in CASES] or "system" in request:
+            raise ValueError("未知示例或输入有歧义")
+        return read_json(EXAMPLES / (name + ".json"))
+    return _input(request.get("system"), "系统清单")
+
+
+@dataclass
+class Session:
+    spec: dict
+    snapshots: dict
+    directory: Path
+    source: str
+
+
+class Workbench:
+    def __init__(self, config, artifacts=Path("artifacts")):
+        self.config = config
+        self.artifacts = artifacts
+        self.sessions = OrderedDict()
+
+    def _save(self, session):
+        key = token_hex(16)
+        self.sessions[key] = session
+        if len(self.sessions) > 16:
+            self.sessions.popitem(last=False)
+        return {"id": key, "source": session.source, "directory": str(session.directory.resolve()),
+                "files": [f for f in FILES if (session.directory / f).is_file()]}
+
+    def _get(self, key):
+        if not isinstance(key, str) or key not in self.sessions:
+            raise ValueError("结果已过期，请重新运行审查")
+        return self.sessions[key]
+
+    def artifact(self, key, filename):
+        if filename not in FILES:
+            raise ValueError("未知产物")
+        folder = self._get(key).directory
+        path = folder / filename
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("产物不存在")
+        return path
+
+    def review(self, request):
+        spec = manifest(request)
+        names = projects(spec)
+        source = request.get("source")
+        if source == "eda":
+            if request.get("confirmed") != names:
+                raise ValueError("请先核对并确认将要读取的嘉立创工程名")
+            snapshots, folder = capture(self.config, names, phase=5)
+        elif source == "offline":
+            snapshots = (read_json(EXAMPLES / "boards.json") if "case" in request
+                         else _input(request.get("snapshots"), "网表快照"))
+            folder = self.artifacts / datetime.now().strftime("ui-%Y%m%d-%H%M%S-%f")
+            folder.mkdir(parents=True)
+        else:
+            raise ValueError("请选择离线快照或嘉立创客户端")
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        write_report(_json(folder / "topology.json", graph))
+        return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph)
+
+    def solve(self, request):
+        original = self._get(request.get("id"))
+        constraints = request.get("constraints")
+        if isinstance(constraints, str):
+            constraints = _input(constraints, "求解约束")
+        result = solve(original.spec, original.snapshots, constraints)
+        folder = original.directory / datetime.now().strftime("solve-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        export_solution(folder, original.spec, original.snapshots, result)
+        response = dict(self._save(Session(original.spec, original.snapshots, folder, original.source)),
+                        solution=result)
+        if result["status"] == "solved":
+            response["graph"] = read_json(folder / "topology.json")
+        return response

@@ -28,9 +28,16 @@ def _unique(pairs):
     return result
 
 
+def parse_json(text):
+    def invalid_number(value):
+        raise ValueError(f"Invalid JSON number {value}")
+
+    return json.loads(text.lstrip("\ufeff"), object_pairs_hook=_unique, parse_constant=invalid_number)
+
+
 def read_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+        return parse_json(path.read_text(encoding="utf-8-sig"))
     except ValueError as exc:
         raise ValueError(f"{path.name}: {exc}") from exc
 
