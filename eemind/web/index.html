@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="eemind" content="__TOKEN__">
+<title>EEMind · 多板线束工作台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <button data-icon="menu" class="icon" id="hamburger" aria-label="工程列表"></button>
+  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#345beb"/><g fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11h8l4-4h5M9 18h17M9 25h8l4 4h5"/><path d="M9 11v14"/></g><g fill="#87faf2"><circle cx="26" cy="7" r="2.6"/><circle cx="26" cy="18" r="2.6"/><circle cx="26" cy="29" r="2.6"/></g></svg>EEMind</div>
+  <span class="product">多板线束工作台</span>
+  <span class="grow"></span><span id="connection"><i></i>本地服务</span>
+  <button data-icon="help" id="help" class="plain">使用指南</button>
+</header>
+<div class="shell">
+  <div id="shade"></div>
+  <aside id="sidebar">
+    <div class="files">
+      <button data-icon="folder" id="open">导入工程</button>
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索工程或协议" aria-label="搜索工程或协议"></label>
+    </div>
+    <nav id="cases" aria-label="工程列表"></nav>
+    <button id="source" class="plain"><span data-icon="database"></span><span>数据来源<b id="sourceName">离线快照</b></span><span data-icon="chevron"></span></button>
+  </aside>
+  <main>
+    <div id="notice" role="alert" hidden></div>
+    <div id="empty">正在载入工程…</div>
+    <div id="content" hidden>
+      <div class="heading">
+        <div><div class="title"><h1 id="name"></h1><span id="tag"></span></div><div id="meta"></div></div>
+        <div class="actions">
+          <button data-icon="scan" id="review">运行审查</button>
+          <button data-icon="route" id="solve" class="primary">求解线束</button>
+          <button data-icon="download" id="exports">导出<span data-icon="down"></span></button>
+        </div>
+      </div>
+      <div id="outcome" hidden></div>
+      <section class="circuit">
+        <div class="bar">
+          <b><span data-icon="nodes"></span>接线拓扑</b>
+          <div id="pairs"></div><div class="grow"></div>
+          <button id="scope" class="plain" data-icon="settings">求解约束</button>
+          <div id="tools">
+            <button class="icon" data-icon="minus" id="minus" aria-label="缩小"></button>
+            <button class="plain" id="fit" title="适应窗口">100%</button>
+            <button class="icon" data-icon="plus" id="plus" aria-label="放大"></button>
+            <button class="icon" data-icon="expand" id="expand" aria-label="展开拓扑"></button>
+          </div>
+        </div>
+        <div id="drawing"><div id="canvas"></div></div>
+        <div class="legend">
+          <span><i></i>未见冲突</span><span><i class="err"></i>冲突</span><span><i class="warn"></i>待确认</span>
+          <div class="grow"></div><span id="locks"></span>
+        </div>
+      </section>
+      <section class="results">
+        <div class="bar"><b><span data-icon="list"></span>审查结果</b><div id="filters"></div>
+          <div class="grow"></div><a id="full" target="_blank" rel="noopener" data-icon="external">完整报告</a>
+        </div>
+        <div class="tablewrap"><table><thead><tr><th>状态</th><th>规则编号</th><th>关联端子</th><th>审查说明</th><th></th></tr></thead>
+        <tbody id="rows"></tbody></table></div>
+      </section>
+      <footer id="foot"></footer>
+    </div>
+  </main>
+</div>
+<dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><span class="grow"></span>
+  <button id="close" class="icon" data-icon="close" aria-label="关闭"></button></div>
+  <div id="body"></div><div class="dialog-actions" id="buttons"></div>
+</dialog>
+<div id="busy" hidden><div><span class="spinner"></span><b id="progress"></b></div></div>
+<div id="toast" role="status" hidden></div>
+</body></html>

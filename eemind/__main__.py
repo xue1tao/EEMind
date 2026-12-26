@@ -93,7 +93,9 @@ def verify(snapshot, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "ui"])
+    parser.add_argument("--port", type=int, help="Loopback port for ui (default: automatic)")
+    parser.add_argument("--no-browser", action="store_true", help="Print UI address without opening a tab")
     parser.add_argument("--system", type=Path)
     parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
@@ -103,6 +105,18 @@ def main():
     parser.add_argument("--config", type=Path,
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
+    if args.mode == "ui":
+        if args.system or args.constraints or args.from_eda or args.snapshots or args.strict:
+            parser.error("Use the UI to select data and constraints")
+        if args.port is not None and not 0 <= args.port <= 65535:
+            parser.error("Invalid port")
+        from .ui import serve
+        try:
+            return serve(args.config, args.port or 0, args.no_browser)
+        except OSError as exc:
+            parser.exit(1, f"Cannot start EEMind UI: {exc}\n")
+    if args.port is not None or args.no_browser:
+        parser.error("--port and --no-browser require ui mode")
     if args.mode == "solve" and (not args.system or not args.constraints):
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":

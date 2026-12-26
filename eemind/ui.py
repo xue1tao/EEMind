@@ -7,7 +7,8 @@ from threading import Lock
 import webbrowser
 
 from .contracts import parse_json
-from .workbench import CASES, Workbench
+from .workbench import CASES, Workbench, manifest
+from .topology import projects
 
 STATIC = Path(__file__).with_name("web")
 ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"),
@@ -61,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {"error": "仅限本机工作台"})
         name = self.path[1:]
         if name == "api/cases":
-            return self.respond(200, CASES)
+            return self.respond(200, [[*c, projects(manifest({"case": c[0]}))] for c in CASES])
         if name in ASSETS:
             file, mime = ASSETS[name]
             raw = (STATIC / file).read_bytes()
