@@ -44,8 +44,10 @@ def topology(args):
     unknown = sum(r["status"] == "unknown" for r in graph["review"])
     print("Reviewed groups:", len(graph["review"]), "errors:", errors, "unknown:", unknown)
     for row in graph["review"]:
+        prefix = (f"I2C({'+'.join(f'G{g:02}' for g in row['groups'])})"
+                  if row.get("kind") == "i2c_bus" else f"G{row['group']:02}")
         for item in row["findings"]:
-            print(f"G{row['group']:02} {item['code']} {item['reason']}")
+            print(f"{prefix} {item['code']} {item['reason']}")
     if args.strict:
         if errors:
             return 2

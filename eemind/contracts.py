@@ -14,6 +14,8 @@ ROLES = {
     "POWER": {"GND", "SOURCE", "SINK"},
 }
 FIELDS = {"endpoint", "net", "source", "protocol", "signal", "range_v"}
+I2C_DEVICE_FIELDS = {"board", "id", "sda", "scl", "address", "source", "role", "via_mux"}
+I2C_ROLES = {"target", "controller", "mux"}
 
 
 def _unique(pairs):
@@ -76,3 +78,67 @@ def attach(pins, declarations):
         else:
             status = "declared"
         pin["declaration"] = {"status": status, **{k: v for k, v in item.items() if k != "endpoint"}}
+
+
+def attach_i2c_devices(pins, devices, board_ids=None):
+    """Validate optional top-level i2c_devices declarations without duplicating per-pin addresses."""
+    if not isinstance(devices, list):
+        raise ValueError("Expected i2c_devices list")
+    index = {(pin["board"], pin["ref"], pin["number"]): pin for pin in pins}
+    boards = set(board_ids) if board_ids is not None else {pin["board"] for pin in pins}
+    seen = set()
+    records = []
+    for item in devices:
+        if not isinstance(item, dict) or set(item) - I2C_DEVICE_FIELDS:
+            raise ValueError(f"Invalid i2c_device fields: {item}")
+        dev_id = require_text(item.get("id"), "i2c_device.id")
+        source = require_text(item.get("source"), f"{dev_id}.source")
+        endpoints = {}
+        for line in ("sda", "scl"):
+            ep = item.get(line)
+            if (not isinstance(ep, list) or len(ep) != 3
+                    or not all(isinstance(s, str) for s in ep) or tuple(ep) not in index):
+                raise ValueError(f"Unknown i2c_device {line} endpoint {ep}")
+            endpoints[line] = ep
+        sda, scl = endpoints["sda"], endpoints["scl"]
+        if sda[0] != scl[0]:
+            raise ValueError(f"i2c_device {dev_id} sda and scl must belong to the same board")
+        if tuple(sda) == tuple(scl):
+            raise ValueError(f"i2c_device {dev_id} sda and scl cannot be the same endpoint")
+        if "board" in item:
+            board = require_text(item.get("board"), f"{dev_id}.board")
+            if board not in boards:
+                raise ValueError(f"Unknown i2c_device board {board}")
+            if board != sda[0]:
+                raise ValueError(f"i2c_device {board}/{dev_id} board does not match endpoints")
+        else:
+            board = sda[0]
+        key = (board, dev_id)
+        if key in seen:
+            raise ValueError(f"Duplicate i2c_device {board}/{dev_id}")
+        seen.add(key)
+        role = item.get("role", "target")
+        if not isinstance(role, str) or role not in I2C_ROLES:
+            raise ValueError(f"Invalid i2c_device role for {board}/{dev_id}")
+        address = item.get("address")
+        if address is not None:
+            if role == "controller":
+                raise ValueError(f"Invalid address for controller i2c_device {board}/{dev_id}")
+            if type(address) is not int or not (0 <= address <= 0x7F):
+                raise ValueError(f"Invalid 7-bit I2C address {address!r} for {board}/{dev_id}")
+        via_mux = item.get("via_mux")
+        if via_mux is not None:
+            require_text(via_mux, f"{board}/{dev_id}.via_mux")
+        record = {
+            "board": board,
+            "id": dev_id,
+            "role": role,
+            "sda": list(sda),
+            "scl": list(scl),
+            "address": address,
+            "source": source,
+        }
+        if via_mux is not None:
+            record["via_mux"] = via_mux
+        records.append(record)
+    return sorted(records, key=lambda d: (d["board"], d["id"]))

@@ -5,7 +5,7 @@ import re
 
 from .netlist import pins_for, require_text
 from .interfaces import annotate
-from .contracts import attach
+from .contracts import attach, attach_i2c_devices
 
 
 def check_id(value):
@@ -163,9 +163,14 @@ def build(spec, snapshots):
     pins = [{"board": p[0], **nodes[p]} for p in sorted(nodes)]
     interfaces = annotate(pins)
     attach(pins, spec.get("declarations", []))
-    return {"schema": 2, "boards": records, "interfaces": interfaces, "pins": pins,
-            "local_nets": [{"board": key, "schematic": sheet, "net": net,
-                            "pins": [list(p) for p in sorted(pins)]}
-                           for (key, sheet, net), pins in sorted(nets.items())],
-            "wires": links, "groups": sorted(groups.values()),
-            "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}
+    i2c_devices = attach_i2c_devices(pins, spec.get("i2c_devices", []),
+                                     board_ids={b["id"] for b in spec["boards"]})
+    result = {"schema": 2, "boards": records, "interfaces": interfaces, "pins": pins,
+              "local_nets": [{"board": key, "schematic": sheet, "net": net,
+                              "pins": [list(p) for p in sorted(pins)]}
+                             for (key, sheet, net), pins in sorted(nets.items())],
+              "wires": links, "groups": sorted(groups.values()),
+              "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}
+    if i2c_devices:
+        result["i2c_devices"] = i2c_devices
+    return result

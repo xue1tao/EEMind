@@ -1,9 +1,19 @@
 """Limited cross-board checks, based on explicit roles, never on hints alone."""
+from .i2c import review_i2c_devices
 
 
 def review(graph):
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wired = {tuple(e) for pair in graph["wires"] for e in pair}
+    i2c_device_endpoints = {
+        tuple(ep)
+        for dev in graph.get("i2c_devices") or []
+        for ep in (dev["sda"], dev["scl"])
+    }
+    i2c_device_groups = {
+        gid for gid, group in enumerate(graph["groups"], 1)
+        if any(tuple(ep) in i2c_device_endpoints for ep in group)
+    }
     rows = []
     for group_id, group in enumerate(graph["groups"], 1):
         endpoints = [e for e in group if tuple(e) in wired]
@@ -51,8 +61,12 @@ def review(graph):
                     f"I2C 的 SDA 与 SCL 接在同一连通组（SDA: {', '.join(sda)}；SCL: {', '.join(scl)}），请核对线序")
             elif len(facts) == len(endpoints):
                 signal = roles[0]
-                add("info", "I2C-02",
-                    f"仅确认同类 I2C ({signal}) 线序未交叉；设备地址冲突与上拉电阻未检查")
+                if group_id in i2c_device_groups:
+                    add("info", "I2C-02",
+                        f"仅确认同类 I2C ({signal}) 线序未交叉；上拉电阻未检查（设备地址另见 I2C 总线项）")
+                else:
+                    add("info", "I2C-02",
+                        f"仅确认同类 I2C ({signal}) 线序未交叉；设备地址冲突与上拉电阻未检查")
         elif protocols == {"POWER"}:
             sources = [f for f in facts if f["signal"] == "SOURCE"]
             sinks = [f for f in facts if f["signal"] == "SINK"]
@@ -76,4 +90,5 @@ def review(graph):
                   "unknown" if any(f["level"] == "unknown" for f in findings) else
                   "no_conflict")
         rows.append({"group": group_id, "endpoints": endpoints, "status": status, "findings": findings})
+    rows.extend(review_i2c_devices(graph, rows))
     return rows
