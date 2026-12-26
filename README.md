@@ -16,6 +16,16 @@ python -m eemind topology --system examples/phase2/rewired.json
 
 预期冲突组数依次为 **0、2、0**。网表来自真实 EDA 接口样板，线束和电气声明来自案例输入。查看[检查范围、端子声明与退出码](docs/review.md)。
 
+## 自动生成最少改线方案
+
+锁定 J1 的地线和供电端，求解器会重新分配另外两根信号线，保留原工程。以下命令预期交换通信板 J1 的第 2、3 针，输出 2 条改动和 0 条新增。
+
+```powershell
+python -m eemind solve --system examples/phase2/upgrade.json --constraints examples/phase2/uart-pins.json
+```
+
+打开终端打印的 `solution.html` 查看逐针改线图、CSV 接线表和改前改后审查。把约束文件换成 `uart-blocked.json` 可复现无解。详见[范围、锁定、复验与独立穷举对照](docs/phase4.md)。
+
 ## 跨板电气审查
 
 已支持 UART、CAN、I²C、SPI、GPIO 和电源的限定规则。运行以下命令，先查看三板共用同一供电轨时的预算缺口，再复现固定案例。第一条命令预期返回 2，报告指出缺口为 50 mA。
@@ -56,7 +66,7 @@ live 需要 Windows、已启动的嘉立创专业版和本地 [EEMind-Main 样�
 
 ## 阶段进度
 
-[第一阶段实测](docs/phase1.md) 与 [接口和架构决策](docs/architecture.md)。当前版本已验证五板联合建模与第六份双图页改版样板。已实现部分跨板检查，线序由清单指定，尚未自动求解。
+[第一阶段实测](docs/phase1.md) 与 [接口和架构决策](docs/architecture.md)。当前版本已验证五板联合建模与第六份双图页改版样板，支持指定范围的点对点线束求解。
 
 首个里程碑要回答一个问题：能否从本地工程中稳定区分连接器的位号、物理针号、引脚名称与实际网络？用 EEMind-Main 的小规模原理图验证，关闭工程后重新读取，逐针核对。详见 [验收表](ACCEPTANCE.md)。
 
