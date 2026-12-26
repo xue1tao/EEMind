@@ -33,20 +33,25 @@ def _topology(output, name, spec, snapshots):
     write_report(_json(output / (name + ".json"), graph))
 
 
-def _csv(path, mapping):
+def write_csv(path, rows):
     def cell(value):
         return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
-    rows = [["左端", "左端信号", "原对端", "新对端", "右端信号", "动作", "锁定"]]
-    for row in mapping:
-        rows.append([cell(x) for x in (label(row["left"]), row["signals"][0], label(row["previous"]),
-                                       label(row["right"]), row["signals"][1], ACTIONS[row["action"]],
-                                       "是" if row["locked"] else "否")])
+    rows = [[cell(value) for value in row] for row in rows]
     with path.open("w", encoding="utf-8-sig", newline="") as file:
         csv.writer(file).writerows(rows)
     with path.open(encoding="utf-8-sig", newline="") as file:
         if list(csv.reader(file)) != rows:
             raise OSError("CSV verification failed")
+
+
+def _csv(path, mapping):
+    rows = [["左端", "左端信号", "原对端", "新对端", "右端信号", "动作", "锁定"]]
+    for row in mapping:
+        rows.append([label(row["left"]), row["signals"][0], label(row["previous"]),
+                     label(row["right"]), row["signals"][1], ACTIONS[row["action"]],
+                     "是" if row["locked"] else "否"])
+    write_csv(path, rows)
 
 
 def _verify_mapping(result, spec):

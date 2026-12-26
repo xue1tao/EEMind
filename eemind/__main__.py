@@ -93,11 +93,13 @@ def verify(snapshot, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "ui"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui"])
+    parser.add_argument("--baseline", type=Path, help="Previous system manifest for compare")
+    parser.add_argument("--baseline-snapshots", type=Path, help="Separate baseline snapshot file")
     parser.add_argument("--port", type=int, help="Loopback port for ui (default: automatic)")
     parser.add_argument("--no-browser", action="store_true", help="Print UI address without opening a tab")
     parser.add_argument("--system", type=Path)
-    parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve")
+    parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve or compare")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -105,6 +107,8 @@ def main():
     parser.add_argument("--config", type=Path,
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
+    if args.mode != "compare" and (args.baseline or args.baseline_snapshots):
+        parser.error("--baseline and --baseline-snapshots require compare")
     if args.mode == "ui":
         if args.system or args.constraints or args.from_eda or args.snapshots or args.strict:
             parser.error("Use the UI to select data and constraints")
@@ -117,6 +121,14 @@ def main():
             parser.exit(1, f"Cannot start EEMind UI: {exc}\n")
     if args.port is not None or args.no_browser:
         parser.error("--port and --no-browser require ui mode")
+    if args.mode == "compare":
+        if not args.baseline or not args.system:
+            parser.error("compare requires --baseline and --system")
+        from .eco import compare_cli
+        try:
+            return compare_cli(args)
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.exit(1, f"Comparison failed: {exc}\n")
     if args.mode == "solve" and (not args.system or not args.constraints):
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
