@@ -57,6 +57,31 @@ def detect(data):
     return result
 
 
+def page_index(snap, data, refs):
+    """Refuse a partial capture instead of treating missing pages as empty."""
+    pages = snap.get("pages") or []
+    by_page = snap.get("pageRefs")
+    if by_page is None and len(pages) < 2:
+        return {ref: pages[0] if pages else None for ref in refs}
+    if not isinstance(by_page, dict) or set(by_page) != set(pages):
+        raise ValueError(f"{snap['name']}: missing or unexpected pageRefs")
+    index = {}
+    for page, parts in by_page.items():
+        if not isinstance(parts, list):
+            raise ValueError(f"Invalid part list on {page}")
+        for ref in parts:
+            require_text(ref, "page designator")
+            if ref in index:
+                raise ValueError(f"Ambiguous designator {ref} on {index[ref]} and {page}")
+            index[ref] = page
+    net_refs = [item["props"]["Designator"] for item in data["components"].values()]
+    if len(net_refs) != len(set(net_refs)) or set(net_refs) != set(index):
+        raise ValueError(f"{snap['name']}: page/netlist mismatch, "
+                         f"missing from netlist {sorted(index.keys() - set(net_refs))}, "
+                         f"missing from pages {sorted(set(net_refs) - index.keys())}")
+    return index
+
+
 def build(spec, snapshots):
     projects(spec)
     if not isinstance(snapshots, dict):
@@ -80,6 +105,7 @@ def build(spec, snapshots):
         refs = board.get("connectors", sorted(candidates))
         if not isinstance(refs, list) or not refs or not all(isinstance(r, str) for r in refs):
             raise ValueError(f"Select at least one connector for {key}")
+        page_of = page_index(snap, data, refs)
         try:
             pins = pins_for(data, refs)
         except ValueError as exc:
@@ -91,7 +117,7 @@ def build(spec, snapshots):
                         "selection": "manual" if "connectors" in board else "automatic"})
         for p in pins:
             endpoint = (key, p.ref, p.number)
-            nodes[endpoint] = asdict(p)
+            nodes[endpoint] = {**asdict(p), "page": page_of[p.ref]}
             if p.net is not None:
                 nets[(key, sheet, p.net)].append(endpoint)
 

@@ -1,4 +1,148 @@
 {
+  "EEMind-Main-V2": {
+    "name": "EEMind-Main-V2",
+    "schematic": "Schematic1",
+    "pages": [
+      "P1",
+      "P2"
+    ],
+    "drc": [],
+    "pageRefs": {
+      "P1": [
+        "J1",
+        "J2"
+      ],
+      "P2": [
+        "J3",
+        "J4"
+      ]
+    },
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "gge1": {
+          "props": {
+            "Designator": "J1",
+            "Supplier Part": "C124378",
+            "Manufacturer Part": "B-2100S04P-A110",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge2": {
+          "props": {
+            "Designator": "J2",
+            "Supplier Part": "C124378",
+            "Manufacturer Part": "B-2100S04P-A110",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge3": {
+          "props": {
+            "Designator": "J3",
+            "Supplier Part": "C124378",
+            "Manufacturer Part": "B-2100S04P-A110",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "SPI1_MOSI"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SPI1_MISO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "SPI1_SCK"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SPI1_CS"
+            }
+          }
+        },
+        "gge4": {
+          "props": {
+            "Designator": "J4",
+            "Supplier Part": "C124378",
+            "Manufacturer Part": "B-2100S04P-A110",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "SPI1_MOSI"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SPI1_MISO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "SPI1_SCK"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SPI1_CS"
+            }
+          }
+        }
+      }
+    }
+  },
   "EEMind-Main": {
     "name": "EEMind-Main",
     "schematic": "Schematic1",

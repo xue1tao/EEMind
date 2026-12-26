@@ -1,5 +1,5 @@
 // Populate only the project created by this run.
-const {id,name,mapping} = __CLI__.args;
+const {id,name,mapping,index=0} = __CLI__.args;
 const d = eda.dmt_Project;
 const deadline = Date.now() + 30000;
 let project, sch;
@@ -15,7 +15,20 @@ if (!sch?.page?.length) throw Error("Default schematic not ready");
 const projectId = project.uuid;
 if (!eda.sys_Environment.isHalfOfflineMode() || !projectId || projectId !== id || project.friendlyName !== name)
   throw Error("Unexpected project");
-const page = sch.page[0];
+let page = sch.page[0];
+if (index === 1 && name === "EEMind-Main-V2" && sch.page.length === 1) {
+  const uuid = await eda.dmt_Schematic.createSchematicPage(sch.uuid);
+  if (!uuid || !await d.waitForReady(undefined, 15000)) throw Error("Cannot create page");
+  const limit = Date.now() + 12000;
+  do {
+    const sheets = await eda.dmt_Schematic.getAllSchematicsInfo();
+    page = sheets.find(s => s.uuid === sch.uuid)?.page.find(p => p.uuid === uuid);
+    if (page) break;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  } while (Date.now() < limit);
+  if (!page) throw Error("New page not found");
+} else if (index !== 0) throw Error("Unexpected page request");
+const refs = index === 0 ? ["J1","J2"] : ["J3","J4"];
 const doc = {projectId,schematicName:sch.name,pageName:page.name};
 const ui = eda.dmt_EditorControl;
 const tab = await ui.openDocument(page.uuid);
@@ -35,12 +48,12 @@ try {
   const shape = await eda.lib_Symbol.getGeometry(selected.symbol.uuid,selected.symbol.libraryUuid);
   if (shape.pins.length !== 4 || shape.pins.some(p => p.side !== "left") ||
       shape.fullBBox.maxX - shape.fullBBox.minX > 100) throw Error("Unexpected symbol");
-  for (const designator of ["J1","J2"]) {
+  for (const designator of refs) {
     const old = await parts.get({...doc,designator});
     if (old.ok || old.error?.code !== "PRIMITIVE_NOT_FOUND") throw Error("Check existing " + designator);
   }
   const ends = [];
-  for (const [designator,x,mirror] of [["J1",430,true],["J2",730,false]]) {
+  for (const [designator,x,mirror] of [[refs[0],430,true],[refs[1],730,false]]) {
     const {primitiveId} = must(await parts.add({...doc,designator,x,y:425,mirror,
       libraryUuid:selected.libraryUuid,name:selected.name}));
     const pins = must(await eda.sch_SourcePin.getGeometry({...doc,primitiveId}));
