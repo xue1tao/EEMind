@@ -92,12 +92,15 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
             continue
         state = {"declared":"已声明","stale":"已过期","conflict":"与名称冲突"}[fact["status"]]
         bounds = text(fact["range_v"])+" V" if "range_v" in fact else "—"
+        for field, label in (("max_current_ma", "可供"), ("load_ma", "负载")):
+            if field in fact:
+                bounds += f"<br>{label} {text(fact[field])} mA"
         detail = fact.get("spi_role") or fact.get("drive") or ""
         role = " ".join((fact["protocol"], fact["signal"], detail)).strip()
         declared.append((terminal(endpoint), state, text(fact["net"]), text(role),
                          bounds, text(fact["source"])))
     if declared:
-        blocks.append(panel("端子声明", ["端点","状态","绑定网络","角色","电压范围","来源"], declared))
+        blocks.append(panel("端子声明", ["端点","状态","绑定网络","角色","电压范围与电流","来源"], declared))
     i2c_devices = graph.get("i2c_devices") or []
     if i2c_devices:
         role_names = {"target": "目标设备", "controller": "控制端", "mux": "多路复用器"}
