@@ -1,4 +1,4 @@
-"""Small, read-only Windows bridge for the phase-one sample."""
+"""Windows CLI transport, verified response logs and owned sessions."""
 from contextlib import contextmanager
 from datetime import datetime
 import json
@@ -35,28 +35,33 @@ def guard_target(project, sessions):
             raise RuntimeError("Project is in use; close it manually before this isolated test")
 
 
-def locate_project(config):
+def project_roots(config):
     roots = json.loads(config.read_text(encoding="utf-8-sig"))["APP_PROJECT_DIR"]
-    if not isinstance(roots, list):
+    if not isinstance(roots, list) or not roots:
         raise ValueError("Invalid APP_PROJECT_DIR")
+    return [Path(item).resolve() for item in roots if Path(item).is_dir()]
+
+
+def locate_project(config, name="EEMind-Main"):
+    if not name or name in (".", "..") or any(c in name for c in "/\\:"):
+        raise ValueError("Expected a local project name")
     matches = []
-    for item in roots:
-        root = Path(item).resolve(strict=True)
-        path = (root / "EEMind-Main" / "EEMind-Main.eprj3").resolve()
+    for root in project_roots(config):
+        path = (root / name / f"{name}.eprj3").resolve()
         if path.is_relative_to(root) and path.is_file() and path.stat().st_size > 0:
             matches.append((root, path))
     if len(matches) != 1:
-        raise ValueError("Expected exactly one EEMind-Main project in APP_PROJECT_DIR")
+        raise ValueError(f"Expected exactly one {name} project in APP_PROJECT_DIR")
     return matches[0]
 
 
 class Bridge:
-    def __init__(self, root):
+    def __init__(self, root, phase=1):
         local = Path(os.environ["LOCALAPPDATA"]) / "Programs/lceda-pro/lceda-pro.exe"
         self.exe = str(local) if local.is_file() else shutil.which("lceda-pro.exe")
         if not self.exe:
             raise FileNotFoundError("Install the JLCEDA Pro desktop CLI")
-        self.run = (root / ".eemind-phase1" / datetime.now().strftime("run-%Y%m%d-%H%M%S-%f")).resolve()
+        self.run = (root / f".eemind-phase{phase}" / datetime.now().strftime("run-%Y%m%d-%H%M%S-%f")).resolve()
         if not self.run.is_relative_to(root):
             raise ValueError("Unsafe log directory")
         self.run.mkdir(parents=True)
@@ -91,17 +96,22 @@ class Bridge:
             self.call(*cmd.split(), "--help")
 
     @contextmanager
-    def isolated(self, project):
+    def isolated(self, project=None):
         before = self.call("session", "list")
-        guard_target(project, before)
-        opened = self.call("open", "--mode", "half_offline", "--headless", "--path", project.as_posix())
+        options = []
+        if project is not None:
+            guard_target(project, before)
+            options = ["--path", project.as_posix()]
+        opened = self.call("open", "--mode", "half_offline", "--headless", *options)
         sid = opened.get("sessionId")
         if not sid or any(s["sessionId"] == sid for s in before):
             raise RuntimeError("No fresh session ID; refusing to close an unowned session")
         try:
             if opened.get("mode") != "HALF_OFFLINE" or opened.get("headless") is not True:
                 raise RuntimeError("Unexpected session mode")
-            if Path(opened.get("path") or "").resolve() != project:
+            if project is None and opened.get("path"):
+                raise RuntimeError("Expected a blank session")
+            if project is not None and Path(opened.get("path") or "").resolve() != project:
                 raise RuntimeError("Unexpected project path")
             yield sid
         finally:
@@ -112,10 +122,13 @@ class Bridge:
                 raise RuntimeError(f"Closure not confirmed: {sid}")
             print("Closed:", sid)
 
+    def invoke(self, sid, script, **params):
+        return self.call("invoke", "--session", sid, "--timeout", "120000",
+                         "--args", json.dumps(params, ensure_ascii=False),
+                         "--code-file", script.resolve().as_posix())
+
     def read(self, project):
         self.probe()
         with self.isolated(project) as sid:
             script = Path(__file__).with_name("read_main.js").resolve()
-            return self.call("invoke", "--session", sid, "--timeout", "120000",
-                             "--args", json.dumps({"path": project.as_posix()}, ensure_ascii=False),
-                             "--code-file", script.as_posix())
+            return self.invoke(sid, script, path=project.as_posix())
