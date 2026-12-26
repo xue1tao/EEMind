@@ -42,14 +42,18 @@ def topology(args):
           "groups:", len(graph["groups"]), "unresolved:", len(graph["unresolved"]))
     errors = sum(r["status"] == "error" for r in graph["review"])
     unknown = sum(r["status"] == "unknown" for r in graph["review"])
-    print("Reviewed groups:", len(graph["review"]), "errors:", errors, "unknown:", unknown)
+    print("Review items:", len(graph["review"]), "errors:", errors, "unknown:", unknown)
+    if not graph["wires"]:
+        print("未声明跨板导线，无法完成跨板检查。")
     for row in graph["review"]:
+        prefix = (f"I2C({'+'.join(f'G{g:02}' for g in row['groups'])})"
+                  if row.get("kind") == "i2c_bus" else f"G{row['group']:02}")
         for item in row["findings"]:
-            print(f"G{row['group']:02} {item['code']} {item['reason']}")
+            print(f"{prefix} {item['code']} {item['reason']}")
     if args.strict:
         if errors:
             return 2
-        if unknown or not graph["review"]:
+        if unknown or not graph["wires"] or not graph["review"]:
             return 3
     return 0
 

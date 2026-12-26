@@ -49,17 +49,25 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
     results = graph.get("review", [])
     if results:
         counts = {k:sum(row["status"] == k for row in results) for k in states}
-        blocks.append(" ".join(f'<strong class="{k}">{v}　{counts[k]} 组</strong>'
+        unit = "项" if any(row.get("kind") == "i2c_bus" for row in results) else "组"
+        blocks.append(" ".join(f'<strong class="{k}">{v}　{counts[k]} {unit}</strong>'
                                for k,v in states.items()))
-        blocks.append("<p>只核对已接线端子的声明。未见冲突仅限已实现规则，不代表整机可以上电。"
+        if not graph["wires"]:
+            blocks.append("<p>未声明跨板导线，以下仅有板内检查结果。</p>")
+        blocks.append("<p>按已接线端子和显式声明的设备核对。未见冲突仅限已实现规则，不代表整机可以上电。"
                       "点击组号查看组内全部针脚。</p>")
         rows = []
         for row in sorted(results, key=lambda r: list(states).index(r["status"])):
             status = row["status"]
             badge = f'<strong class="{status}">{states[status]}</strong>'
             why = "<br>".join(text(f["code"]+"　"+f["reason"]) for f in row["findings"])
-            ends = "<br>".join(terminal(e)+"　"+text(pins[tuple(e)]["net"]) for e in row["endpoints"])
-            rows.append((link(row["endpoints"][0]), badge, ends, why or "已核对声明"))
+            if row.get("kind") == "i2c_bus":
+                ref_links = " / ".join(f'<a href="#g{g}">G{g:02}</a>' for g in row["groups"])
+                ends = "I2C 总线：" + "、".join(text(d) for d in row["devices"])
+                rows.append((ref_links, badge, ends, why or "已核对声明"))
+            else:
+                ends = "<br>".join(terminal(e)+"　"+text(pins[tuple(e)]["net"]) for e in row["endpoints"])
+                rows.append((link(row["endpoints"][0]), badge, ends, why or "已核对声明"))
         blocks.append(panel("跨板检查", ["组号","结果","线束端点与网络","依据或待办"], rows))
     else:
         blocks.append("<p>本报告没有跨板检查结果。</p>")
@@ -88,6 +96,26 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
                          bounds, text(fact["source"])))
     if declared:
         blocks.append(panel("端子声明", ["端点","状态","绑定网络","角色","电压范围","来源"], declared))
+    i2c_devices = graph.get("i2c_devices") or []
+    if i2c_devices:
+        role_names = {"target": "目标设备", "controller": "控制端", "mux": "多路复用器"}
+        dev_rows = []
+        for dev in i2c_devices:
+            addr = (f"0x{dev['address']:02X} ({dev['address']})"
+                    if dev.get("address") is not None else
+                    "不适用" if dev["role"] == "controller" else "待确认")
+            role = role_names.get(dev.get("role", "target"), dev.get("role"))
+            if dev.get("via_mux"):
+                role += f"（经 {dev['via_mux']}）"
+            dev_rows.append((
+                text(f"{dev['board']} / {dev['id']}"),
+                text(role),
+                terminal(dev["sda"]) + " " + link(dev["sda"]),
+                terminal(dev["scl"]) + " " + link(dev["scl"]),
+                text(addr),
+                text(dev["source"]),
+            ))
+        blocks.append(panel("I²C 设备声明", ["实例 / 设备", "角色", "SDA 端点", "SCL 端点", "7 位地址", "来源"], dev_rows))
     rows = [(terminal(a), text(pins[tuple(a)]["net"]), terminal(b), text(pins[tuple(b)]["net"]), link(a))
             for a,b in graph["wires"]]
     blocks.append(panel("跨板线束", ["端点 A","网络 A","端点 B","网络 B","组号"], rows)

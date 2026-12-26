@@ -1,0 +1,218 @@
+{
+  "boards": [
+    {
+      "id": "bus1_a",
+      "project": "EEMind-Sensor"
+    },
+    {
+      "id": "bus1_b",
+      "project": "EEMind-Sensor"
+    },
+    {
+      "id": "bus2_a",
+      "project": "EEMind-Sensor"
+    },
+    {
+      "id": "bus2_b",
+      "project": "EEMind-Sensor"
+    }
+  ],
+  "wires": [
+    [
+      ["bus1_a", "J1", "1"],
+      ["bus1_b", "J1", "1"]
+    ],
+    [
+      ["bus1_a", "J1", "2"],
+      ["bus1_b", "J1", "2"]
+    ],
+    [
+      ["bus1_a", "J1", "3"],
+      ["bus1_b", "J1", "3"]
+    ],
+    [
+      ["bus1_a", "J1", "4"],
+      ["bus1_b", "J1", "4"]
+    ],
+    [
+      ["bus2_a", "J1", "1"],
+      ["bus2_b", "J1", "1"]
+    ],
+    [
+      ["bus2_a", "J1", "2"],
+      ["bus2_b", "J1", "2"]
+    ],
+    [
+      ["bus2_a", "J1", "3"],
+      ["bus2_b", "J1", "3"]
+    ],
+    [
+      ["bus2_a", "J1", "4"],
+      ["bus2_b", "J1", "4"]
+    ]
+  ],
+  "declarations": [
+    {
+      "endpoint": ["bus1_a", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_a", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_a", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_a", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "source": "测试假设 · 总线 1 接口约定",
+      "range_v": [
+        3.2,
+        3.4
+      ]
+    },
+    {
+      "endpoint": ["bus1_b", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_b", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_b", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · 总线 1 接口约定"
+    },
+    {
+      "endpoint": ["bus1_b", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "source": "测试假设 · 总线 1 接口约定",
+      "range_v": [
+        3.0,
+        3.6
+      ]
+    },
+    {
+      "endpoint": ["bus2_a", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_a", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_a", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_a", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "source": "测试假设 · 总线 2 接口约定",
+      "range_v": [
+        3.2,
+        3.4
+      ]
+    },
+    {
+      "endpoint": ["bus2_b", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_b", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_b", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · 总线 2 接口约定"
+    },
+    {
+      "endpoint": ["bus2_b", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "source": "测试假设 · 总线 2 接口约定",
+      "range_v": [
+        3.0,
+        3.6
+      ]
+    }
+  ],
+  "i2c_devices": [
+    {
+      "board": "bus1_a",
+      "id": "U1",
+      "sda": ["bus1_a", "J1", "2"],
+      "scl": ["bus1_a", "J1", "3"],
+      "address": 72,
+      "source": "测试假设 · 总线 1 目标设备 0x48"
+    },
+    {
+      "board": "bus1_b",
+      "id": "U1",
+      "sda": ["bus1_b", "J1", "2"],
+      "scl": ["bus1_b", "J1", "3"],
+      "address": 73,
+      "source": "测试假设 · 总线 1 目标设备 0x49（同总线不同地址）"
+    },
+    {
+      "board": "bus2_a",
+      "id": "MCU",
+      "role": "controller",
+      "sda": ["bus2_a", "J1", "2"],
+      "scl": ["bus2_a", "J1", "3"],
+      "source": "测试假设 · 总线 2 控制端"
+    },
+    {
+      "board": "bus2_b",
+      "id": "U1",
+      "sda": ["bus2_b", "J1", "2"],
+      "scl": ["bus2_b", "J1", "3"],
+      "address": 72,
+      "source": "测试假设 · 总线 2 目标设备 0x48（不同总线同地址）"
+    }
+  ]
+}

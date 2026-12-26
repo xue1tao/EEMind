@@ -1,0 +1,114 @@
+{
+  "boards": [
+    {
+      "id": "sensor_a",
+      "project": "EEMind-Sensor"
+    },
+    {
+      "id": "sensor_b",
+      "project": "EEMind-Sensor"
+    }
+  ],
+  "wires": [
+    [
+      ["sensor_a", "J1", "1"],
+      ["sensor_b", "J1", "1"]
+    ],
+    [
+      ["sensor_a", "J1", "2"],
+      ["sensor_b", "J1", "2"]
+    ],
+    [
+      ["sensor_a", "J1", "3"],
+      ["sensor_b", "J1", "3"]
+    ],
+    [
+      ["sensor_a", "J1", "4"],
+      ["sensor_b", "J1", "4"]
+    ]
+  ],
+  "declarations": [
+    {
+      "endpoint": ["sensor_a", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_a", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_a", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_a", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）",
+      "range_v": [
+        3.2,
+        3.4
+      ]
+    },
+    {
+      "endpoint": ["sensor_b", "J1", "1"],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_b", "J1", "2"],
+      "net": "I2C_SDA",
+      "protocol": "I2C",
+      "signal": "SDA",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_b", "J1", "3"],
+      "net": "I2C_SCL",
+      "protocol": "I2C",
+      "signal": "SCL",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）"
+    },
+    {
+      "endpoint": ["sensor_b", "J1", "4"],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "source": "测试假设 · EEMind-Sensor 接口约定（地址冲突样例）",
+      "range_v": [
+        3.0,
+        3.6
+      ]
+    }
+  ],
+  "i2c_devices": [
+    {
+      "board": "sensor_a",
+      "id": "U1",
+      "sda": ["sensor_a", "J1", "2"],
+      "scl": ["sensor_a", "J1", "3"],
+      "address": 72,
+      "source": "测试假设 · 假设从器件地址 0x48（冲突注入）"
+    },
+    {
+      "board": "sensor_b",
+      "id": "U1",
+      "sda": ["sensor_b", "J1", "2"],
+      "scl": ["sensor_b", "J1", "3"],
+      "address": 72,
+      "source": "测试假设 · 假设从器件地址 0x48（冲突注入）"
+    }
+  ]
+}
