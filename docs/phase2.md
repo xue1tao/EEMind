@@ -16,7 +16,7 @@
 
 ## 输入约定
 
-[system.json](../examples/phase2/system.json) 记录板卡实例和物理线束。[boards.json](../examples/phase2/boards.json) 来自五份 JLCEDA 2.0.0 实测网表，仅保留工程名、原理图、页名、DRC、位号、封装、物料与针脚映射。原始日志留在本地。
+[system.json](../examples/phase2/system.json) 记录板卡实例和物理线束。[boards.json](../examples/phase2/boards.json) 来自五个基础工程及 Main-V2 的 JLCEDA 2.0.0 实测网表，仅保留工程名、原理图、页名、DRC、位号、封装、物料与针脚映射。原始日志留在本地。
 
 - boards 中 id 是唯一实例标识，同一 project 可以重复使用。板内网络用实例、原理图和网络名共同标识。空网络名保持待确认，不会按空值合并。
 - 省略 connectors 时按位号或封装前缀列出连接器候选。该方法有误判可能。可用 `"connectors": ["J1", "CN2"]` 明确指定范围，跳过自动选择。
@@ -42,4 +42,4 @@
 3. 运行 `python -m eemind topology --from-eda`。自定义工程可追加 `--system my-system.json`，工程应位于配置根目录的“工程名/工程名.eprj3”，显示名与工程名相同。默认配置为用户文档下 LCEDA-Pro/config.json，可用 --config 指定。
 4. 工具按工程串行打开半离线隐藏会话，等待数据就绪，读取一张原理图下的所有图页，检查工程身份与 DRC，再关闭自建会话。结果置于首个工程根目录的 .eemind-phase2/run-*。有 DRC 条目时仍保留拓扑并显示条数，请检查对应 invoke 日志。
 
-本轮验证覆盖每工程单原理图、单图页。多原理图工程会拒绝导入，多图页及复杂器件尚待扩大实测。实际采集日志包含本机信息，请勿上传。
+新增改版样板可单独运行 `python -m tools.seed Main-V2` 创建。已验证同一原理图下的 P1 与 P2 两页。多页快照须提供 pageRefs，以图页名为键、位号列表为值。重复位号、缺页和图页与总网表位号集合不符均中止导入。多原理图工程、多单元共用位号及刻意排除网表的器件尚不支持。实际采集日志包含本机信息，请勿上传。

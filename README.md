@@ -4,7 +4,19 @@
 
 工具生态赛道。面向机器人多板联调，先从嘉立创 EDA 专业版读取各板端子的实际连接，再结合用户确认的接口约束和线束关系检查跨板冲突。核心功能应能离线分析已提取的数据，无需模型密钥。
 
-## 第二阶段开发版
+## 先体验一次主控改版
+
+原版与改版主控的 UART 针序相反。使用相同的四芯线束，再交换通信板一端的 2、3 号针脚，对比三份报告。
+
+```powershell
+python -m eemind topology --system examples/phase2/uart.json
+python -m eemind topology --system examples/phase2/upgrade.json
+python -m eemind topology --system examples/phase2/rewired.json
+```
+
+预期冲突组数依次为 **0、2、0**。网表来自真实 EDA 接口样板，线束和电气声明来自案例输入。查看[检查范围、端子声明与退出码](docs/review.md)。
+
+## 五板拓扑与测试
 
 在仓库根目录用 Python 3.12 执行以下命令。离线回放使用五个真实工程的脱敏网表子集。无需安装依赖或连接大模型。
 
@@ -13,7 +25,7 @@ python -m eemind topology
 python -m unittest discover -s tests -v
 ```
 
-在终端打印的目录中打开 `topology.html`，点击组号可以追踪针脚。机器可读结果保存在同目录 `topology.json`。默认示例应得到 5 块板、40 个针脚、20 个独立板内网络、4 根显式导线和 16 个连通组。当前共 30 项测试。
+在终端打印的目录中打开 `topology.html`，点击组号可以追踪针脚。机器可读结果保存在同目录 `topology.json`。默认示例应得到 5 块板、40 个针脚、20 个独立板内网络、4 根显式导线和 16 个连通组。默认五板清单故意不提供端子声明，4 个跨板组均应为待确认。当前共 63 项测试。
 
 已有五个本地工程时可运行 `python -m eemind topology --from-eda`。如需换用自己的工程清单、复现测试或创建样板，见[多板接入说明](docs/phase2.md)。
 
@@ -33,7 +45,7 @@ live 需要 Windows、已启动的嘉立创专业版和本地 [EEMind-Main 样�
 
 ## 阶段进度
 
-[第一阶段实测](docs/phase1.md) 与 [接口和架构决策](docs/architecture.md)。开发版已验证五个接口样板联合读取和拓扑构建。实际线束由用户声明，电气规则、线序求解和完整主控电路尚未完成。
+[第一阶段实测](docs/phase1.md) 与 [接口和架构决策](docs/architecture.md)。当前版本已验证五板联合建模与第六份双图页改版样板。已实现部分跨板检查，线序由清单指定，尚未自动求解。
 
 首个里程碑要回答一个问题：能否从本地工程中稳定区分连接器的位号、物理针号、引脚名称与实际网络？用 EEMind-Main 的小规模原理图验证，关闭工程后重新读取，逐针核对。详见 [验收表](ACCEPTANCE.md)。
 
