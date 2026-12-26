@@ -16,6 +16,17 @@ python -m eemind topology --system examples/phase2/rewired.json
 
 预期冲突组数依次为 **0、2、0**。网表来自真实 EDA 接口样板，线束和电气声明来自案例输入。查看[检查范围、端子声明与退出码](docs/review.md)。
 
+## 跨板电气审查
+
+已支持 UART、CAN、I²C、SPI、GPIO 和电源的限定规则。运行以下命令，先查看三板共用同一供电轨时的预算缺口，再复现固定案例。第一条命令预期返回 2，报告指出缺口为 50 mA。
+
+```powershell
+python -m eemind topology --system examples/phase2/power-budget.json --strict
+python -m tools.benchmark
+```
+
+详见[四组嘉立创在线复验、输入字段及 127 个构造案例](docs/phase3.md)。报告里的负载、角色与器件地址来自人工输入，尚未做实物验证。
+
 ## 五板拓扑与测试
 
 在仓库根目录用 Python 3.12 执行以下命令。离线回放使用五个真实工程的脱敏网表子集。无需安装依赖或连接大模型。
@@ -25,7 +36,7 @@ python -m eemind topology
 python -m unittest discover -s tests -v
 ```
 
-在终端打印的目录中打开 `topology.html`，点击组号可以追踪针脚。机器可读结果保存在同目录 `topology.json`。默认示例应得到 5 块板、40 个针脚、20 个独立板内网络、4 根显式导线和 16 个连通组。默认五板清单故意不提供端子声明，4 个跨板组均应为待确认。当前共 63 项测试。
+在终端打印的目录中打开 `topology.html`，点击组号可以追踪针脚。机器可读结果保存在同目录 `topology.json`。默认示例应得到 5 块板、40 个针脚、20 个独立板内网络、4 根显式导线和 16 个连通组。默认五板清单故意不提供端子声明，4 个跨板组均应为待确认。
 
 已有五个本地工程时可运行 `python -m eemind topology --from-eda`。如需换用自己的工程清单、复现测试或创建样板，见[多板接入说明](docs/phase2.md)。
 
