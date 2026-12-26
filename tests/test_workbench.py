@@ -81,7 +81,7 @@ class WorkbenchTests(unittest.TestCase):
 
         payload = {"case": "upgrade", "source": "offline"}
         headers = {"X-EEMind": server.token}
-        for path in ("/", "/app.js", "/diagram.js", "/style.css"):
+        for path in ("/", "/app.js", "/diagram.js", "/style.css", "/compare.js", "/compare.css"):
             status, raw = call(path)
             self.assertEqual(status, 200)
             if path == "/":
@@ -100,8 +100,31 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(call(base + "topology.html")[0], 200)
         self.assertEqual(call(base + "../boards.json")[0], 404)
         self.assertEqual(call(base + "03-doctor.json")[0], 404)
+        status, result = call("/api/compare", {"id": json.loads(data)["id"], "baseline": {"case": "uart"}}, **headers)
+        self.assertEqual(status, 200)
+        eco = json.loads(result)
+        self.assertEqual(eco["eco"]["plan"]["status"], "solved")
+        for name in ("eco.html", "eco.json", "changes.csv"):
+            self.assertEqual(call("/files/" + eco["id"] + "/" + name)[0], 200)
+
+    def test_comparison_uses_solved_snapshot_when_selected(self):
+        base = self.work.review(dict(case="uart", source="offline"))
+        target = self.work.review(dict(case="upgrade", source="offline"))
+        cfg = read_json(EXAMPLES / "uart-pins.json")
+        solved = self.work.solve(dict(id=target["id"], constraints=cfg))
+        args = dict(id=solved["id"], baseline={"id":base["id"]})
+        report = self.work.compare(args)
+        self.assertEqual(report["eco"]["target"]["errors"], 0)
+        self.assertEqual(report["eco"]["reuse"]["errors"], 2)
+        self.assertEqual(report["eco"]["plan"]["status"], "unchanged")
+        self.assertNotIn("wiring.csv", report["files"])
+        for invalid in ({"source":"eda"}, {"id":"expired"}, {"case":"../uart"}):
+            with self.assertRaises(ValueError):
+                self.work.compare(dict(args, baseline=invalid))
 
     def test_repeated_solve_keeps_active_snapshot(self):
+        base = self.work.review(dict(case="uart", source="offline"))
+        self.work.pin({"id": base["id"]})
         data = self.work.review(dict(case="upgrade", source="offline"))
         cfg = read_json(EXAMPLES / "uart-pins.json")
         for _ in range(18):
@@ -109,3 +132,6 @@ class WorkbenchTests(unittest.TestCase):
             self.assertEqual(result["solution"]["status"], "solved")
         self.assertEqual(len(self.work.sessions), 16)
         self.assertTrue(self.work.artifact(data["id"], "topology.json").exists())
+        report = self.work.compare(dict(id=data["id"], baseline={"id": base["id"]}))
+        self.assertEqual(report["eco"]["baseline"]["errors"], 0)
+        self.assertEqual(len(self.work.sessions), 16)

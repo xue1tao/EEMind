@@ -7,6 +7,7 @@ from secrets import token_hex
 
 from .capture import capture
 from .contracts import parse_json, read_json
+from .eco import export_eco
 from .review import review
 from .solution import export_solution, _json
 from .solver import solve
@@ -30,7 +31,7 @@ CASES = [
     ("power-risk", "电压越界", "电源"),
     ("system", "五板拓扑", "系统"),
 ]
-FILES = ("topology.html", "topology.json", "solution.html", "solution.json",
+FILES = ("eco.html", "eco.json", "changes.csv", "topology.html", "topology.json", "solution.html", "solution.json",
          "solved.json", "wiring.csv", "before.html", "before.json")
 
 
@@ -68,12 +69,20 @@ class Workbench:
         self.config = config
         self.artifacts = artifacts
         self.sessions = OrderedDict()
+        self.pinned = None
+
+    def pin(self, request):
+        key = request.get("id")
+        self._get(key)
+        self.pinned = key
+        return {"id": key}
 
     def _save(self, session):
         key = token_hex(16)
         self.sessions[key] = session
         if len(self.sessions) > 16:
-            self.sessions.popitem(last=False)
+            oldest = next(k for k in self.sessions if k != self.pinned)
+            del self.sessions[oldest]
         return {"id": key, "source": session.source, "directory": str(session.directory.resolve()),
                 "files": [f for f in FILES if (session.directory / f).is_file()]}
 
@@ -121,8 +130,28 @@ class Workbench:
         folder = original.directory / datetime.now().strftime("solve-%Y%m%d-%H%M%S-%f")
         folder.mkdir()
         export_solution(folder, original.spec, original.snapshots, result)
-        response = dict(self._save(Session(original.spec, original.snapshots, folder, original.source)),
-                        solution=result)
+        spec = original.spec
+        if result["status"] == "solved":
+            spec = read_json(folder / "solved.json")
+        response = dict(self._save(Session(spec, original.snapshots, folder, original.source)), solution=result)
         if result["status"] == "solved":
             response["graph"] = read_json(folder / "topology.json")
         return response
+
+    def compare(self, request):
+        target = self._get(request.get("id"))
+        choice = request.get("baseline")
+        if not isinstance(choice, dict) or set(choice) not in ({"id"}, {"case"}):
+            raise ValueError("请选择已审查的基线或内置示例")
+        if "id" in choice:
+            baseline = self._get(choice["id"])
+            old, snaps, source = baseline.spec, baseline.snapshots, baseline.source
+        else:
+            old, snaps, source = manifest(choice), read_json(EXAMPLES / "boards.json"), "offline"
+        constraints = request.get("constraints")
+        if isinstance(constraints, str):
+            constraints = _input(constraints, "求解约束")
+        folder = target.directory / datetime.now().strftime("eco-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        data = export_eco(folder, old, snaps, target.spec, target.snapshots, constraints, (source, target.source))
+        return dict(self._save(Session(target.spec, target.snapshots, folder, target.source)), eco=data)

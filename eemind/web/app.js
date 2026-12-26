@@ -1,7 +1,9 @@
 import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
+import {compareView, comparisonDialog} from './compare.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
+  compare:'M3 5h15l-3-3m3 3-3 3M21 19H6l3-3m-3 3 3 3M3 10v4m18-4v4',
   menu:'M3 6h18M3 12h18M3 18h18', close:'M5 5l14 14M5 19L19 5', minus:'M5 12h14', plus:'M5 12h14M12 5v14',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.8Q12 12 12 14m0 3v.1',
   folder:'M3 20V5h7l2 3h9v3M3 20l3-9h16l-3 9z',
@@ -129,6 +131,8 @@ function review(item, source) {
     if (!same) constraints=item.constraints || null;
     resetLocks();
     $('empty').hidden=true;
+    $('comparison').hidden=true;
+    $('comparison').replaceChildren();
     $('content').hidden=false;
     nav(); render();
     window.scrollTo(0,0);
@@ -374,12 +378,24 @@ $('exports').onclick=()=>{
   dialog('导出结果',`<p>文件已保存到本地。点击报告可在新标签页查看，点击数据文件可另存副本。</p>
     <div class="path">${esc(output.directory)}</div>${links.join('')}`);
 };
+$('compare').onclick=()=>comparisonDialog({
+  cases, current, active:active(), after, dialog, close, say, api,
+  run:baseline=>task('正在比对版本并复验旧线束…',async()=>{
+    const request={id:active().id, baseline};
+    if(!after && (constraints || (ports() && graph().review.some(r=>r.status!=='no_conflict')))){
+      request.constraints=scopeFields();
+    }
+    const result=await api('compare',request);
+    compareView(result, icon);
+  })
+});
 $('help').onclick=()=>dialog('使用指南',`<h3>01　选择工程</h3>
   <p>选择示例后自动审查离线网表。导入自己的工程时请选系统清单及 boards.json，或确认名称后用嘉立创客户端读取实际网表。</p>
   <h3>02　定位问题</h3><p>点审查行定位导线，点线查看对应检查项。多对连接器可在拓扑标题旁切换。完整报告包含所有板卡、针脚、声明和图页信息。</p>
   <h3>03　求解与复验</h3><p>默认保留匹配的电源与地线。点击锁图标可保留或释放当前配对。求解只调整所选连接器对，或使用自定义 JSON 约束；其余线束仍参与整图复验。</p>
   <p>同成本多解、资料不足或达到搜索上限时不会生成接线表。求解基于最近一次审查的快照，修改工程后请重新审查。未见冲突仅限已实现规则。</p>
-  <h3>04　导出</h3><p>报告和数据保存在本地目录。工作台不修改 EDA 工程。关闭浏览器后，在启动终端按 Ctrl+C 停止服务。</p>`);
+  <h3>04　版本对比</h3><p>将当前快照设为基线，切换或导入新版后点击「版本对比」。也可直接选择离线示例作为基线。旧线束复验与新版当前接线分别检查。</p>
+  <h3>05　导出</h3><p>报告和数据保存在本地目录。工作台不修改 EDA 工程。关闭浏览器后，在启动终端按 Ctrl+C 停止服务。</p>`);
 task('正在载入本地工程…',async()=>{
   const entries=await api('cases');
   cases=entries.map(([id,name,tag,projects])=>({id,name,tag,projects}));

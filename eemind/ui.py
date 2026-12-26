@@ -12,6 +12,7 @@ from .topology import projects
 
 STATIC = Path(__file__).with_name("web")
 ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"),
+          "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),
           "style.css": ("style.css", "text/css"), "diagram.js": ("diagram.js", "text/javascript")}
 MAX_BODY = 12 * 1024 * 1024
 
@@ -83,7 +84,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get("X-EEMind") != self.server.token:
             return self.respond(403, {"error": "本地工作台已重启，请刷新页面"})
-        routes = {"/api/review": self.server.workspace.review, "/api/solve": self.server.workspace.solve}
+        routes = {"/api/review": self.server.workspace.review, "/api/solve": self.server.workspace.solve,
+                  "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}
         if self.path not in routes:
             return self.respond(404, {"error": "未知操作"})
         if self.headers.get_content_type() != "application/json":

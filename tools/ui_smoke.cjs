@@ -32,6 +32,24 @@ async function test() {
     assert.equal(await count('#rows .error'),2);
     assert.equal(await count('.padlock.closed'),2);
     await capture('workbench-before');
+    const compare = async()=>{
+      await click('#compare');
+      await click('#confirm');
+      await wait('#comparison:not([hidden])');
+    };
+    await compare();
+    assert.equal(await count('.stage.error'),2);
+    assert.equal(await count('#diffTable tbody tr'),2);
+    assert.equal(await count('.proposal tbody tr'),2);
+    await page.mouse.move(0,0);
+    await capture('workbench-eco');
+    await click('[data-tab="1"]');
+    assert.equal(await count('#diffTable tbody tr'),12);
+    assert.match(await page.locator('.diffCount').innerText(),/新增 8.*变更 4/);
+    await click('#return');
+    await click('#compare');
+    await click('#setBase');
+    await page.locator('#modal').waitFor({state:'hidden'});
     await click('#filters .error');
     assert.equal(await count('#rows tr'),2);
     await click('#rows tr');
@@ -41,6 +59,11 @@ async function test() {
     assert.equal(await count('#rows .no_conflict'),4);
     await page.mouse.move(0,0);
     await capture('workbench-after');
+    await compare();
+    assert.equal(await count('.stage.error'),2);
+    assert.equal(await count('.stage.no_conflict'),1);
+    assert.equal(await count('.proposal tbody tr'),0);
+    await click('#return');
     await click('#exports');
     assert.equal(await count('.export'),8);
     for(const link of await page.locator('.export').all()){
@@ -58,6 +81,10 @@ async function test() {
     await click('#solve');
     await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/UART RX/);
+    await compare();
+    assert.equal(await count('.proposal [href$="wiring.csv"]'),0);
+    assert.match(await page.locator('.proposal').innerText(),/UART RX/);
+    await click('#return');
     await click('#exports');
     assert.equal(await count('[href$="wiring.csv"]'),0);
     await click('#close');
@@ -117,13 +144,16 @@ async function test() {
     await wait('#outcome.ok');
     await page.setViewportSize({width:390,height:844});
     await wait('svg.graph[viewBox^="0 0 420"]');
-    for(const sel of ['#drawing','.tablewrap','body']){
+    for(const sel of ['#drawing','#content .tablewrap','body']){
       const overflow=await page.locator(sel).evaluate(el=>el.scrollWidth-el.clientWidth);
       assert.ok(overflow<2,sel+' overflows');
     }
     await capture('workbench-mobile');
+    await compare();
+    await click('[data-tab="1"]');
+    assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.deepEqual(errors,[]);
-    console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, import, mobile layout');
+    console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, import, mobile layout, ECO and pinned baseline');
   } finally { await browser.close(); }
 }
 test().catch(err=>{console.error(err);process.exitCode=1;});

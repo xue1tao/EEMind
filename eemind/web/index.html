@@ -7,6 +7,7 @@
 <title>EEMind · 多板线束工作台</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/compare.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -30,10 +31,12 @@
   <main>
     <div id="notice" role="alert" hidden></div>
     <div id="empty">正在载入工程…</div>
+    <div id="comparison" hidden></div>
     <div id="content" hidden>
       <div class="heading">
         <div><div class="title"><h1 id="name"></h1><span id="tag"></span></div><div id="meta"></div></div>
         <div class="actions">
+          <button data-icon="compare" id="compare">版本对比</button>
           <button data-icon="scan" id="review">运行审查</button>
           <button data-icon="route" id="solve" class="primary">求解线束</button>
           <button data-icon="download" id="exports">导出<span data-icon="down"></span></button>
