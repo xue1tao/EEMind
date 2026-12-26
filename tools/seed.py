@@ -7,6 +7,7 @@ from eemind.bridge import Bridge, project_roots, locate_project
 
 HERE = Path(__file__).resolve().parent
 SAMPLES = {
+    "Main": ["GND", "UART_TX", "UART_RX", "VCC_3V3"],
     "Comm": ["GND", "UART_RX", "UART_TX", "VCC_3V3"],
     "Sensor": ["GND", "I2C_SDA", "I2C_SCL", "VCC_3V3"],
     "Motor": ["GND", "CAN_H", "CAN_L", "VCC_5V"],
