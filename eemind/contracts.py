@@ -13,7 +13,7 @@ ROLES = {
     "GPIO": {"IN", "OUT", "BIDIR"},
     "POWER": {"GND", "SOURCE", "SINK"},
 }
-FIELDS = {"endpoint", "net", "source", "protocol", "signal", "range_v"}
+FIELDS = {"endpoint", "net", "source", "protocol", "signal", "range_v", "spi_role", "drive"}
 I2C_DEVICE_FIELDS = {"board", "id", "sda", "scl", "address", "source", "role", "via_mux"}
 I2C_ROLES = {"target", "controller", "mux"}
 
@@ -56,6 +56,11 @@ def attach(pins, declarations):
         proto, signal = item["protocol"], item["signal"]
         if signal not in ROLES.get(proto, set()):
             raise ValueError(f"Invalid protocol or signal for {key}")
+        if "spi_role" in item and (proto != "SPI" or item["spi_role"] not in ("controller", "peripheral")):
+            raise ValueError(f"Invalid spi_role for {key}")
+        if "drive" in item and (proto != "GPIO" or signal != "OUT"
+                                or item["drive"] not in ("push_pull", "open_drain")):
+            raise ValueError(f"Invalid drive for {key}")
         if "range_v" in item:
             bounds = item["range_v"]
             if (proto != "POWER" or signal == "GND"

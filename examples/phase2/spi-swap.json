@@ -1,0 +1,22 @@
+{
+  "boards": [
+    {"id":"host","project":"EEMind-Main-V2","connectors":["J3"]},
+    {"id":"device","project":"EEMind-Main-V2","connectors":["J3"]}
+  ],
+  "wires": [
+    [["host","J3","1"],["device","J3","2"]],
+    [["host","J3","2"],["device","J3","1"]],
+    [["host","J3","3"],["device","J3","3"]],
+    [["host","J3","4"],["device","J3","4"]]
+  ],
+  "declarations": [
+    {"endpoint":["host","J3","1"],"net":"SPI1_MOSI","protocol":"SPI","signal":"MOSI","spi_role":"controller","source":"接口样板测试假设"},
+    {"endpoint":["host","J3","2"],"net":"SPI1_MISO","protocol":"SPI","signal":"MISO","spi_role":"controller","source":"接口样板测试假设"},
+    {"endpoint":["host","J3","3"],"net":"SPI1_SCK","protocol":"SPI","signal":"SCK","spi_role":"controller","source":"接口样板测试假设"},
+    {"endpoint":["host","J3","4"],"net":"SPI1_CS","protocol":"SPI","signal":"CS","spi_role":"controller","source":"接口样板测试假设"},
+    {"endpoint":["device","J3","1"],"net":"SPI1_MOSI","protocol":"SPI","signal":"MOSI","spi_role":"peripheral","source":"接口样板测试假设"},
+    {"endpoint":["device","J3","2"],"net":"SPI1_MISO","protocol":"SPI","signal":"MISO","spi_role":"peripheral","source":"接口样板测试假设"},
+    {"endpoint":["device","J3","3"],"net":"SPI1_SCK","protocol":"SPI","signal":"SCK","spi_role":"peripheral","source":"接口样板测试假设"},
+    {"endpoint":["device","J3","4"],"net":"SPI1_CS","protocol":"SPI","signal":"CS","spi_role":"peripheral","source":"接口样板测试假设"}
+  ]
+}

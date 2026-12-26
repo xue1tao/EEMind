@@ -1,10 +1,12 @@
 """Limited cross-board checks, based on explicit roles, never on hints alone."""
 from .i2c import review_i2c_devices
+from .digital import spi_ports, review_spi, review_gpio
 
 
 def review(graph):
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wired = {tuple(e) for pair in graph["wires"] for e in pair}
+    ports = spi_ports(pins, wired, graph["groups"])
     i2c_device_endpoints = {
         tuple(ep)
         for dev in graph.get("i2c_devices") or []
@@ -67,6 +69,10 @@ def review(graph):
                 else:
                     add("info", "I2C-02",
                         f"仅确认同类 I2C ({signal}) 线序未交叉；设备地址冲突与上拉电阻未检查")
+        elif protocols == {"SPI"}:
+            review_spi(declared, ports, len(facts) == len(endpoints), add)
+        elif protocols == {"GPIO"}:
+            review_gpio(declared, len(facts) == len(endpoints), add)
         elif protocols == {"POWER"}:
             sources = [f for f in facts if f["signal"] == "SOURCE"]
             sinks = [f for f in facts if f["signal"] == "SINK"]
