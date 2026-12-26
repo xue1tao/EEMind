@@ -18,15 +18,19 @@ export function scopes(graph) {
   }));
 }
 
+// A device can be declared on J2 while the harness uses a J1 tap on the same net.
+export function rowPins(graph, index) {
+  const row=graph.review[index];
+  return new Set(row?(row.groups||[row.group]).flatMap(g=>graph.groups[g-1]).map(key):[]);
+}
+
 export function problems(graph) {
   const map = new Map();
   const rank = {no_conflict:0,unknown:1,error:2};
   graph.review.forEach((row,index) => {
-    for (const g of row.groups || [row.group]) {
-      for (const pin of graph.groups[g-1]) {
-        const last = map.get(key(pin));
-        if (!last || rank[last.status] < rank[row.status]) map.set(key(pin), {status:row.status, index});
-      }
+    for (const pin of rowPins(graph,index)) {
+      const last = map.get(pin);
+      if (!last || rank[last.status] < rank[row.status]) map.set(pin, {status:row.status, index});
     }
   });
   return map;
@@ -47,7 +51,7 @@ function chip(x, y, side) {
 }
 
 function lockIcon(locked) {
-  return `<path d="M-4 -1v-3a4 4 0 0 1 8 0${locked?'v3':''}"/> 
+  return `<path d="M-4 -1v-3a4 4 0 0 1 8 0${locked?'v3':''}"/>
     <rect x="-6" y="-1" width="12" height="9" rx="2"/><path d="M0 2v3"/>`;
 }
 
@@ -58,7 +62,7 @@ export function diagram(graph, scope, locks, focus, solved, compact) {
   const problemsByPin = problems(graph);
   const height = 139 + 42 * scope.left.length;
   const y = i => 130+i*42;
-  const selected = new Set((graph.review[focus]?.endpoints || []).map(key));
+  const selected = rowPins(graph,focus);
   if (compact) return compactDiagram(scope, pins, problemsByPin, locks, selected, solved);
   function board(side, list) {
     const [id,ref] = list[0];

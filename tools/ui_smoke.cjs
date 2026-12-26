@@ -73,11 +73,34 @@ async function test() {
     await page.fill('#search','电流');
     await click('[data-case]');
     await wait('#pair');
+    await click('#rows tr');
+    await page.selectOption('#pair','1');
+    await click('#rows tr');
+    assert.equal(await count('.wire[opacity="1"]'),1);
+    await page.selectOption('#pair','0');
     await click('[data-lock="0"]');
     await page.selectOption('#pair','1');
     assert.equal(await count('.closed'),1);
     await page.selectOption('#pair','0');
     assert.equal(await count('.closed'),0);
+
+    // Only J1 is wired. The devices on the parallel J2 taps still share both nets.
+    const taps=JSON.parse(fs.readFileSync(file('i2c-addr-conflict')));
+    for(const device of taps.i2c_devices) {
+      for(const line of ['sda','scl']){
+        const fact=taps.declarations.find(d=>d.endpoint.join('/')===device[line].join('/'));
+        device[line][1]='J2';
+        taps.declarations.push({...fact,endpoint:device[line]});
+      }
+    }
+    await click('#open');
+    await page.setInputFiles('#system',{name:'taps.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(taps))});
+    await page.setInputFiles('#snap',file('boards'));
+    await click('#confirm');
+    await wait('#name:text-is("taps")');
+    await click('tr:has-text("I2C-03")');
+    assert.equal(await count('.wire[opacity="1"]'),2);
 
     await click('#open');
     await page.setInputFiles('#system',file('upgrade'));

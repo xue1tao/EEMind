@@ -1,4 +1,4 @@
-import {diagram, scopes, key, esc, label} from './diagram.js';
+import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -333,7 +333,7 @@ $('rows').onclick=e=>{
   if(!tr)return;
   const index=+tr.dataset.index;
   focus=index===focus?-1:index;
-  const ep=new Set(graph().review[index].endpoints.map(key));
+  const ep=rowPins(graph(),index);
   const all=scopes(graph());
   const related=p=>p.wires.some(w=>w.some(pin=>ep.has(key(pin))));
   if(focus!==-1&&!all.some(related)){say('该项不在跨板导线上，请查看完整报告。');}
