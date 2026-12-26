@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from eemind.bridge import locate_project
 from eemind.topology import build, projects
+from eemind.report import render
 
 HERE = Path(__file__).resolve().parents[1] / "examples/phase2"
 
@@ -26,6 +27,25 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual(len(graph["groups"]), 20)
         self.assertEqual(len([n for n in graph["local_nets"] if n["net"] == "GND"]), 5)
         self.assertTrue(all(len({p[0] for p in g}) == 1 for g in graph["groups"]))
+
+    def test_report_escapes_data(self):
+        self.main["pinInfoMap"]["1"]["net"] = "<script>alert(1)</script>"
+        html = render(self.run_graph())
+        self.assertNotIn("<script>", html)
+        self.assertIn("&lt;script&gt;", html)
+
+    def test_report_anchors(self):
+        html = render(self.run_graph())
+        for i in range(1, 17):
+            self.assertEqual(html.count(f'id="g{i}"'), 1)
+            self.assertIn(f'href="#g{i}"', html)
+
+    def test_reordered_components(self):
+        before = self.run_graph()
+        for board in self.boards.values():
+            data = board["netlist"]
+            data["components"] = dict(reversed(list(data["components"].items())))
+        self.assertEqual(before, self.run_graph())
 
     def test_declared_connections_only(self):
         graph = self.run_graph()

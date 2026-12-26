@@ -1,4 +1,4 @@
-"""Run the phase-one replay or live check."""
+"""Read an EEMind sample or assemble a multi-board topology."""
 import argparse
 from dataclasses import asdict
 import json
@@ -6,8 +6,37 @@ from pathlib import Path
 
 from .bridge import Bridge, locate_project
 from .netlist import pins_for, check_connections
+from .capture import capture
+from .topology import build, projects
+from .report import write_report
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
+SYSTEM = EXAMPLE.parent / "phase2"
+
+
+def topology(args):
+    spec = json.loads(args.system.read_text(encoding="utf-8-sig"))
+    names = projects(spec)
+    if args.from_eda:
+        snapshots, output = capture(args.config, names)
+    else:
+        path = args.snapshots or args.system.with_name("boards.json")
+        snapshots = json.loads(path.read_text(encoding="utf-8-sig"))
+        output = None
+    graph = build(spec, snapshots)
+    if output is None:
+        from datetime import datetime
+        output = Path("artifacts") / datetime.now().strftime("replay-%Y%m%d-%H%M%S-%f")
+        output.mkdir(parents=True)
+    path = output / "topology.json"
+    path.write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf8")
+    if json.loads(path.read_text(encoding="utf8")) != graph:
+        raise OSError("Topology export verification failed")
+    print("Topology:", path.resolve())
+    print("Report:", write_report(path).resolve())
+    print("Boards:", len(graph["boards"]), "pins:", len(graph["pins"]),
+          "local nets:", len(graph["local_nets"]), "wires:", len(graph["wires"]),
+          "groups:", len(graph["groups"]), "unresolved:", len(graph["unresolved"]))
 
 
 def verify(snapshot, expected):
@@ -26,10 +55,18 @@ def verify(snapshot, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live"])
+    parser.add_argument("mode", choices=["replay", "live", "topology"])
+    parser.add_argument("--system", type=Path, default=SYSTEM / "system.json")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--from-eda", action="store_true")
+    source.add_argument("--snapshots", type=Path)
     parser.add_argument("--config", type=Path,
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
+    if args.mode == "topology":
+        return topology(args)
+    if args.from_eda or args.snapshots or args.system != SYSTEM / "system.json":
+        parser.error("Source selection requires topology mode")
     expected = json.loads((EXAMPLE / "expected.json").read_text(encoding="utf8"))
     if args.mode == "replay":
         data = json.loads((EXAMPLE / "netlist.json").read_text(encoding="utf8"))
