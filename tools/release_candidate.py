@@ -62,8 +62,14 @@ def verify_launcher(package, revision, output):
         system = Path(os.environ["SystemRoot"]) / "System32"
         env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "COMSPEC") if k in os.environ}
         env.update(PATH=str(system), EEMIND_OUTPUT_DIR=str(output))
-        subprocess.run([str(system / "cmd.exe"), "/d", "/c", "一键验收.cmd", "--no-browser"],
-                       cwd=dest / "EEMind", env=env, check=True, timeout=360)
+        process = subprocess.run([str(system / "cmd.exe"), "/d", "/c", "一键验收.cmd", "--no-browser"],
+                                 cwd=dest / "EEMind", env=env, timeout=360)
+        if process.returncode:
+            for log in sorted(output.glob("judge-*/*.log")):
+                if "ValueError:" in log.read_text(encoding="utf8"):
+                    print(log.name, log.read_text(encoding="utf8")[-1500:])
+                    break
+            process.check_returncode()
     report, = output.glob("judge-*")
     return check_reports(report)
 

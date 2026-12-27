@@ -105,9 +105,15 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
     source.add_argument("--snapshots", type=Path)
-    parser.add_argument("--config", type=Path,
-                        default=Path.home() / "Documents/LCEDA-Pro/config.json")
+    parser.add_argument("--config", type=Path)
     args = parser.parse_args()
+    # Pure offline commands also run under a stripped Windows launcher environment.
+    if args.config is None and (args.from_eda or args.mode in {"live", "check", "ui"}):
+        try:
+            args.config = Path.home() / "Documents/LCEDA-Pro/config.json"
+        except RuntimeError:
+            if args.from_eda or args.mode == "live":
+                parser.exit(1, "Cannot locate the user profile. Provide --config for EDA access.\n")
     if args.mode == "check":
         if (args.system or args.baseline or args.baseline_snapshots or args.constraints or
                 args.from_eda or args.snapshots or args.strict or args.port is not None or args.no_browser):

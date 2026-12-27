@@ -36,6 +36,8 @@ def guard_target(project, sessions):
 
 
 def project_roots(config):
+    if config is None:
+        raise ValueError("Cannot locate the user profile. Provide --config for EDA access.")
     roots = json.loads(config.read_text(encoding="utf-8-sig"))["APP_PROJECT_DIR"]
     if not isinstance(roots, list) or not roots:
         raise ValueError("Invalid APP_PROJECT_DIR")

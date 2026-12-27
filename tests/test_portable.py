@@ -7,6 +7,8 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from eemind.diagnostics import check
+from eemind.__main__ import main
+from eemind.bridge import project_roots
 from eemind.paths import output_root
 from eemind.workbench import Workbench
 
@@ -39,6 +41,24 @@ class PortableTests(unittest.TestCase):
             self.assertEqual(check(ROOT, self.dir / "missing.json"), 0)
         self.assertIn("离线模式", log.getvalue())
         self.assertEqual(list(output_root().iterdir()), [])
+
+    def test_offline_without_profile(self):
+        with patch.object(Path, "home", side_effect=AssertionError("unexpected profile lookup")), \
+                patch("sys.argv", ["eemind", "replay"]), redirect_stdout(io.StringIO()) as log:
+            main()
+        self.assertIn("replay OK", log.getvalue())
+
+    def test_missing_profile_and_explicit_config(self):
+        with patch.object(Path, "home", side_effect=RuntimeError("no profile")), \
+                patch("eemind.diagnostics.check", return_value=0) as probe:
+            with patch("sys.argv", ["eemind", "check"]):
+                self.assertEqual(main(), 0)
+                self.assertIsNone(probe.call_args.args[1])
+            with patch("sys.argv", ["eemind", "check", "--config", "explicit.json"]):
+                self.assertEqual(main(), 0)
+                self.assertEqual(probe.call_args.args[1], Path("explicit.json"))
+        with self.assertRaisesRegex(ValueError, "--config"):
+            project_roots(None)
 
     def test_missing_files_and_output_collision(self):
         with redirect_stdout(io.StringIO()):

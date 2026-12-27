@@ -35,7 +35,7 @@ def check(root, config):
         print("离线检查失败", exc)
         return 1
     print(f"离线资源和目录读写正常，共 {len(CASES)} 个示例")
-    if find_cli() and config.is_file():
+    if config is not None and find_cli() and config.is_file():
         print("检测到嘉立创 CLI 和配置文件，端点状态需另用 lceda-pro doctor 确认")
     else:
         print("未找到嘉立创 CLI 或配置文件，可使用离线模式")
