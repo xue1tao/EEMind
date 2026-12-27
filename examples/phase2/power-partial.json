@@ -1,0 +1,107 @@
+{
+  "boards": [
+    {
+      "id": "main",
+      "project": "EEMind-Main"
+    },
+    {
+      "id": "comm",
+      "project": "EEMind-Comm"
+    },
+    {
+      "id": "sensor",
+      "project": "EEMind-Sensor"
+    }
+  ],
+  "wires": [
+    [
+      [
+        "main",
+        "J1",
+        "4"
+      ],
+      [
+        "comm",
+        "J1",
+        "4"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J2",
+        "4"
+      ],
+      [
+        "sensor",
+        "J1",
+        "4"
+      ]
+    ]
+  ],
+  "declarations": [
+    {
+      "endpoint": [
+        "main",
+        "J1",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "range_v": [
+        3.2,
+        3.4
+      ],
+      "max_current_ma": 500,
+      "source": "测试假设，同一电源轨"
+    },
+    {
+      "endpoint": [
+        "main",
+        "J2",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "range_v": [
+        3.2,
+        3.4
+      ],
+      "max_current_ma": 500,
+      "source": "测试假设，同一电源轨"
+    },
+    {
+      "endpoint": [
+        "comm",
+        "J1",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "range_v": [
+        3,
+        3.6
+      ],
+      "load_ma": 650,
+      "source": "测试假设，通信板负载"
+    },
+    {
+      "endpoint": [
+        "sensor",
+        "J1",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "range_v": [
+        3,
+        3.6
+      ],
+      "source": "测试假设，传感板负载"
+    }
+  ]
+}

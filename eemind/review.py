@@ -2,6 +2,7 @@
 from .i2c import review_i2c_devices
 from .digital import spi_ports, review_spi, review_gpio
 from .power import review_power
+from .levels import review_levels
 from .resistors import can_profiles, review_can, review_pullups
 
 
@@ -88,9 +89,14 @@ def review(graph):
             review_power(declared, len(facts) == len(endpoints), add)
         elif protocols:
             add("unknown", "SCOPE-01", "当前版本尚未审查该接口类型")
+        levels = None
+        if not any(f["level"] == "error" for f in findings):
+            levels = review_levels(declared, endpoints, add)
         status = ("error" if any(f["level"] == "error" for f in findings) else
                   "unknown" if any(f["level"] == "unknown" for f in findings) else
                   "no_conflict")
         rows.append({"group": group_id, "endpoints": endpoints, "status": status, "findings": findings})
+        if levels:
+            rows[-1]["levels"] = levels
     rows.extend(review_i2c_devices(graph, rows))
     return rows

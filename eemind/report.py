@@ -92,6 +92,8 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
             continue
         state = {"declared":"已声明","stale":"已过期","conflict":"与名称冲突"}[fact["status"]]
         bounds = text(fact["range_v"])+" V" if "range_v" in fact else "—"
+        if "logic_mv" in fact:
+            bounds = "<br>".join(f"{text(k.upper())} {text(v)} mV" for k, v in fact["logic_mv"].items())
         for field, label in (("max_current_ma", "可供"), ("load_ma", "负载")):
             if field in fact:
                 bounds += f"<br>{label} {text(fact[field])} mA"

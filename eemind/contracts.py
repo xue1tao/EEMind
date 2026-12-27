@@ -3,6 +3,7 @@ import json
 from math import isfinite
 
 from .netlist import require_text
+from .levels import validate_levels
 
 
 ROLES = {
@@ -14,7 +15,7 @@ ROLES = {
     "POWER": {"GND", "SOURCE", "SINK"},
 }
 FIELDS = {"endpoint", "net", "source", "protocol", "signal", "range_v", "spi_role", "drive",
-          "max_current_ma", "load_ma", "pullup", "can_termination_ohm"}
+          "max_current_ma", "load_ma", "pullup", "can_termination_ohm", "logic_mv"}
 I2C_DEVICE_FIELDS = {"board", "id", "sda", "scl", "address", "source", "role", "via_mux"}
 I2C_ROLES = {"target", "controller", "mux"}
 
@@ -94,6 +95,7 @@ def attach(pins, declarations):
                     or not all(type(v) is int or (type(v) is float and isfinite(v))
                                for v in bounds) or bounds[0] > bounds[1]):
                 raise ValueError(f"Invalid range_v for {key}")
+        validate_levels(item, key)
         pin = index[key]
         h = pin["hint"]
         if pin["net"] != item["net"]:
