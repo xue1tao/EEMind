@@ -35,12 +35,21 @@ def review_power(declared, complete, add):
             add("error", "PWR-05", f"输出范围 {supply} V 超出允许输入范围 {load} V")
 
     limit = source.get("max_current_ma")
-    if limit is None and all("load_ma" not in s for s in sinks):
+    known = [s for s in sinks if "load_ma" in s]
+    missing = len(sinks) - len(known)
+    if limit is None and not known:
         return  # Voltage-only manifests remain usable.
-    if not complete or not sinks or limit is None or any("load_ma" not in s for s in sinks):
+    if not complete or not sinks or limit is None:
         add("unknown", "PWR-07", "电流预算缺少可供电流、负载或端子声明")
         return
-    total = sum(s["load_ma"] for s in sinks)
+    total = sum(s["load_ma"] for s in known)
+    if missing:
+        add("unknown", "PWR-07", "电流预算缺少可供电流、负载或端子声明")
+        if total > limit:
+            add("error", "PWR-08",
+                f"已知 {len(known)} 路负载合计 {total} mA 超出可供 {limit} mA，"
+                f"至少超出 {total-limit} mA（另有 {missing} 路未提供负载，总额未确定）")
+        return
     if total > limit:
         add("error", "PWR-08", f"{len(sinks)} 路合计 {total} mA 超出可供 {limit} mA，缺口 {total-limit} mA")
     else:
