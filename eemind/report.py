@@ -3,6 +3,8 @@ from html import escape
 from pathlib import Path
 import json
 
+from .harness import COLOR_SWATCHES, wire_key
+
 
 def render(graph):
     def text(value):
@@ -130,10 +132,33 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
                 text(dev["source"]),
             ))
         blocks.append(panel("I²C 设备声明", ["实例 / 设备", "角色", "SDA 端点", "SCL 端点", "7 位地址", "来源"], dev_rows))
-    rows = [(terminal(a), text(pins[tuple(a)]["net"]), terminal(b), text(pins[tuple(b)]["net"]), link(a))
-            for a,b in graph["wires"]]
-    blocks.append(panel("跨板线束", ["端点 A","网络 A","端点 B","网络 B","组号"], rows)
-                  if rows else "<p>未声明跨板线束，各板独立。</p>")
+    wire_specs = {wire_key(w["endpoints"]): w for w in (graph.get("harness") or {}).get("wires", [])}
+    if wire_specs:
+        def spec_text(a, b):
+            item = wire_specs.get(wire_key((a, b)))
+            if not item:
+                return "—"
+            parts = []
+            if "color" in item:
+                cn = COLOR_SWATCHES.get(item["color"], (None,))[0]
+                parts.append(f"{item['color']} ({cn})" if cn else item["color"])
+            if "gauge" in item:
+                parts.append(item["gauge"])
+            if "length_mm" in item:
+                parts.append(f"{item['length_mm']} mm")
+            if "note" in item:
+                parts.append(item["note"])
+            return text(" · ".join(parts))
+
+        rows = [(terminal(a), text(pins[tuple(a)]["net"]), terminal(b), text(pins[tuple(b)]["net"]),
+                 spec_text(a, b), link(a)) for a, b in graph["wires"]]
+        blocks.append(panel("跨板线束", ["端点 A", "网络 A", "端点 B", "网络 B", "装配记录（非额定依据）", "组号"], rows))
+        blocks.append("<p><small>线色、线径、长度与备注仅作装配记录，不作为电气额定值或载流能力依据。</small></p>")
+    else:
+        rows = [(terminal(a), text(pins[tuple(a)]["net"]), terminal(b), text(pins[tuple(b)]["net"]), link(a))
+                for a, b in graph["wires"]]
+        blocks.append(panel("跨板线束", ["端点 A","网络 A","端点 B","网络 B","组号"], rows)
+                      if rows else "<p>未声明跨板线束，各板独立。</p>")
     blocks.append("<h2>连通组</h2>")
     for i, group in enumerate(graph["groups"], 1):
         nets = dict.fromkeys((p[0], pins[tuple(p)]["net"]) for p in group)

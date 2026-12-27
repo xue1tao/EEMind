@@ -4,6 +4,7 @@ from html import escape
 import json
 
 from .contracts import read_json
+from .harness import sync_harness
 from .report import write_report
 from .review import review
 from .topology import build
@@ -69,7 +70,7 @@ def export_solution(output, spec, snapshots, result):
     _topology(output, "before", spec, snapshots)
     if result["status"] == "solved":
         _verify_mapping(result, spec)
-        solved = dict(spec, wires=result["wires"])
+        solved = sync_harness(spec, result["wires"], result["mapping"])
         _topology(output, "topology", solved, snapshots)
         _csv(output / "wiring.csv", result["mapping"])
         _json(output / "solved.json", solved)

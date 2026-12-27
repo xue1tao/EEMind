@@ -1,4 +1,5 @@
 """Compare declared systems by stable board/ref/pin IDs, independent of group numbers."""
+from .harness import sync_harness
 from .topology import build
 from .review import review
 from .solver import solve
@@ -107,7 +108,7 @@ def _plan(spec, snapshots, graph, current, constraints):
             return dict(status="unknown", reason="请指定单对连接器的求解范围和锁定端子。")
     result = solve(spec, snapshots, constraints)
     if result["status"] == "solved":
-        check = _summarize(build(dict(spec, wires=result["wires"]), snapshots))
+        check = _summarize(build(sync_harness(spec, result["wires"], result["mapping"]), snapshots))
         if check["status"] != "no_conflict":
             raise RuntimeError("ECO proposal failed final review")
         result["verified"] = check
@@ -135,7 +136,7 @@ def compare(baseline, old_snapshots, target, snapshots, constraints=None):
                       reason="新版范围中缺少旧线束端子，无法完整复验，未推断同名替代端子。")
         reuse_net = {}
     else:
-        trial = build(dict(target, wires=old["wires"]), snapshots)
+        trial = build(sync_harness(target, old["wires"], keep_specs=False), snapshots)
         replay = _summarize(trial)
         replay["delta"] = _delta(original, replay)
         reuse_net = _impact(trial, replay, changed)

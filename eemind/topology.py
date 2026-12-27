@@ -6,6 +6,7 @@ import re
 from .netlist import pins_for, require_text
 from .interfaces import annotate
 from .contracts import attach, attach_i2c_devices
+from .harness import attach_harness, validate_harness_structure
 
 def _normalize_manifest_key(key):
     return re.sub(r"[\s_-]+", "", key.replace("²", "2").lower())
@@ -23,7 +24,7 @@ def _reserved_keys(*fields):
     return keys
 
 
-_MANIFEST = _reserved_keys("boards", "wires", "declarations", "i2c_devices")
+_MANIFEST = _reserved_keys("boards", "wires", "declarations", "i2c_devices", "harness")
 _BOARD = _reserved_keys("connectors")
 
 
@@ -47,6 +48,8 @@ def validate_manifest(spec):
     ):
         if field in spec and not isinstance(spec[field], list):
             raise ValueError(message)
+    if "harness" in spec:
+        validate_harness_structure(spec["harness"])
 
 
 def check_id(value):
@@ -230,4 +233,6 @@ def build(spec, snapshots):
               "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}
     if i2c_devices:
         result["i2c_devices"] = i2c_devices
+    if "harness" in spec:
+        result["harness"] = attach_harness(pins, links, spec["harness"])
     return result

@@ -1,5 +1,6 @@
 """Constrained one-to-one repinning. Never edit a board or the input manifest."""
 from .contracts import constraint_parts
+from .harness import sync_harness
 from .review import review
 from .topology import build
 
@@ -117,7 +118,7 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
             return
         stats["reviews"] += 1
         wires = fixed + [[list(a), list(mapping[a])] for a in left]
-        issues = _problems(review(build(dict(spec, wires=wires), snapshots)))
+        issues = _problems(review(build(sync_harness(spec, wires, keep_specs=False), snapshots)))
         errors = [f for f in issues if f["level"] == "error"]
         if errors:
             for item in errors:
