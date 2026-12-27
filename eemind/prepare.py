@@ -101,7 +101,7 @@ def _inventory(graph):
     return rows
 
 
-def export_draft(spec, snapshots):
+def compact_draft(spec, snapshots):
     # Validate complete captures first. Filtering must never hide a missing page.
     original = build(spec, snapshots)
     selected = defaultdict(set)
@@ -112,7 +112,11 @@ def export_draft(spec, snapshots):
         name = board["project"]
         if name not in compact:
             compact[name] = _compact_snapshot(snapshots[name], board, selected[name])
+    return original, compact
 
+
+def export_draft(spec, snapshots):
+    original, compact = compact_draft(spec, snapshots)
     folder = output_root() / datetime.now().strftime("prepare-%Y%m%d-%H%M%S-%f")
     folder.mkdir(parents=True)
     system = _json(folder / "system.json", spec)

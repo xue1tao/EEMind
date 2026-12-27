@@ -87,6 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed() or self.headers.get("X-EEMind") != self.server.token:
             return self.respond(403, {"error": "本地工作台已重启，请刷新页面"})
         routes = {"/api/review": self.server.workspace.review, "/api/solve": self.server.workspace.solve,
+                  "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}
         if self.path not in routes:

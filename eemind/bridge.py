@@ -45,16 +45,34 @@ def project_roots(config):
 
 
 def locate_project(config, name="EEMind-Main"):
+    return _locate(project_roots(config), name)
+
+
+def _locate(roots, name):
     if not name or name in (".", "..") or any(c in name for c in "/\\:"):
         raise ValueError("Expected a local project name")
     matches = []
-    for root in project_roots(config):
+    for root in roots:
         path = (root / name / f"{name}.eprj3").resolve()
         if path.is_relative_to(root) and path.is_file() and path.stat().st_size > 0:
             matches.append((root, path))
     if len(matches) != 1:
         raise ValueError(f"Expected exactly one {name} project in APP_PROJECT_DIR")
     return matches[0]
+
+
+def available_projects(config):
+    roots = project_roots(config)
+    names = {p.name for root in roots for p in root.iterdir()
+             if not p.name.startswith(".") and p.is_dir()}
+    result = []
+    for name in sorted(names):
+        try:
+            _locate(roots, name)
+        except ValueError:
+            continue
+        result.append(name)
+    return result
 
 
 def find_cli():

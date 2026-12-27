@@ -6,6 +6,8 @@ from pathlib import Path
 from secrets import token_hex
 
 from .capture import capture
+from .bridge import available_projects
+from .prepare import compact_draft
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -136,6 +138,39 @@ class Workbench:
     def template(self, request):
         return {"system": _example(request.get("case")).read_text(encoding="utf-8-sig"),
                 "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
+
+    def _wizard_data(self, request):
+        source = request.get("source")
+        if source == "sample":
+            return read_json(EXAMPLES / "boards.json")
+        if source == "offline":
+            return _input(request.get("snapshots"), "网表快照")
+        raise ValueError("请选择本地工程、快照或示例")
+
+    def catalog(self, request):
+        if request.get("source") != "eda":
+            data = self._wizard_data(request)
+            if not data or not all(isinstance(s, dict) and s.get("name") == n for n, s in data.items()):
+                raise ValueError("请选择以工程名为键的 boards.json 快照")
+            return sorted(data)
+        # Only list names. Never launch the client or accept a browser-supplied path.
+        return available_projects(self.config)
+
+    def inspect_boards(self, request):
+        spec = {"boards": request.get("boards")}
+        names = projects(spec)
+        if request.get("source") == "eda":
+            if request.get("confirmed") != names or "snapshots" in request:
+                raise ValueError("请核对并确认本次读取的嘉立创工程")
+            if not set(names).issubset(self.catalog(request)):
+                raise ValueError("本地工程列表已变化，请重新选择工程")
+            snapshots, _ = capture(self.config, names, phase=7)
+        else:
+            snapshots = self._wizard_data(request)
+        graph, compact = compact_draft(spec, snapshots)
+        return {"snapshots": compact, "boards": [
+            {field: b[field] for field in ("id", "project", "selected", "drc_count")}
+            for b in graph["boards"]]}
 
     def preflight(self, request):
         """Check the draft only. Never capture, save a session or write a report."""
