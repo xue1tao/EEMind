@@ -17,9 +17,20 @@ async function test(){
       if(!href.startsWith('https://'))assert.ok(fs.statSync(path.join(root,href)).size,href);
     }
     const chapters=await page.locator('button').all();
-    assert.equal(chapters.length,8);
+    assert.equal(chapters.length,10);
+    const duration=await page.locator('video').evaluate(v=>v.duration);
+    const stamps=fs.readFileSync(path.join(root,'docs/demo/EEMind.srt'),'utf8')
+      .match(/\d\d:\d\d:\d\d,\d{3}/g).map(stamp=>{
+        const [h,m,s]=stamp.replace(',','.').split(':').map(Number);
+        return h*3600+m*60+s;
+      });
+    assert.ok(Math.abs(duration-stamps.at(-1))<0.15,'SRT and video differ in length');
+    let previous=-1;
     for(const button of chapters){
       const t=Number(await button.getAttribute('data-t'));
+      assert.ok(t>previous && t<duration && stamps.some((s,i)=>i%2===0 && Math.abs(s-t)<0.001));
+      previous=t;
+      assert.equal(await button.locator('time').innerText(),new Date(t*1000).toISOString().slice(14,19));
       await button.click();
       await page.waitForFunction(t=>{
         const v=document.querySelector('video');
@@ -33,7 +44,7 @@ async function test(){
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
-    console.log('PASS offline player, local links, 8 chapters, 1920px video and mobile width');
+    console.log('PASS offline player, local links, 10 chapters, SRT timing, 1920px video and mobile width');
   }finally{await browser.close();}
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

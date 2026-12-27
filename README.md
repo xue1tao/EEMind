@@ -1,24 +1,27 @@
-# EEMind——多板电气审查与智能线束生成平台
+# EEMind · 多板电气审查与智能线束生成平台
 
 [![EEMind CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
 
-嘉立创 AI 驱动硬件开发工具生态热身赛
+**换了主控，原来的四芯线束还能用吗？** 两块板各自通过 DRC，插头也能插上，但第 2 针接了两个 RX，第 3 针接了两个 TX。EEMind 把板内网表和板间线束连在一起检查，定位到具体针脚，再按锁定条件寻找改动最少的接法。
 
-工具生态赛道。面向机器人多板联调，先从嘉立创 EDA 专业版读取各板端子的实际连接，再结合用户确认的接口约束和线束关系检查跨板冲突。支持脱敏网表离线复现，无需模型密钥。
+嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
 [![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
 
-**[下载中文演示 · 2 分 03 秒](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+**[观看或下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
 
 完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 
-00:12 导入脱敏快照 · 00:31 对比版本 · 00:51 锁定求解 · 01:11 复现无解 · 01:38 共轨电流预算 · 01:51 离线复验
+|视频位置|可以复核的结果|
+|---|---|
+|00:12 导入 → 00:31 版本对比|两条 UART 冲突。针脚表新增 8 针、变更 4 针，旧线束有两根线受影响|
+|00:51 求解 → 01:11 追加锁定|第 1、4 针不动，交换通信板第 2、3 针。若再锁住第 2 针则无解，不生成接线表|
+|01:34 电平 → 01:54 负载 → 02:09 缺失信息|高电平差 300 mV，电源至少超载 150 mA，传感器地址缺失时保留待确认|
+|02:16 验收报告|对照各案例的预期退出码、报告和导出文件|
 
 ## 评委快速复现
 
-**[P6.3 新增两例](docs/levels.md)**。在工作台选「电平裕量」，查看线序正确却差 300 mV 的 UART。再选「负载下限」，查看一条支路资料缺失时，如何确定电源至少超载 150 mA。这两例可单独操作，原七例验收保持不变。
-
-**换了主控，原来的线束还能用吗？** 主案例会定位两组 UART 冲突。保持电源与地线不动，只交换通信板 J1 的第 2、3 针。若再锁住第 2 针，工具会说明无解原因并停止生成接线表。
+先运行七例验收，再在工作台选择「主控改版」手动改变锁定条件。[电平裕量与负载下限](docs/levels.md)是两个额外的工作台案例，均可逐针查看计算依据。
 
 |拿到的文件|体验工作台|运行七例验收|
 |---|---|---|
