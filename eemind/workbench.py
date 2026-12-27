@@ -2,12 +2,14 @@
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime
+import json
 from pathlib import Path
 from secrets import token_hex
 
 from .capture import capture
 from .bridge import available_projects
-from .prepare import compact_draft
+from .prepare import compact_draft, compact_snapshots
+from .electrical import revise
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -37,7 +39,7 @@ CASES = [
     ("power-risk", "电压越界", "电源"),
     ("system", "五板拓扑", "系统"),
 ]
-FILES = ("eco.html", "eco.json", "changes.csv", "topology.html", "topology.json", "solution.html", "solution.json",
+FILES = ("system.json", "boards.json", "eco.html", "eco.json", "changes.csv", "topology.html", "topology.json", "solution.html", "solution.json",
          "solved.json", "wiring.csv", "before.html", "before.json")
 
 
@@ -201,6 +203,28 @@ class Workbench:
         write_report(_json(folder / "topology.json", graph))
         return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph,
                     power_locks=power_locks(graph))
+
+    def electrical(self, request):
+        """Preview is read-only. Saving creates an independent offline session."""
+        if request.get("action") not in ("preview", "save"):
+            raise ValueError("请选择预览或保存")
+        base = self._get(request.get("id"))
+        spec, graph = revise(base.spec, base.snapshots, request.get("changes"))
+        if request["action"] == "preview":
+            return {"review": graph["review"]}
+        compact = compact_snapshots(graph, base.snapshots)
+        replay = build(spec, compact)
+        replay["review"] = review(replay)
+        if replay["pins"] != graph["pins"] or replay["review"] != graph["review"]:
+            raise ValueError("快照回放结果与原审查不一致")
+        folder = self.artifacts / datetime.now().strftime("electrical-%Y%m%d-%H%M%S-%f")
+        folder.mkdir(parents=True)
+        _json(folder / "system.json", spec)
+        _json(folder / "boards.json", compact)
+        write_report(_json(folder / "topology.json", replay))
+        return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay,
+                    power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
+                    snapshots=json.dumps(compact, ensure_ascii=False))
 
     def solve(self, request):
         original = self._get(request.get("id"))
