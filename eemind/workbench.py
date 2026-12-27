@@ -11,6 +11,7 @@ from .bridge import available_projects
 from .prepare import compact_draft, compact_snapshots
 from .electrical import revise
 from .harness import revise_harness
+from .assembly import export_assembly, render_assembly
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -40,8 +41,9 @@ CASES = [
     ("power-risk", "电压越界", "电源"),
     ("system", "五板拓扑", "系统"),
 ]
-FILES = ("system.json", "boards.json", "eco.html", "eco.json", "changes.csv", "topology.html", "topology.json", "solution.html", "solution.json",
-         "solved.json", "wiring.csv", "before.html", "before.json")
+FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
+         "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
+         "before.html", "before.json")
 
 
 def _input(text, name):
@@ -223,9 +225,26 @@ class Workbench:
         _json(folder / "system.json", spec)
         _json(folder / "boards.json", compact)
         write_report(_json(folder / "topology.json", replay))
+        if replay["wires"]:
+            export_assembly(folder, replay)
         return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay,
                     power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
                     snapshots=json.dumps(compact, ensure_ascii=False))
+
+    def assembly(self, request):
+        """Generate printable assembly drawing and cut-list CSV for an active session."""
+        base = self._get(request.get("id"))
+        views = request.get("views")
+        if views is not None and not isinstance(views, dict):
+            raise ValueError("views 必须是连接器观察方向对象")
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        # Validate wires and views before touching the filesystem.
+        render_assembly(graph, views)
+        folder = base.directory / datetime.now().strftime("assembly-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        summary = export_assembly(folder, graph, views)
+        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), summary=summary)
 
     def harness(self, request):
         """Preview wire/spec edits read-only; saving creates an isolated verified offline copy."""
@@ -248,9 +267,26 @@ class Workbench:
         _json(folder / "system.json", spec)
         _json(folder / "boards.json", compact)
         write_report(_json(folder / "topology.json", replay))
+        if replay["wires"]:
+            export_assembly(folder, replay)
         return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay,
                     power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
                     snapshots=json.dumps(compact, ensure_ascii=False))
+
+    def assembly(self, request):
+        """Generate printable assembly drawing and cut-list CSV for an active session."""
+        base = self._get(request.get("id"))
+        views = request.get("views")
+        if views is not None and not isinstance(views, dict):
+            raise ValueError("views 必须是连接器观察方向对象")
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        # Validate wires and views before touching the filesystem.
+        render_assembly(graph, views)
+        folder = base.directory / datetime.now().strftime("assembly-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        summary = export_assembly(folder, graph, views)
+        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), summary=summary)
 
     def solve(self, request):
         original = self._get(request.get("id"))

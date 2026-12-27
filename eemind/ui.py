@@ -92,6 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         routes = {"/api/review": self.server.workspace.review, "/api/solve": self.server.workspace.solve,
                   "/api/electrical": self.server.workspace.electrical,
                   "/api/harness": self.server.workspace.harness,
+                  "/api/assembly": self.server.workspace.assembly,
                   "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}

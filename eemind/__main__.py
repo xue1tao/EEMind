@@ -13,6 +13,7 @@ from .contracts import read_constraints, read_json
 from .review import review
 from .solver import solve
 from .solution import export_solution
+from .assembly import export_assembly
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -31,9 +32,31 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = "solve" if args.mode == "solve" else "replay"
+        prefix = {"solve": "solve", "assembly": "assembly"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        output.mkdir(parents=True)
+        if args.mode != "assembly":
+            output.mkdir(parents=True)
+    if args.mode == "assembly":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        errors = sum(r["status"] == "error" for r in graph["review"])
+        unknown = sum(r["status"] == "unknown" for r in graph["review"])
+        if args.strict:
+            if errors:
+                print(f"严格模式拒绝导出装配图：存在 {errors} 项电气冲突。")
+                return 2
+            if unknown or not graph["wires"] or not graph["review"]:
+                print(f"严格模式拒绝导出装配图：存在 {unknown} 项待确认或未声明跨板导线。")
+                return 3
+        if not graph["wires"]:
+            raise ValueError("清单中没有跨板导线，无法生成线束装配图")
+        output.mkdir(parents=True, exist_ok=True)
+        summary = export_assembly(output, graph)
+        print("Assembly:", (output / "assembly.html").resolve())
+        print("Cutlist:", (output / "harness.csv").resolve())
+        print("Status:", summary["status"], "wires:", len(graph["wires"]),
+              "errors:", summary["errors"], "unknown:", summary["unknown"])
+        return 0
     if args.mode == "solve":
         result = solve(spec, snapshots, constraints)
         export_solution(output, spec, snapshots, result)
@@ -117,7 +140,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -185,7 +208,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve"):
+    if args.mode in ("topology", "solve", "assembly"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)
