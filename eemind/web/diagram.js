@@ -84,7 +84,7 @@ export function diagram(graph, scope, locks, focus, solved, compact) {
         const color = palette[status];
         const active = selected.has(key(end));
         const num = end[2];
-        return `<g class="terminal" data-pin="${esc(key(end))}">
+        return `<g class="terminal" data-pin="${esc(key(end))}" role="button" tabindex="0" aria-label="编辑电气属性 ${esc(label(end))}">
           <title>${esc(label(end))} · ${esc(net)}</title>
           <rect x="${x+7}" y="${y(i)-17}" width="276" height="34" rx="5" fill="${color}" opacity="${active?'.17':'0'}"/>
           <rect x="${x+(side?17:237)}" y="${y(i)-12}" width="36" height="24" rx="5" fill="#273c56"/>
@@ -134,7 +134,7 @@ function compactDiagram(scope, pins, byPin, locks, selected, solved) {
       ${list.map((pin,i)=>{
         const net=pins.get(key(pin)).net||'未命名';
         const color=palette[byPin.get(key(pin))?.status||'unknown'];
-        return `<g><title>${esc(label(pin)+' · '+net)}</title>
+        return `<g class="terminal" data-pin="${esc(key(pin))}" role="button" tabindex="0" aria-label="编辑电气属性 ${esc(label(pin))}"><title>${esc(label(pin)+' · '+net)}</title>
           <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="4" fill="${color}" opacity="${selected.has(key(pin))?'.18':'0'}"/>
           <text class="code" x="${x+(side?36:108)}" y="${y(i)+5}" text-anchor="${side?'start':'end'}" fill="#e3eefa">${esc(net.length>10?net.slice(0,9)+'…':net)}</text>
           <text class="code" x="${x+(side?17:127)}" y="${y(i)+5}" text-anchor="middle" fill="${color}">${esc(pin[2].length>3?'…':pin[2])}</text>

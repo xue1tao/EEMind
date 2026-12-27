@@ -142,7 +142,8 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
             const part=snap.netlist.components[ref], pins=Object.values(part.pinInfoMap);
             const page=Object.entries(snap.pageRefs||{}).find(([,refs])=>refs.includes(ref))?.[0]||
               (snap.pages?.length===1?snap.pages[0]:'图页未知');
-            const locked=spec.wires.some(w=>w.some(ep=>ep[0]===board.id && ep[1]===ref));
+            const used=ep=>ep[0]===board.id && ep[1]===ref;
+            const locked=spec.wires.some(w=>w.some(used)) || spec.declarations?.some(d=>used(d.endpoint));
             return `<label><input type="checkbox" data-port="${i}" value="${j}"
               ${spec.boards[i].connectors.includes(ref)?'checked':''} ${locked?'disabled':''}>
               <span><b>${esc(ref)}</b> · ${esc(page)} · ${pins.length} 针
@@ -184,7 +185,7 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
       <div class="wireActions"><small>仅列出未占用的针脚。批量添加前请核对插头朝向。</small><span class="grow"></span>
         <button id="matchPins">按同针号添加</button></div>
       <div id="wireList" class="guideList"></div>
-      <p class="tiny">本次使用读取时的快照，不写回工程。清单尚无电气声明，缺少依据的项目将保留待确认。</p>`,
+      <p class="tiny">使用当前快照，不写回工程。清单包含 ${spec.declarations?.length||0} 条端子声明。可在审查页点击针脚补充电气属性。</p>`,
       '运行审查',async()=>{
         if(!spec.wires.length)throw Error('请先添加至少一根板间导线。');
         const data={system:json(spec),snapshots:compact};

@@ -3,6 +3,7 @@ import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
 import {openImport} from './importer.js';
 import {openWizard} from './wizard.js';
+import {openElectrical} from './electrical.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -121,21 +122,22 @@ function select(item, source=item.source || 'offline') {
       <p>读取可能需要几分钟。仅关闭本次创建的会话，请保持终端运行。</p>`,'确认读取',()=>{ close(); return review(item,source); });
   } else review(item,source);
 }
-function review(item, source) {
+function review(item, source, prepared=null) {
   return task(source==='eda'?'正在采集嘉立创工程，请保持客户端运行…':'正在审查跨板连接…',async()=>{
     const data=item.custom ? {system:item.system, snapshots:source==='offline'?item.snapshots:undefined} : {case:item.id};
     const chosen=item===current && source===original.source?constraints:item.constraints;
-    const value=await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined,
+    const value=prepared || await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined,
       constraints:chosen??undefined});
     if(item.custom && !cases.includes(item)) {cases.unshift(item);$('search').value='';}
     item.source=source;
     const same = item===current && source===original.source &&
       key(value.graph.wires)===key(original.graph.wires) &&
       key(value.power_locks)===key(original.power_locks);
-    if (!same) pairLocks.clear();
+    if (!same && (!prepared || after || key(value.power_locks)!==key(original.power_locks))) pairLocks.clear();
     original=value;
     current=item;
-    pair=0; zoom=1; solution=null; after=false; filter='all'; focus=-1;
+    if(!prepared)pair=0;
+    zoom=1; solution=null; after=false; filter='all'; focus=-1;
     if (!same) constraints=chosen || null;
     resetLocks();
     $('empty').hidden=true;
@@ -210,7 +212,20 @@ function toggle(node) {
   else locks.add(k);
   dirty();
 }
+function editProperties(endpoint) {
+  if(after){say('请切换到原始接线，再修改端子声明并重新求解。');return;}
+  openElectrical({api,dialog,close,icon,graph:original.graph,id:original.id,endpoint,
+    apply:value=>{
+      const item={custom:true,system:value.system,snapshots:value.snapshots,source:'offline',
+        projects:current.projects,tag:'电气副本',wizard:current.wizard,constraints,
+        name:current.name.replace(/ · 电气副本$/,'')+' · 电气副本'};
+      return review(item,'offline',value);
+    }});
+}
+$('properties').onclick=()=>editProperties(ports()?.left[0]);
 $('canvas').onclick=e=>{
+  const pin=e.target.closest('[data-pin]');
+  if(pin)return editProperties(JSON.parse(pin.dataset.pin));
   const lock=e.target.closest('[data-lock]');
   if(lock) return toggle(lock);
   const wire=e.target.closest('[data-row]');
@@ -220,6 +235,8 @@ $('canvas').onclick=e=>{
   }
 };
 $('canvas').onkeydown=e=>{
+  const pin=e.target.closest('[data-pin]');
+  if(pin&&['Enter',' '].includes(e.key)){e.preventDefault();return editProperties(JSON.parse(pin.dataset.pin));}
   const lock=e.target.closest('[data-lock]');
   if(lock&&['Enter',' '].includes(e.key)) {e.preventDefault();toggle(lock);}
 };
@@ -370,6 +387,7 @@ function render() {
   };
   $('full').href=url(active(),'topology.html');
   $('scope').disabled=after;
+  $('properties').disabled=after;
   $('solve').disabled=after || (!ports() && !constraints);
   $('foot').textContent=(original.source==='eda'?'嘉立创客户端只读采集':'离线网表快照')+
     (current.custom?' · 自定义工程':' · 样例中的电气参数与线束为测试声明')+'　|　图示按针号排列，装配前请核对连接器朝向。';
@@ -379,6 +397,7 @@ $('exports').onclick=()=>{
   const output=solution||original;
   const titles={'topology.html':solution?'改后审查报告':'审查报告','topology.json':solution?'改后拓扑':'拓扑数据',
     'solution.html':'求解报告','solution.json':'求解依据','solved.json':'新系统清单','wiring.csv':'逐针接线表',
+    'system.json':'电气声明清单','boards.json':'配套网表快照',
     'before.html':'原始审查报告','before.json':'原始拓扑'};
   const links=output.files.map(file=>`<a class="export" target="_blank" rel="noopener" href="${url(output,file)}">
     ${icon('file')}${titles[file]} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
@@ -399,6 +418,7 @@ $('compare').onclick=()=>comparisonDialog({
   })
 });
 $('help').onclick=()=>dialog('使用指南',`<h3>01　选择工程</h3>
+  <p>点击针脚或「电气属性」查看网络名、确认角色、补充参数和依据。修改后预览整图结果，保存副本后可导出清单和快照。</p>
   <p>选择示例后自动审查离线网表。导入自己的工程时请选系统清单及 boards.json，或确认名称后用嘉立创客户端读取实际网表。</p>
   <h3>02　定位问题</h3><p>点审查行定位导线，点线查看对应检查项。多对连接器可在拓扑标题旁切换。完整报告包含所有板卡、针脚、声明和图页信息。</p>
   <p>点击「查看依据」核对端子与声明来源。「电平裕量」示例可查看收发门限和差额，「负载下限」示例演示部分负载未知时如何判断超额。</p>
