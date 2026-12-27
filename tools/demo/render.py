@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[1]
-ASSETS = BASE / "artifacts/demo"
-OUT = BASE / "dist/P5.4"
+ASSETS = BASE / "artifacts/demo65"
+OUT = BASE / "artifacts/demo65/movie"
 FONT = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
 FPS = 24
 WIDTH, HEIGHT = 1920, 1080
@@ -38,9 +38,13 @@ CAMERA = {
     "locked": ((838, 65, 1160),),
     "blocked": ((838, 65, 1160),),
     "diagnosis": ((720, 268, 1030),),
-    "cases": ((720, 312, 1440),),
-    "power": ((838, 218, 1160), (720, 192, 1440)),
+    "cases": ((720, 181, 1440),),
+    "levels": ((838, 317, 1160),),
+    "margin": ((720, 102, 925),),
+    "power": ((838, 275, 1160),),
+    "overload": ((720, 116, 841),),
     "missing": ((838, 315, 1160),),
+    "judge": ((720, 0, 1440), (720, 195, 1440)),
 }
 # Positions of features shown before moving to the next operation.
 CUES = {
@@ -49,7 +53,9 @@ CUES = {
     "diff": (712, 492), "locks": (716, 514), "solved": (839, 520),
     "exported": (783, 675), "switch": (900, 237), "unlock": (853, 504),
     "locked": (716, 421), "blocked": (626, 205), "diagnosis": (751, 603),
-    "cases": (96, 765), "power": (1185, 684), "missing": (1095, 760),
+    "cases": (104, 310), "levels": (1008, 420), "margin": (801, 317),
+    "power": (874, 380), "overload": (835, 321), "missing": (1095, 760),
+    "judge": (1258, 161),
 }
 
 
@@ -147,7 +153,8 @@ def title(frame, key, t):
         d.rounded_rectangle((100,471,1035,582),18,fill="#152e49",outline="#2f5175",width=2)
         label(d,136,527,">",42,MINT,True,mono=True)
         label(d,196,527,"python -X utf8 -m tools.judge",41,WHITE,True,mono=True)
-        label(d,100,685,"指定连接器点对点求解  ·  不写回工程",37,GRAY)
+        label(d,100,657,"完整评审包可直接双击「一键验收.cmd」",36,WHITE,True)
+        label(d,100,725,"指定连接器点对点求解  ·  不写回工程",33,GRAY)
         label(d,100,811,"github.com/xue1tao/EEMind",42,BLUE,True,mono=True)
         circuit(d,t,True)
 

@@ -1,6 +1,6 @@
 # Local speech synthesis. Run under Windows PowerShell with the zh-CN desktop voice.
 $ErrorActionPreference = 'Stop'
-$dest = Join-Path $PSScriptRoot '../../artifacts/demo'
+$dest = Join-Path $PSScriptRoot '../../artifacts/demo65'
 $null = New-Item -ItemType Directory -Force -Path $dest
 $story = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'story.json') -Encoding UTF8 -Raw | ConvertFrom-Json
 $voice = New-Object -ComObject SAPI.SpVoice

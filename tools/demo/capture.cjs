@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
-const output = path.join(root, 'artifacts/demo');
+const {pathToFileURL} = require('node:url');
+const output = path.join(root, 'artifacts/demo65');
 fs.mkdirSync(output, {recursive:true});
 
 async function record() {
   const origin = new URL(process.argv[2]).origin;
+  const report=pathToFileURL(path.resolve(process.argv[3],'index.html')).href;
   assert.equal(new URL(origin).hostname, '127.0.0.1');
   const browser = await chromium.launch({headless:true, executablePath:process.env.EEMIND_CHROME});
   try {
@@ -18,6 +20,7 @@ async function record() {
     page.setDefaultTimeout(8000);
     await page.route('**/*', route=>{
       const url=new URL(route.request().url());
+      if(url.href===report) return route.continue();
       if(url.origin!==origin || url.pathname==='/api/capture') return route.abort();
       return route.continue();
     });
@@ -94,11 +97,25 @@ async function record() {
     assert.equal(await count('.export'),4);
     assert.equal(await count('.export[href$="wiring.csv"]'),0);
     await shot('diagnosis','#close');
-    await shot('cases','[data-case]:has-text("电流预算")');
+    await shot('cases','[data-case]:has-text("电平裕量")');
+    await wait('tr:has-text("LVL-02")');
+    await shot('levels','tr:has-text("LVL-02") .inspect',['tr:has-text("LVL-02")']);
+    await wait('.lv-metrics');
+    assert.match(await find('.lv-metrics').innerText(),/-300 mV/);
+    await shot('margin','#close',['.lv-metrics','.lv-path']);
+    await find('[data-case]:has-text("负载下限")').click();
     await wait('tr:has-text("PWR-08")');
-    await shot('power','[data-case]:has-text("地址缺失")',['tr:has-text("PWR-08")']);
+    await shot('power','tr:has-text("PWR-08") .inspect',['tr:has-text("PWR-08")']);
+    await wait('.evidence');
+    assert.match(await find('.evidence').innerText(),/至少超出 150 mA/);
+    await shot('overload','#close',['.evidence p']);
+    await find('[data-case]:has-text("地址缺失")').click();
     await wait('tr:has-text("I2C-06")');
     await shot('missing',null,['tr:has-text("I2C-06")']);
+    await page.goto(report);
+    assert.equal(await count('tbody tr.pass'),7);
+    assert.deepEqual(await page.locator('.stats em').allTextContents(),['7 / 7','0','31']);
+    await shot('judge',null,['.stats']);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(output,'shots.json'),JSON.stringify(shots,null,2));
   } finally {await browser.close();}

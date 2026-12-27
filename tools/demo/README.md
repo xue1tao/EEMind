@@ -9,31 +9,34 @@
 1. 准备[便携版](../../docs/windows.md)。启动离线工作台，保持该终端开启。
 
 ```powershell
-$env:EEMIND_OUTPUT_DIR = Join-Path $PWD 'artifacts/demo/run'
-.\dist\P5.3\EEMind-Windows-x64\EEMind.exe ui --port 8864 --no-browser
+python -X utf8 -m tools.release_candidate --out dist/demo-build
+Expand-Archive dist/demo-build/EEMind-Windows-x64.zip -DestinationPath dist/demo-build/app
+$env:EEMIND_OUTPUT_DIR = Join-Path $PWD 'artifacts/demo65/run'
+.\dist\demo-build\app\EEMind-Windows-x64\EEMind.exe ui --port 8864 --no-browser
 ```
 
 2. 另开终端执行下列步骤。也可用手工录音覆盖各段 WAV，格式为 22050 Hz、单声道、16 位 PCM。画面和音轨的对应关系由 [story.json](story.json) 指定。
 
 ```powershell
-node tools/demo/capture.cjs http://127.0.0.1:8864/
+$report = Get-ChildItem dist/demo-build/verification -Directory -Filter 'judge-*' | Select-Object -First 1
+node tools/demo/capture.cjs http://127.0.0.1:8864/ $report.FullName
 powershell.exe -NoProfile -File tools/demo/voice.ps1
 python -X utf8 tools/demo/render.py --preview
 python -X utf8 tools/demo/render.py
 ```
 
-3. 检查 `artifacts/demo` 中的预览与遮挡，尤其是系统显示比例、字体或路径长度改变后的导出弹窗。确认未意外展示本机目录和账号。回到工作台终端按 Ctrl+C 停止。
-4. 成片、封面和 SRT 输出至 `dist/P5.4`。可用 `ffmpeg -v error -xerror -i dist/P5.4/EEMind.mp4 -f null -` 全片解码检查。评审版本保存在 [docs/demo](../../docs/demo)，构建过程不会自动覆盖评审文件。
+3. 检查 `artifacts/demo65` 中的预览与遮挡，尤其是系统显示比例、字体或路径长度改变后的导出弹窗。确认未意外展示本机目录和账号。回到工作台终端按 Ctrl+C 停止。
+4. 成片、封面和 SRT 输出至 `artifacts/demo65/movie`。可用 `ffmpeg -v error -xerror -i artifacts/demo65/movie/EEMind.mp4 -f null -` 全片解码检查。评审版本保存在 [docs/demo](../../docs/demo)，构建过程不会自动覆盖评审文件。更换旁白后，按实际 SRT 起点更新评审入口的章节秒数和中文 README。视频采用 P6.4 便携版与同次验收报告，工作台的电平和负载下限案例单独演示，不计入七例。
 
 ## 整理与检查离线评审包
 
 用最新提交的源码和本地便携包生成 ZIP。构建器使用 Git 归档，不包含未提交文件。校验便携包摘要，并逐项对比包内应用代码、网页和示例是否与所选提交一致。压缩包中附有 REVISION.txt，指向对应的 GitHub 提交。
 
 ```powershell
-python -X utf8 -m tools.contest_bundle
+python -X utf8 -m tools.release_candidate --out dist/contest-check
 ```
 
-默认使用 `dist/P6.2/EEMind-Windows-x64.zip` 及同目录下的摘要文件。用 `--portable` 指定其他路径，或用 `--out` 选择新的输出目录。输出至 `dist/P6.2`，包括 ZIP 和 SHA-256。用全新目录解压后，在含评审入口的目录执行以下验证。最后一项需要开发者具备上述 Playwright 环境，评委可直接用浏览器打开 HTML。
+选择尚不存在的目录作为输出，生成 ZIP、SHA-256 和验收报告。用全新目录解压完整评审包后，在含评审入口的目录执行以下验证。最后一项需要开发者具备上述 Playwright 环境，评委可直接用浏览器打开 HTML。
 
 ```powershell
 python -X utf8 -m tools.judge
