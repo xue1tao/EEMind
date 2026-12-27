@@ -6,9 +6,9 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
-**[下载完整评审包](https://github.com/xue1tao/EEMind/releases/download/v1.0.0/EEMind-contest-a79a019.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.0/EEMind-Windows-x64.zip)　·　[正式版说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.0)
+**[下载完整评审包](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
 
-完整评审包已包含免安装版。以上两个下载均为 v1.0.0。自定义工程建议使用 main 源码，旧版可能忽略误拼的 `i2c_devices`，也可能将内容为 `null` 的对比约束当成未指定。
+完整评审包已包含免安装版，两个包任选其一。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。
 
 [![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
 
@@ -51,7 +51,7 @@ GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过
 
 ## 打开可视化工作台
 
-**main 新增[清单编辑器](docs/workbench.md#编辑清单副本)**。选择「地址冲突」→「导入工程」→「载入示例副本」，即可在浏览器里修改设备地址、定位字段误拼、下载清单副本并重新审查。原示例与工程文件保持不变。
+**v1.0.1 新增[清单编辑器](docs/workbench.md#编辑清单副本)**。选择「地址冲突」→「导入工程」→「载入示例副本」，即可在浏览器里修改设备地址、定位字段误拼、下载清单副本并重新审查。原示例与工程文件保持不变。
 
 **Windows x64 便携包**　完整解压 `EEMind-Windows-x64.zip`，双击 `EEMind.exe`。离线示例无需另装 Python、Node.js 或嘉立创客户端。运行 `.\EEMind.exe check` 可检查资源和报告目录。参见[便携版使用、构建与验证](docs/windows.md)。
 

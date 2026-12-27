@@ -16,7 +16,7 @@
 
 ## 输入约定
 
-main 分支在读取网表前检查系统清单保留字段和每块板的 `connectors`。例如把 `i2c_devices` 写成 `i2c_deivces` 或把 `connectors` 写成 `connector` 会报错，并给出建议字段名。支持识别单复数、大小写、空白、下划线、连字符和相邻字符互换。其他自定义元数据仍可保留，请勿依赖程序识别任意拼写错误。
+从 v1.0.1 起，程序在读取网表前检查系统清单保留字段和每块板的 `connectors`。例如把 `i2c_devices` 写成 `i2c_deivces` 或把 `connectors` 写成 `connector` 会报错，并给出建议字段名。支持识别单复数、大小写、空白、下划线、连字符和相邻字符互换。其他自定义元数据仍可保留，请勿依赖程序识别任意拼写错误。
 
 [system.json](../examples/phase2/system.json) 记录板卡实例和物理线束。[boards.json](../examples/phase2/boards.json) 来自五个基础工程及 Main-V2 的 JLCEDA 2.0.0 实测网表，仅保留工程名、原理图、页名、DRC、位号、封装、物料与针脚映射。原始日志留在本地。
 
