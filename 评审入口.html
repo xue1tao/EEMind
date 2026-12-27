@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EEMind · 竞赛演示与复现</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091426;color:#f3f7ff;font:16px/1.65 "Microsoft YaHei",sans-serif}main{max-width:1480px;padding:30px 4vw 60px;margin:auto}
+header,.links{display:flex;align-items:center;gap:22px;flex-wrap:wrap}header{border-bottom:1px solid #31415b;padding-bottom:16px}
+strong{font-size:27px;color:#47e3c3;letter-spacing:-1px}span,small,p{color:#b3c5df}a{color:#87bdff;text-decoration:none}a:hover{text-decoration:underline}header a{margin-left:auto}
+h1{font-size:clamp(25px,3vw,42px);margin:26px 0 5px}h2{font-size:20px;margin:0 0 12px}p{margin:0 0 20px}
+article{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:24px;align-items:start}video{width:100%;display:block;aspect-ratio:16/9;border:1px solid #304463;border-radius:12px;background:#0a1528}
+nav{border-radius:12px;background:#11233c;padding:17px 12px}nav h2{margin-left:11px}
+button{display:block;width:100%;font:inherit;text-align:left;padding:9px 11px;border:0;border-radius:7px;color:#e2eaf9;background:transparent;cursor:pointer}
+button:hover,button[aria-current=true]{background:#203d58;color:white}time{color:#47e3c3;font:16px Consolas,monospace;margin-right:17px}
+.links{margin-top:10px;font-size:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:28px 0 18px}
+section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;font:17px/1.5 Consolas,monospace;color:#64f2ce;overflow-wrap:anywhere}section p{margin:6px 0 9px}small{display:block;border-top:1px solid #304463;padding-top:16px}
+@media(max-width:940px){article,.grid{grid-template-columns:1fr}header{gap:10px;font-size:14px}nav{padding:12px}button{padding:7px}header a{margin-left:0}.links{gap:12px}}
+</style>
+<main>
+<header><strong>EEMind</strong><span>嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道</span><a href="https://github.com/xue1tao/EEMind">GitHub 仓库 ↗</a></header>
+<h1>主控改版后，旧线束还能用吗？</h1>
+<p>跟随一条四芯线束，检查收发冲突、对比主控版本，验证锁定条件改变后的改线建议。</p>
+<article>
+<div><video controls playsinline preload="metadata" poster="docs/demo/cover.png" src="docs/demo/EEMind.mp4" aria-label="EEMind 中文演示"></video>
+<div class="links"><a href="docs/demo/EEMind.mp4">单独打开视频</a><a download href="docs/demo/EEMind.srt">下载字幕</a><a href="docs/judges.md">评审指南</a><a href="ACCEPTANCE.md">目标验收表</a></div></div>
+<nav aria-label="视频章节"><h2>选择章节</h2>
+<button data-t="0"><time>00:00</time>应用场景</button>
+<button data-t="12.5"><time>00:12</time>导入工程快照</button>
+<button data-t="17.6"><time>00:17</time>从冲突定位到针脚</button>
+<button data-t="31.7"><time>00:31</time>复验旧线束</button>
+<button data-t="51.9"><time>00:51</time>求解与导出</button>
+<button data-t="71.5"><time>01:11</time>额外锁定导致无解</button>
+<button data-t="98.3"><time>01:38</time>预算超限与资料缺失</button>
+<button data-t="111.5"><time>01:51</time>复现与边界</button>
+</nav></article>
+<div class="grid">
+<section><h2>直接体验工作台</h2><code>EEMind-Windows-x64 / EEMind.exe</code><p>评审包请完整解压，双击该程序。只有源码时，在根目录用 Python 3.12 运行 <code>python -m eemind ui</code>。</p>选择「主控改版」，保留第 1、4 针锁定，点击「求解线束」。再切回原始接线，额外锁住第 2 针，复现无解。</section>
+<section><h2>复验 7 个案例</h2><code>python -X utf8 -m tools.judge</code><p>在含 README.md 的目录执行。用 Python 3.12，无需第三方库。报告和逐项日志写入 <code>artifacts/</code>。</p>覆盖串口冲突、两针改接、锁定无解、版本对比、电流预算、地址冲突与地址缺失。</section>
+</div>
+<small>画面来自便携版离线操作，使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
+</main>
+<script>
+const media=document.querySelector("video"), chapters=[...document.querySelectorAll("button")];
+for(const button of chapters)button.onclick=()=>{media.currentTime=Number(button.dataset.t);media.play().catch(()=>media.focus())};
+function sync(){
+ const i=chapters.filter(b=>Number(b.dataset.t)<=media.currentTime).length-1;
+ chapters.forEach((b,j)=>b.setAttribute("aria-current",String(i===j)));
+}
+media.addEventListener("timeupdate",sync);sync();
+</script>
+</html>

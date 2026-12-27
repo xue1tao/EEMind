@@ -6,7 +6,9 @@
 
 [![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
 
-**[观看或下载中文演示 · 2 分 03 秒](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [制作脚本](tools/demo/README.md)
+**[下载中文演示 · 2 分 03 秒](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+
+完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 
 00:12 导入脱敏快照 · 00:31 对比版本 · 00:51 锁定求解 · 01:11 复现无解 · 01:38 共轨电流预算 · 01:51 离线复验
 
