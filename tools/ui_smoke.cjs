@@ -90,13 +90,34 @@ async function test() {
     await click('#close');
 
     const items=await count('[data-case]');
-    assert.equal(items,14);
+    assert.equal(items,16);
     for(let i=0; i<items; i++) {
       await click('[data-case="'+i+'"]');
       await ready();
       assert.equal(await count('#notice:not([hidden])'),0);
       assert.equal(await count('#canvas .graph'),1);
     }
+    await click('[data-case]:has-text("电平裕量")');
+    await wait('tr:has-text("LVL-02")');
+    await click('tr:has-text("LVL-02") .inspect');
+    assert.match(await page.locator('.lv-metrics').innerText(),/-300 mV/);
+    assert.match(await page.locator('.ev-pin').first().innerText(),/非实测/);
+    await capture('levels-evidence');
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.locator('#modal').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.setViewportSize({width:1440,height:960});
+    await click('#close');
+    await click('#solve');
+    await wait('#outcome.bad');
+    await click('#exports');
+    assert.equal(await count('.export[href$="wiring.csv"]'),0);
+    await click('#close');
+    await click('[data-case]:has-text("负载下限")');
+    await wait('tr:has-text("PWR-08")');
+    await click('tr:has-text("PWR-08") .inspect');
+    assert.match(await page.locator('.evidence').innerText(),/至少超出 150 mA/);
+    assert.match(await page.locator('.evidence').innerText(),/负载未声明/);
+    await click('#close');
     await page.fill('#search','电流');
     await click('[data-case]');
     await wait('#pair');

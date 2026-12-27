@@ -180,3 +180,15 @@ textarea{resize:vertical;font-family:Consolas,monospace}
   .legend{gap:10px}.legend i{width:13px}
   #outcome .switch{flex-shrink:0}
 }
+button.inspect{color:var(--blue);background:transparent;border:0;padding:0 3px;min-height:24px;font-size:13px;white-space:nowrap}
+button.inspect:hover{text-decoration:underline}
+.lv-path{padding:14px 16px;background:#132843;color:white;font:600 15px/1.6 Consolas,monospace;border-radius:10px 10px 0 0}
+.lv-metrics{border:1px solid var(--line);border-radius:0 0 10px 10px}
+.lv-metrics>div{padding:11px 16px;display:flex;align-items:center;justify-content:space-between;font-weight:600;gap:4px}
+.lv-metrics>div+div{border-top:1px solid var(--line)}
+.lv-metrics code{display:block;font:13px/1.5 Consolas,monospace;color:#50627b}
+.lv-metrics .badge{font:600 15px/1.5 Consolas,monospace;padding:5px 9px}
+.ev-pin{background:#f5f8fd;border-radius:9px;margin-top:10px;padding:12px 14px;line-height:1.7;font-size:13px}
+.ev-pin b{margin-right:14px;font:600 15px Consolas,monospace}
+.ev-pin strong{color:#2855c6}
+.ev-pin small{display:block;color:#526580;font-size:12px}

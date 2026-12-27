@@ -21,6 +21,7 @@ CASES = [
     ("upgrade", "主控改版", "UART"),
     ("uart", "原版主控", "UART"),
     ("rewired", "线序修正", "UART"),
+    ("uart-levels", "电平裕量", "UART"),
     ("i2c-addr-conflict", "地址冲突", "I²C"),
     ("i2c-addr-ok", "多总线寻址", "I²C"),
     ("i2c-addr-incomplete", "地址缺失", "I²C"),
@@ -30,6 +31,7 @@ CASES = [
     ("spi", "四线直连", "SPI"),
     ("can", "双端终端", "CAN"),
     ("power-budget", "电流预算", "电源"),
+    ("power-partial", "负载下限", "电源"),
     ("power-risk", "电压越界", "电源"),
     ("system", "五板拓扑", "系统"),
 ]

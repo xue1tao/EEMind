@@ -45,7 +45,7 @@ const states={no_conflict:'未见冲突',error:'发现冲突',unknown:'待确认
 const why={missing:'端子缺失',disconnected:'已移除原配对',terminal:'端子或器件变化',network:'同网变化',review:'审查结论变化'};
 const action={added:'新增',removed:'移除',modified:'变更'};
 const fieldNames={net:'网络',name:'针名',page:'图页',supplier_part:'物料号',footprint:'封装',declaration:'端子声明',
-  role:'角色',signal:'信号',range_v:'电压范围 (V)',load_ma:'负载 (mA)',max_current_ma:'供电 (mA)',
+  role:'角色',signal:'信号',range_v:'电压范围 (V)',logic_mv:'静态电平 (mV)',load_ma:'负载 (mA)',max_current_ma:'供电 (mA)',
   spi_role:'SPI 角色',can_termination_ohm:'终端 (Ω)',drive:'驱动方式',pullup:'上拉配置',
   address:'设备地址',via_mux:'经由复用器',project:'工程',schematic:'原理图',pages:'图页',selected:'连接器',drc_count:'DRC 数量'};
 function declaration(value,net) {

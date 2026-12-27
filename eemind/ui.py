@@ -12,6 +12,7 @@ from .topology import projects
 
 STATIC = Path(__file__).with_name("web")
 ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"),
+          "evidence.js": ("evidence.js", "text/javascript"),
           "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),
           "style.css": ("style.css", "text/css"), "diagram.js": ("diagram.js", "text/javascript")}
 MAX_BODY = 12 * 1024 * 1024

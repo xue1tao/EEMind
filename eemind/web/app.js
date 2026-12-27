@@ -1,5 +1,6 @@
 import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
+import {evidence} from './evidence.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -324,11 +325,12 @@ function rows() {
       const codes=row.findings.map(f=>f.code);
       const names=row.kind==='i2c_bus'?row.devices:row.endpoints.map(label);
       const why=row.findings.map(f=>esc(f.reason)).join('<br>') || '已核对端子声明，未见冲突';
+      const details='<button class="inspect" type="button">'+(row.levels?'查看裕量':'查看依据')+'</button>';
       return `<tr data-index="${row.i}" class="${row.i===focus?'chosen':''}">
         <td><span class="badge ${row.status}">${statusText[row.status]}</span></td>
         <td class="code">${[...new Set(codes)].map(esc).join('<br>') || '—'}</td>
         <td class="code ends">${names.map(esc).join(' <em>↔</em> ')}</td>
-        <td>${why}</td><td><button class="icon" aria-label="定位第 ${row.i+1} 项" title="在拓扑中定位">${icon('locate')}</button></td></tr>`;
+        <td>${why} ${details}</td><td><button class="icon" aria-label="定位第 ${row.i+1} 项" title="在拓扑中定位">${icon('locate')}</button></td></tr>`;
     }).join('')||`<tr><td colspan="5" class="empty">${review.length?'该分类下没有审查项':'没有跨板审查项，请检查导线声明或导入求解约束。'}</td></tr>`;
 }
 $('filters').onclick=e=>{
@@ -339,6 +341,12 @@ $('rows').onclick=e=>{
   const tr=e.target.closest('[data-index]');
   if(!tr)return;
   const index=+tr.dataset.index;
+  if(e.target.closest('.inspect')){
+    const row=graph().review[index];
+    dialog(row.levels?'电平裕量 · mV':'审查依据',evidence(graph(),row));
+    $('modal').scrollTop=0;
+    return;
+  }
   focus=index===focus?-1:index;
   const ep=rowPins(graph(),index);
   const all=scopes(graph());
@@ -397,7 +405,8 @@ $('compare').onclick=()=>comparisonDialog({
 $('help').onclick=()=>dialog('使用指南',`<h3>01　选择工程</h3>
   <p>选择示例后自动审查离线网表。导入自己的工程时请选系统清单及 boards.json，或确认名称后用嘉立创客户端读取实际网表。</p>
   <h3>02　定位问题</h3><p>点审查行定位导线，点线查看对应检查项。多对连接器可在拓扑标题旁切换。完整报告包含所有板卡、针脚、声明和图页信息。</p>
-  <h3>03　求解与复验</h3><p>默认保留匹配的电源与地线。点击锁图标可保留或释放当前配对。求解只调整所选连接器对，或使用自定义 JSON 约束；其余线束仍参与整图复验。</p>
+  <p>点击「查看依据」核对端子与声明来源。「电平裕量」示例可查看收发门限和差额，「负载下限」示例演示部分负载未知时如何判断超额。</p>
+  <h3>03　求解与复验</h3><p>默认锁定任一端声明为电源或地线的配对。点击锁图标可保留或释放当前配对。求解只调整所选连接器对，或使用自定义 JSON 约束，其余线束仍参与整图复验。</p>
   <p>同成本多解、资料不足或达到搜索上限时不会生成接线表。求解基于最近一次审查的快照，修改工程后请重新审查。未见冲突仅限已实现规则。</p>
   <h3>04　版本对比</h3><p>将当前快照设为基线，切换或导入新版后点击「版本对比」。也可直接选择离线示例作为基线。旧线束复验与新版当前接线分别检查。</p>
   <h3>05　导出</h3><p>报告和数据保存在本地目录。工作台不修改 EDA 工程。关闭浏览器后，在启动终端按 Ctrl+C 停止服务。</p>`);

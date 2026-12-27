@@ -57,7 +57,7 @@ def verify(package, temp):
         require(all(p.stat().st_size for p in folder.iterdir()), "Empty file")
         return folder
 
-    require("14 个示例" in run(0, "check"), "Missing examples")
+    require("16 个示例" in run(0, "check"), "Missing examples")
     require("replay OK" in run(0, "replay"), "Replay failed")
     run(1, "topology", "--system", "missing.json")
     export(3, "topology", "--strict")
@@ -65,6 +65,13 @@ def verify(package, temp):
     report = export(2, "topology", *system, "--strict")
     review = read(report / "topology.json")["review"]
     require(sum(row["status"] == "error" for row in review) == 2, "Expected UART errors")
+    levels = export(2, "topology", "--system", data / "uart-levels.json", "--strict")
+    require(any(row["status"] == "error" and row.get("levels", {}).get("high_mv") == -300
+                for row in read(levels / "topology.json")["review"]), "Incorrect high margin")
+    partial = export(2, "topology", "--system", data / "power-partial.json", "--strict")
+    require(any(row["status"] == "error" and {"PWR-07", "PWR-08"}.issubset(
+                {item["code"] for item in row["findings"]})
+                for row in read(partial / "topology.json")["review"]), "Missing overload evidence")
     result = export(0, "solve", *system, "--constraints", data / "uart-pins.json")
     require(read(result / "solved.json")["wires"] == read(data / "rewired.json")["wires"],
             "Incorrect wiring")
