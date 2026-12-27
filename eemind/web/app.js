@@ -123,7 +123,9 @@ function review(item, source) {
     const value=await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined});
     if(item.custom && !cases.includes(item)) {cases.unshift(item);$('search').value='';}
     item.source=source;
-    const same = item===current && key(value.graph.wires)===key(original.graph.wires);
+    const same = item===current && source===original.source &&
+      key(value.graph.wires)===key(original.graph.wires) &&
+      key(value.power_locks)===key(original.power_locks);
     if (!same) pairLocks.clear();
     original=value;
     current=item;
@@ -146,11 +148,9 @@ function resetLocks() {
     return;
   }
   pairLocks.set(ports().id,locks);
-  const facts=new Map(graph().pins.map(p=>[key([p.board,p.ref,p.number]),p.declaration]));
+  const fixed=new Set(original.power_locks.map(key));
   for (const wire of ports().wires) {
-    const [a,b]=wire.map(e=>facts.get(key(e)));
-    if(a?.protocol==='POWER'&&b?.protocol==='POWER'&&a.status==='declared'&&b.status==='declared'&&
-      (a.signal===b.signal && a.signal==='GND'||[a.signal,b.signal].sort().join()==='SINK,SOURCE')) locks.add(key(wire));
+    if(fixed.has(key(wire)) || fixed.has(key([wire[1],wire[0]])))locks.add(key(wire));
   }
 }
 $('review').onclick=()=>select(current);
@@ -254,7 +254,7 @@ $('scope').onclick=()=>{
     <option value="visual" ${!p?'disabled':''}>图上设置 · 当前连接器对</option>
     <option value="file" ${constraints||!p?'selected':''}>自定义约束 · JSON</option></select></label>
     <div id="lockView">${p?.wires.map((w,i)=>`<label class="check"><input type="checkbox" data-idx="${i}" ${locks.has(key(w))?'checked':''}>${esc(w.map(label).join('　↔　'))}</label>`).join('')||''}
-    <small>勾选后保留该配对。默认锁定已声明的电源与地线。</small></div>
+    <small>只要任一端声明为电源或地线就默认锁定，即使原接线存在冲突。取消勾选才允许改接。</small></div>
     <div id="fileView"><label>选择约束文件<input type="file" id="lockFile" accept=".json"></label>
     <label>约束内容<textarea rows="7" id="jsonText" spellcheck="false">${esc(constraints||(p?JSON.stringify(scopeFields(),null,2):''))}</textarea></label>
     <small>使用 left、right 和 locked 声明端子范围和必选配对。适用于空线束与部分接线。</small></div>`,'保存约束',async()=>{
@@ -304,8 +304,11 @@ function outcome() {
 $('outcome').onclick=e=>{
   const b=e.target.closest('[data-view]');
   if(!b)return;
+  const previous=ports()?.id;
   after=b.dataset.view==='new'; focus=-1; filter='all';
-  if(!ports()) pair=0;
+  const index=scopes(graph()).findIndex(p=>p.id===previous);
+  pair=Math.max(0,index);
+  if(previous && index<0 && ports())say('该视图没有原连接器对，请重新核对选择。');
   if(!after) resetLocks();
   render();
 };
@@ -375,7 +378,9 @@ $('exports').onclick=()=>{
     'before.html':'原始审查报告','before.json':'原始拓扑'};
   const links=output.files.map(file=>`<a class="export" target="_blank" rel="noopener" href="${url(output,file)}">
     ${icon('file')}${titles[file]} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
-  dialog('导出结果',`<p>文件已保存到本地。点击报告可在新标签页查看，点击数据文件可另存副本。</p>
+  const cfg=solution?.solution.constraints;
+  const scope=cfg?[cfg.left[0],cfg.right[0]].map(ep=>esc(label(ep.slice(0,2)))).join(' ↔ '):'';
+  dialog('导出结果',`<p>${cfg?'本次求解范围　'+scope+' · '+(cfg.locked||[]).length+' 对锁定':'当前审查结果'}。文件已保存到本地。</p>
     <div class="path">${esc(output.directory)}</div>${links.join('')}`);
 };
 $('compare').onclick=()=>comparisonDialog({

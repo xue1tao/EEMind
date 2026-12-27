@@ -33,7 +33,7 @@ def _fields(row, side):
     if not obj:
         return "—"
     fields = row["fields"] or list(obj)
-    return " · ".join(f"{field}={_text(obj[field])}" for field in fields if obj[field] not in (None, {})) or "—"
+    return " · ".join(f"{field}={_text(obj[field])}" for field in fields if obj.get(field) not in (None, {})) or "—"
 
 
 def change_rows(data):

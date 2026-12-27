@@ -6,6 +6,7 @@ from pathlib import Path
 from secrets import token_hex
 
 from .capture import capture
+from .compare import power_locks
 from .contracts import parse_json, read_json
 from .eco import export_eco
 from .review import review
@@ -120,7 +121,8 @@ class Workbench:
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
         write_report(_json(folder / "topology.json", graph))
-        return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph)
+        return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph,
+                    power_locks=power_locks(graph))
 
     def solve(self, request):
         original = self._get(request.get("id"))

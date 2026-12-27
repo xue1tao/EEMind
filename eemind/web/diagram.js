@@ -13,8 +13,9 @@ export function scopes(graph) {
     if (entries.has(direct)) entries.get(direct).push([a,b]);
     else entries.get(reverse).push([b,a]);
   }
-  return [...entries].map(([id,wires]) => ({
-    id, wires, left:wires.map(w=>w[0]).sort(order), right:wires.map(w=>w[1]).sort(order)
+  return [...entries.values()].map(wires => ({
+    id:key(wires[0].map(ep=>key(ep.slice(0,2))).sort()), wires,
+    left:wires.map(w=>w[0]).sort(order), right:wires.map(w=>w[1]).sort(order)
   }));
 }
 

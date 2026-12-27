@@ -2,13 +2,14 @@
 from .i2c import review_i2c_devices
 from .digital import spi_ports, review_spi, review_gpio
 from .power import review_power
-from .resistors import review_can, review_pullups
+from .resistors import can_profiles, review_can, review_pullups
 
 
 def review(graph):
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wired = {tuple(e) for pair in graph["wires"] for e in pair}
     ports = spi_ports(pins, wired, graph["groups"])
+    can = can_profiles(pins, wired, graph["groups"])
     i2c_device_endpoints = {
         tuple(ep)
         for dev in graph.get("i2c_devices") or []
@@ -47,9 +48,17 @@ def review(graph):
         if len(protocols) > 1:
             add("error", "LINK-01", "同一连通组混接不同接口类型，请核对引脚映射")
         elif protocols == {"UART"}:
+            # J1 and J2 can break out the same physical UART net.
+            by_net = {}
+            for ep, fact in declared:
+                by_net.setdefault((ep[0], fact["net"]), set()).add(fact["signal"])
+            roles = [next(iter(signals)) for signals in by_net.values() if len(signals) == 1]
+            consistent = len(roles) == len(by_net)
+            if not consistent:
+                add("unknown", "UART-03", "同一板内网络的 UART 角色声明不一致")
             if roles.count("TX") > 1:
                 add("error", "UART-01", "多个 TX 接入同一网络，请核对收发线序")
-            if len(facts) == len(endpoints):
+            if consistent and len(facts) == len(endpoints):
                 if set(roles) == {"RX"}:
                     add("error", "UART-02", "该组只有 RX，缺少发送端")
                 elif sorted(roles) not in (["RX", "TX"], ["CTS", "RTS"]) and roles.count("TX") <= 1:
@@ -57,8 +66,8 @@ def review(graph):
         elif protocols == {"CAN"}:
             if set(roles) == {"H", "L"}:
                 add("error", "CAN-01", "CAN_H 和 CAN_L 接在同一连通组")
-            elif "H" in roles and len(facts) == len(endpoints):
-                review_can(declared, graph, pins, wired, add)
+            elif len(facts) == len(endpoints):
+                review_can(declared, can, add)
         elif protocols == {"I2C"}:
             sda = ["/".join(e) for e, f in declared if f["signal"] == "SDA"]
             scl = ["/".join(e) for e, f in declared if f["signal"] == "SCL"]

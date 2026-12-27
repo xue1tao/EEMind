@@ -29,7 +29,10 @@ def _changes(a, b):
             continue
         old, new = a.get(key), b.get(key)
         kind = "added" if old is None else "removed" if new is None else "modified"
-        fields = [k for k in old if old[k] != new[k]] if kind == "modified" else []
+        fields = []
+        if kind == "modified":
+            fields = [k for k in dict.fromkeys([*old, *new])
+                      if k not in old or k not in new or old[k] != new[k]]
         yield dict(key=list(key), kind=kind, fields=fields, before=old, after=new)
 
 
@@ -75,6 +78,13 @@ def _impact(graph, summary, changed):
     return {ep: (gid in touched, codes.get(gid, set())) for ep, gid in groups.items()}
 
 
+def power_locks(graph):
+    """Default constraint for the CLI and interactive harness views."""
+    power = {(p["board"], p["ref"], p["number"]) for p in graph["pins"]
+             if p.get("declaration", {}).get("protocol") == "POWER"}
+    return [wire for wire in graph["wires"] if any(tuple(ep) in power for ep in wire)]
+
+
 def _auto_scope(graph):
     # A single pair of connectors is unambiguous. Never choose one branch of a tree.
     wires = graph["wires"]
@@ -84,12 +94,7 @@ def _auto_scope(graph):
     pairs = [(a, b) if a[:2] == first else (b, a) for a, b in wires]
     if any(a[:2] != first or b[:2] != pairs[0][1][:2] for a, b in pairs):
         return None
-    pins = _pins(graph)
-    locked = []
-    for a, b in pairs:
-        facts = [pins[tuple(e)]["declaration"] for e in (a, b)]
-        if any(f.get("protocol") == "POWER" for f in facts):
-            locked.append([a, b])
+    locked = [[a, b] if a[:2] == first else [b, a] for a, b in power_locks(graph)]
     return {"left": [a for a, _ in pairs], "right": [b for _, b in pairs], "locked": locked}
 
 

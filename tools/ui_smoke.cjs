@@ -152,6 +152,47 @@ async function test() {
     await compare();
     await click('[data-tab="1"]');
     assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.setViewportSize({width:1440,height:960});
+    await page.reload();
+    await wait('#content:not([hidden])');
+    await click('[data-case]:has-text("多总线寻址")');
+    await wait('#pair');
+    const selected=()=>page.locator('#pair option:checked').textContent();
+    const bus1=await selected();
+    assert.match(bus1,/bus1_a/);
+    await click('#solve');
+    await wait('#outcome.ok');
+    for(const side of ['old','new','old']){
+      await click('[data-view='+side+']');
+      assert.equal(await selected(),bus1);
+    }
+    const next=page.waitForRequest(req=>req.url().endsWith('/api/solve'));
+    await click('#solve');
+    assert.equal((await next).postDataJSON().constraints.left[0][0],'bus1_a');
+    await wait('#outcome.ok');
+
+    const crossed=JSON.parse(fs.readFileSync(file('upgrade')));
+    const wires=crossed.wires;
+    [wires[0][1],wires[3][1]]=[wires[3][1],wires[0][1]];
+    await click('#open');
+    await page.setInputFiles('#system',{name:'crossed.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(crossed))});
+    await page.setInputFiles('#snap',file('boards'));
+    await click('#confirm');
+    await wait('#name:text-is("crossed")');
+    assert.equal(await count('.padlock.closed'),2);
+    const proposal=page.waitForResponse(res=>res.url().endsWith('/api/compare'));
+    await compare();
+    const response=await proposal;
+    assert.deepEqual(response.request().postDataJSON().constraints.locked,[wires[0],wires[3]]);
+    assert.equal((await response.json()).eco.plan.status,'unsatisfiable');
+    assert.equal(await count('.proposal [href$="wiring.csv"]'),0);
+    await click('#return');
+    await click('[data-lock="0"]');
+    await click('[data-lock="3"]');
+    await click('#solve');
+    await wait('#outcome.ok');
+    assert.match(await page.locator('#outcome').innerText(),/改动 4 条/);
     assert.deepEqual(errors,[]);
     console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, import, mobile layout, ECO and pinned baseline');
   } finally { await browser.close(); }

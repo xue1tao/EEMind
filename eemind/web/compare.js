@@ -47,7 +47,7 @@ const action={added:'新增',removed:'移除',modified:'变更'};
 const fieldNames={net:'网络',name:'针名',page:'图页',supplier_part:'物料号',footprint:'封装',declaration:'端子声明',
   role:'角色',signal:'信号',range_v:'电压范围 (V)',load_ma:'负载 (mA)',max_current_ma:'供电 (mA)',
   spi_role:'SPI 角色',can_termination_ohm:'终端 (Ω)',drive:'驱动方式',pullup:'上拉配置',
-  address:'设备地址',project:'工程',schematic:'原理图',pages:'图页',selected:'连接器',drc_count:'DRC 数量'};
+  address:'设备地址',via_mux:'经由复用器',project:'工程',schematic:'原理图',pages:'图页',selected:'连接器',drc_count:'DRC 数量'};
 function declaration(value,net) {
   const quality={stale:'网名过期',declared:'已声明',conflict:'声明冲突'};
   const lines=[value.protocol+' '+value.signal+' · '+quality[value.status]];
@@ -136,6 +136,8 @@ export function compareView(result, icon) {
            m.action==='move'?'换针':'新增',esc(label(m.left)),m.previous?esc(label(m.previous)):'—',
            '<strong>'+esc(label(m.right))+'</strong>',esc(m.signals.join(' ↔ '))])):''}`:
         `<p class="planText">${esc([plan.reason,...Object.values(plan.issues||{})].join(' · '))}</p>`}
+      ${plan.constraints?`<p class="planText">本次锁定 ${plan.constraints.locked?.length||0} 对
+        ${esc((plan.constraints.locked||[]).map(w=>w.map(label).join(' ↔ ')).join('、'))}</p>`:''}
     </section><footer>端子按实例、位号和针号对齐。建议不会自动改写工程。
     <details><summary>查看报告保存位置</summary><code>${esc(result.directory)}</code></details></footer>`;
   function tab(i) {

@@ -1,5 +1,6 @@
 """Optional resistor profiles. An absent field is never a declaration of no resistor."""
 from fractions import Fraction
+from collections import Counter
 
 
 def review_pullups(declared, add):
@@ -31,24 +32,38 @@ def review_pullups(declared, add):
         add("info", "I2C-11", f"并联上拉 {value}，在共同允许范围 [{low}, {high}] Ω 内")
 
 
-def review_can(declared, graph, pins, wired, add):
+def can_profiles(pins, wired, groups):
+    # A terminal profile remains active even when its CAN_H wire is omitted.
+    enabled = {ep[:2] for ep, pin in pins.items()
+               if "can_termination_ohm" in pin.get("declaration", {})}
+    counts = Counter()
+    if enabled:
+        for group in groups:
+            ends = [tuple(e) for e in group if tuple(e) in wired]
+            if len(ends) != 2:
+                continue
+            facts = [pins[e].get("declaration") for e in ends]
+            if (all(f and f["status"] == "declared" and f["protocol"] == "CAN" for f in facts)
+                    and facts[0]["signal"] == facts[1]["signal"]):
+                counts[frozenset(ep[:2] for ep in ends), facts[0]["signal"]] += 1
+    return enabled, counts
+
+
+def review_can(declared, profiles, add):
     """Opt-in two-connector profile with a nominal 120 ohm termination at each end."""
-    if not any("can_termination_ohm" in f for _, f in declared):
+    enabled, counts = profiles
+    ports = frozenset(tuple(ep[:2]) for ep, _ in declared)
+    if not ports.intersection(enabled):
         return
-    ports = {tuple(ep[:2]) for ep, _ in declared}
+    if counts[ports, "H"] != 1:
+        add("unknown", "CAN-02", "未找到唯一、同端口配对的 CAN_H 连通组，无法核对终端")
+        return
+    if declared[0][1]["signal"] == "L":
+        return  # The matching high group reports the termination result once.
     if len(declared) != 2 or len(ports) != 2 or not all("can_termination_ohm" in f for _, f in declared):
         add("unknown", "CAN-02", "仅支持两个明确声明终端配置的直连端口")
         return
-    pairs = []
-    for group in graph["groups"]:
-        ends = [tuple(e) for e in group if tuple(e) in wired]
-        if len(ends) != 2 or {ep[:2] for ep in ends} != ports:
-            continue
-        facts = [pins[e].get("declaration") for e in ends]
-        if all(f and f["status"] == "declared" and f["protocol"] == "CAN" and f["signal"] == "L"
-               for f in facts):
-            pairs.append(ends)
-    if len(pairs) != 1:
+    if counts[ports, "L"] != 1:
         add("unknown", "CAN-02", "未找到唯一、同端口配对的 CAN_L 连通组，无法核对终端")
         return
     bad = []
