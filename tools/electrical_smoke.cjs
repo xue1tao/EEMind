@@ -59,6 +59,13 @@ async function run(){
     const system=await download('system.json'), boards=await download('boards.json');
     assert.equal(JSON.parse(system).declarations.find(d=>d.endpoint[0]==='comm').load_ma,250);
     await click('#close');
+    await click('#review');
+    await el('#busy').waitFor({state:'hidden'});
+    await click('#exports');
+    const repeat=page.waitForEvent('download');
+    await click('#copySystem');
+    assert.deepEqual(JSON.parse(fs.readFileSync(await (await repeat).path())),JSON.parse(system));
+    await click('#close');
     await load('电流预算');
     assert.equal(await el('#rows .error').count(),1);
     await click('#open');
@@ -114,8 +121,75 @@ async function run(){
     await shot('mobile');
     await save();
     assert.equal(await el('#rows .unknown').count(),0);
+    await page.setViewportSize({width:1440,height:960});
+    await load('四线直连');
+    await pin('host/J3/1').click();
+    assert.equal(await field('spi_role').inputValue(),'controller');
+    assert.ok(await field('voh_min').isVisible());
+    await field('spi_role').selectOption('peripheral');
+    assert.ok(await field('vih_min').isVisible());
+    await field('protocol').selectOption('GPIO');
+    await field('signal').selectOption('OUT');
+    await field('drive').selectOption('push_pull');
+    assert.ok(await field('voh_min').isVisible());
+    await field('drive').selectOption('open_drain');
+    assert.equal(await field('voh_min').count(),0);
+    await click('#cancel');
+    await click('#wizard');
+    if(process.env.EEMIND_BOARD_FIXTURE){
+      await click('[data-mode=offline]');
+      await page.setInputFiles('#guideFile',process.env.EEMIND_BOARD_FIXTURE);
+    }
+    for(const [name,id] of [['EEMind-Comm','comm'],['EEMind-Main-V2','main']]){
+      const row=el('.projectChoice').filter({has:page.getByText(name,{exact:true})});
+      await row.locator('input[type=checkbox]').check();
+      await row.locator('.boardId').fill(id);
+    }
+    await click('#guideNext');
+    await el('[data-port="0"][value="0"]').check();
+    await el('[data-port="1"][value="0"]').check();
+    await click('#guideNext');
+    await click('#matchPins');
+    await click('#guideNext');
+    await el('#editHarness:visible').waitFor();
+    assert.equal(await el('#rows .unknown').count(),4);
+    await click('[data-lock="1"]');
+    await click('#properties');
+    for(const board of ['comm','main']){
+      for(const n of [1,2,3,4]){
+        await pick(board+'/J1/'+n);
+        await click('#adopt');
+        if(n===4){
+          assert.equal(await field('signal').inputValue(),'');
+          await field('signal').selectOption(board==='main'?'SOURCE':'SINK');
+          await field('minV').fill(board==='main'?'3.2':'3');
+          await field('maxV').fill(board==='main'?'3.4':'3.6');
+        }
+        await field('source').fill('接口样板测试假设');
+      }
+    }
+    await el('#elPreview .error:text-is("冲突 2")').waitFor();
+    await save();
+    assert.equal(await el('.padlock.closed').count(),3);
+    await click('[data-lock="1"]');
+    assert.equal(await el('#rows .error').count(),2);
+    await click('#editHarness');
+    const wait=page.waitForEvent('download');
+    await click('#saveSystem');
+    const wired=JSON.parse(fs.readFileSync(await (await wait).path(),'utf8'));
+    assert.equal(wired.declarations.length,8);
+    await click('#guideBack');
+    assert.equal(await el('[data-port]:disabled').count(),2);
+    await click('#guideNext');
+    await click('#guideNext');
+    await el('#name:has-text("副本"):not(:has-text("电气"))').waitFor();
+    assert.equal(await el('#rows .error').count(),2);
+    await click('#solve');
+    await el('#outcome.ok').waitFor();
+    assert.equal(await el('#rows .error').count(),0);
+    assert.ok(await el('#properties').isDisabled());
     assert.deepEqual(errors,[]);
-    console.log('PASS: power budget, levels, CAN, I2C, remove, hint confirmation, mobile, export and replay');
+    console.log('PASS: power, levels, CAN, I2C, SPI, GPIO, mobile, export, replay, wizard, UART conflicts, locks and solve');
   }catch(e){
     console.error(errors,await el('#notice,#elPreview,#formError').allTextContents());
     await shot('failed');

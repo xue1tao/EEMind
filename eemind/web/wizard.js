@@ -5,7 +5,7 @@ const json = data => JSON.stringify(data,null,2);
 const modes = {sample:'内置样板',offline:'离线快照',eda:'嘉立创客户端'};
 const steps = ['选择工程','勾选连接器','编辑线束'];
 
-function download(name, text) {
+export function download(name, text) {
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
   link.download=name;
@@ -133,7 +133,7 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
     } finally {button.textContent=title;}
   }
   function connectors() {
-    screen(1,`<p>每块板至少勾选一个连接器。请核对图页、位号和信号，使用中的连接器需先删除相关导线。</p>
+    screen(1,`<p>每块板至少勾选一个连接器。取消勾选前，需先移除相关导线和电气声明。</p>
       <div class="portGrid">${preview.boards.map((board,i)=>{
         const snap=preview.snapshots[board.project];
         return `<section><strong>${esc(board.project)}</strong>
@@ -156,7 +156,8 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
       compact=JSON.stringify(data.snapshots);
       wiring();
     },()=>{
-      if(!spec.wires.length || confirm('重新选择工程将清空当前接线，继续吗？'))projects(!!input);
+      if((!spec.wires.length && !spec.declarations?.length) ||
+          confirm('重新选择工程将清空当前接线和电气声明，继续吗？'))projects(!!input);
     });
     const update=()=>{
       spec.boards.forEach((board,i)=>{

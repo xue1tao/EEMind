@@ -2,7 +2,7 @@ import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
 import {openImport} from './importer.js';
-import {openWizard} from './wizard.js';
+import {openWizard, download} from './wizard.js';
 import {openElectrical} from './electrical.js';
 
 const $ = id => document.getElementById(id);
@@ -133,7 +133,19 @@ function review(item, source, prepared=null) {
     const same = item===current && source===original.source &&
       key(value.graph.wires)===key(original.graph.wires) &&
       key(value.power_locks)===key(original.power_locks);
-    if (!same && (!prepared || after || key(value.power_locks)!==key(original.power_locks))) pairLocks.clear();
+    if(prepared){
+      // An electrical copy has identical wires. Keep manual decisions on every
+      // connector pair, but protect newly identified power rails by default.
+      const old=new Set(original.power_locks.map(key));
+      const added=new Set(value.power_locks.map(key).filter(k=>!old.has(k)));
+      for(const p of scopes(value.graph)){
+        const selected=pairLocks.get(p.id);
+        if(!selected)continue;
+        for(const [a,b] of p.wires){
+          if(added.has(key([a,b]))||added.has(key([b,a])))selected.add(key([a,b]));
+        }
+      }
+    }else if(!same)pairLocks.clear();
     original=value;
     current=item;
     if(!prepared)pair=0;
@@ -216,9 +228,11 @@ function editProperties(endpoint) {
   if(after){say('请切换到原始接线，再修改端子声明并重新求解。');return;}
   openElectrical({api,dialog,close,icon,graph:original.graph,id:original.id,endpoint,
     apply:value=>{
+      const baseName=current.baseName||current.name;
+      const copy=1+cases.filter(c=>c.baseName===baseName).length;
       const item={custom:true,system:value.system,snapshots:value.snapshots,source:'offline',
         projects:current.projects,tag:'电气副本',wizard:current.wizard,constraints,
-        name:current.name.replace(/ · 电气副本$/,'')+' · 电气副本'};
+        baseName,name:baseName+' · 电气副本 '+copy};
       return review(item,'offline',value);
     }});
 }
@@ -403,8 +417,14 @@ $('exports').onclick=()=>{
     ${icon('file')}${titles[file]} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
   const cfg=solution?.solution.constraints;
   const scope=cfg?[cfg.left[0],cfg.right[0]].map(ep=>esc(label(ep.slice(0,2)))).join(' ↔ '):'';
+  const saved=current.baseName && !output.files.includes('system.json')?
+    '<p>另存电气副本 · 编辑时的原始接线与快照</p><button id="copySystem">下载清单</button> <button id="copyBoards">下载快照</button>':'';
   dialog('导出结果',`<p>${cfg?'本次求解范围　'+scope+' · '+(cfg.locked||[]).length+' 对锁定':'当前审查结果'}。文件已保存到本地。</p>
-    <div class="path">${esc(output.directory)}</div>${links.join('')}`);
+    <div class="path">${esc(output.directory)}</div>${links.join('')}${saved}`);
+  if(saved){
+    $('copySystem').onclick=()=>download('system.json',current.system);
+    $('copyBoards').onclick=()=>download('boards.json',current.snapshots);
+  }
 };
 $('compare').onclick=()=>comparisonDialog({
   cases, current, active:active(), after, dialog, close, say, api,
