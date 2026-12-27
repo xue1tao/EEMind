@@ -92,9 +92,31 @@ def verify(snapshot, expected):
     return pins
 
 
+def prepare(args):
+    from .prepare import draft, export_draft
+    spec = draft(args.project, args.connector)
+    if args.from_eda:
+        snapshots, _ = capture(args.config, projects(spec), phase=7)
+    else:
+        snapshots = read_json(args.snapshots)
+    folder, graph = export_draft(spec, snapshots)
+    for board in graph["boards"]:
+        print(board["id"], board["project"], board["selection"], *board["selected"])
+    print("Boards:", len(graph["boards"]), "pins:", len(graph["pins"]),
+          "unresolved:", len(graph["unresolved"]))
+    for filename in ("system.json", "boards.json", "connectors.csv"):
+        print((folder / filename).resolve())
+    print("仅生成草稿。请核实候选连接器，按实际线束填写 wires 后再审查。")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare"])
+    parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
+                        help="Board instance for prepare (repeat for multiple boards)")
+    parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
+                        help="Select a connector for prepare (repeat to select more)")
     parser.add_argument("--baseline", type=Path, help="Previous system manifest for compare")
     parser.add_argument("--baseline-snapshots", type=Path, help="Separate baseline snapshot file")
     parser.add_argument("--port", type=int, help="Loopback port for ui (default: automatic)")
@@ -107,6 +129,8 @@ def main():
     source.add_argument("--snapshots", type=Path)
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
+    if args.mode != "prepare" and (args.project or args.connector):
+        parser.error("--project and --connector require prepare")
     # Pure offline commands also run under a stripped Windows launcher environment.
     if args.config is None and (args.from_eda or args.mode in {"live", "check", "ui"}):
         try:
@@ -134,6 +158,14 @@ def main():
             parser.exit(1, f"Cannot start EEMind UI: {exc}\n")
     if args.port is not None or args.no_browser:
         parser.error("--port and --no-browser require ui mode")
+    if args.mode == "prepare":
+        if (not args.project or not (args.from_eda or args.snapshots) or
+                args.system or args.constraints or args.strict):
+            parser.error("prepare requires --project ID=PROJECT and --from-eda or --snapshots")
+        try:
+            return prepare(args)
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.exit(1, f"Preparation failed: {exc}\n")
     if args.mode == "compare":
         if not args.baseline or not args.system:
             parser.error("compare requires --baseline and --system")

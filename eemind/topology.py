@@ -130,6 +130,15 @@ def page_index(snap, data, refs):
     return index
 
 
+def _drc_count(snap):
+    if isinstance(snap.get("drc"), list):
+        return len(snap["drc"])
+    count = snap.get("drc_count")
+    if count is not None and (type(count) is not int or count < 0):
+        raise ValueError(f"Invalid drc_count in {snap['name']}")
+    return count
+
+
 def build(spec, snapshots):
     projects(spec)
     if not isinstance(snapshots, dict):
@@ -159,8 +168,7 @@ def build(spec, snapshots):
         except ValueError as exc:
             raise ValueError(f"{key}/{name}/{sheet}: {exc}") from exc
         records.append({"id": key, "project": name, "schematic": sheet,
-                        "pages": snap.get("pages"), "drc_count": len(snap["drc"]) if
-                        isinstance(snap.get("drc"), list) else None,
+                        "pages": snap.get("pages"), "drc_count": _drc_count(snap),
                         "candidates": candidates, "selected": sorted(refs),
                         "selection": "manual" if "connectors" in board else "automatic"})
         for p in pins:
