@@ -4,6 +4,12 @@
 
 工具生态赛道。面向机器人多板联调，先从嘉立创 EDA 专业版读取各板端子的实际连接，再结合用户确认的接口约束和线束关系检查跨板冲突。核心功能应能离线分析已提取的数据，无需模型密钥。
 
+## 评委快速复现
+
+**换了主控，原来的线束还能用吗？** 在仓库根目录用 Python 3.12 执行 `python -X utf8 -m tools.judge`，无需安装第三方库。预期七例全部通过，终端会给出本轮报告目录。包括两组 UART 冲突、两根改线、额外锁定无解、12 项针脚差异、50 mA 电流缺口、I²C 地址冲突与地址缺失。
+
+[逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/main/)
+
 ## 打开可视化工作台
 
 **Windows x64 便携包**　完整解压 `EEMind-Windows-x64.zip`，双击 `EEMind.exe`。离线示例无需另装 Python、Node.js 或嘉立创客户端。运行 `.\EEMind.exe check` 可检查资源和报告目录。参见[便携版使用、构建与验证](docs/windows.md)。
