@@ -43,6 +43,14 @@ def read_json(path):
         raise ValueError(f"{path.name}: {exc}") from exc
 
 
+def read_constraints(path):
+    data = read_json(path)
+    if not isinstance(data, dict):
+        got = "null" if data is None else type(data).__name__
+        raise ValueError(f"{path.name}: Expected constraints JSON object, got {got}")
+    return data
+
+
 def attach(pins, declarations):
     """Preserve proposals and stale records, but never apply them as facts."""
     index = {(pin["board"], pin["ref"], pin["number"]): pin for pin in pins}

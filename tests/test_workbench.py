@@ -180,3 +180,11 @@ class WorkbenchTests(unittest.TestCase):
         self.assertIn("'i2c_device'", body["error"])
         self.assertIn("i2c_devices", body["error"])
         self.assertEqual(list(self.path.iterdir()), [])
+
+    def test_compare_rejects_non_object_constraints(self):
+        target = self.work.review(dict(case="upgrade", source="offline"))
+        before_dirs = set(Path(target["directory"]).iterdir())
+        for bad in ("null", "[]", '"x"', "42", "true", [], 123, False):
+            with self.subTest(constraints=bad), self.assertRaisesRegex(ValueError, "JSON 对象"):
+                self.work.compare(dict(id=target["id"], baseline={"case": "uart"}, constraints=bad))
+        self.assertEqual(set(Path(target["directory"]).iterdir()), before_dirs)

@@ -9,7 +9,7 @@ from .netlist import pins_for, check_connections
 from .capture import capture
 from .topology import build, projects
 from .report import write_report
-from .contracts import read_json
+from .contracts import read_constraints, read_json
 from .review import review
 from .solver import solve
 from .solution import export_solution
@@ -21,8 +21,8 @@ SYSTEM = EXAMPLE.parent / "phase2"
 
 def analyze(args):
     spec = read_json(args.system)
-    constraints = read_json(args.constraints) if args.mode == "solve" else None
     names = projects(spec)
+    constraints = read_constraints(args.constraints) if args.mode == "solve" else None
     if args.from_eda:
         snapshots, output = capture(args.config, names, phase=4 if args.mode == "solve" else 2)
     else:

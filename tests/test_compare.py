@@ -117,3 +117,10 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(len(r["wires"]["removed"]), 4)
         self.assertEqual(r["target"]["status"], "unknown")
         self.assertEqual(r["plan"]["status"], "unknown")
+
+    def test_non_object_constraints_rejected_while_none_keeps_default(self):
+        for bad in ([], "null", 0, 1.5, True, False):
+            with self.subTest(constraints=bad), self.assertRaisesRegex(ValueError, "JSON object"):
+                self.diff(read("upgrade"), constraints=bad)
+        self.assertEqual(self.diff(read("upgrade"), constraints=None)["plan"]["status"], "solved")
+        self.assertEqual(self.diff(self.base, constraints=None)["plan"]["status"], "unchanged")

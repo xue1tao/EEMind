@@ -159,6 +159,8 @@ class Workbench:
         constraints = request.get("constraints")
         if isinstance(constraints, str):
             constraints = _input(constraints, "求解约束")
+        elif constraints is not None and not isinstance(constraints, dict):
+            raise ValueError("求解约束必须是 JSON 对象")
         folder = target.directory / datetime.now().strftime("eco-%Y%m%d-%H%M%S-%f")
         folder.mkdir()
         data = export_eco(folder, old, snaps, target.spec, target.snapshots, constraints, (source, target.source))

@@ -6,7 +6,7 @@ from .paths import output_root
 
 from .capture import capture
 from .compare import compare
-from .contracts import read_json
+from .contracts import read_constraints, read_json
 from .solution import _json, export_solution, label, write_csv
 from .topology import projects
 
@@ -131,7 +131,7 @@ def export_eco(folder, baseline, old_snaps, target, snaps, constraints=None, sou
 def compare_cli(args):
     old, new = read_json(args.baseline), read_json(args.system)
     old_names, new_names = projects(old), projects(new)
-    constraints = read_json(args.constraints) if args.constraints else None
+    constraints = read_constraints(args.constraints) if args.constraints else None
     if args.from_eda:
         if args.baseline_snapshots:
             old_snaps = read_json(args.baseline_snapshots)

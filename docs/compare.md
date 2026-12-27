@@ -31,6 +31,7 @@ python -m eemind compare --baseline examples/phase2/uart.json --system examples/
 
 - 默认从两份清单各自所在目录读取 boards.json。用 `--baseline-snapshots` 和 `--snapshots` 分别指定旧、新快照。工程名相同时，应提供不同时间保存的快照。
 - 仅加 `--from-eda` 时，通过嘉立创专业版读取两份清单所需的工程，每个工程名只读一次。同名工程只能得到同一时刻的状态。加 `--baseline-snapshots` 和 `--from-eda` 可在使用历史基线的同时实时读取新版。
+- `--constraints` 为可选参数。省略时按默认规则处理（新版无冲突时不自动改线，有冲突时对单对连接器自动求解并默认锁定电源线）。显式提供 `--constraints` 时，文件内容必须是 JSON 对象（包含 `left`、`right` 及可选 `locked`）；若文件为 `null`、数组、字符串、数值或布尔值，会在采集和导出前直接报输入错误并退出 1，不会降级为默认自动求解，也不会生成 `wiring.csv`、`solved.json` 或有效方案。
 - 普通模式成功导出报告返回 0。严格模式以新版当前清单为准，有冲突返回 2，资料不足、当前无跨板连线或旧端子缺失致使无法完整回放时返回 3。仅旧线束回放有冲突而新版已修正时返回 0。输入或采集失败返回 1。命令行参数语法错误沿用 argparse 的 2。
 
 ## 对齐规则与边界

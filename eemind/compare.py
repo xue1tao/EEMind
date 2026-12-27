@@ -116,6 +116,8 @@ def _plan(spec, snapshots, graph, current, constraints):
 
 def compare(baseline, old_snapshots, target, snapshots, constraints=None):
     """Each revision must be valid on its own. Replay the original harness separately."""
+    if constraints is not None and not isinstance(constraints, dict):
+        raise ValueError("Expected constraints JSON object")
     old, new = build(baseline, old_snapshots), build(target, snapshots)
     a, b = _pins(old), _pins(new)
     pins = list(_changes(a, b))
