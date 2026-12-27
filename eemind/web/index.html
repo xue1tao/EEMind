@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/compare.css">
+<link rel="stylesheet" href="/wizard.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
   <div id="shade"></div>
   <aside id="sidebar">
     <div class="files">
+      <button data-icon="board" id="wizard" class="primary">接入新工程</button>
       <button data-icon="folder" id="open">导入工程</button>
       <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索工程或协议" aria-label="搜索工程或协议"></label>
     </div>
@@ -34,7 +36,7 @@
     <div id="comparison" hidden></div>
     <div id="content" hidden>
       <div class="heading">
-        <div><div class="title"><h1 id="name"></h1><span id="tag"></span></div><div id="meta"></div></div>
+        <div><div class="title"><h1 id="name"></h1><span id="tag"></span><button id="editHarness" hidden>编辑线束</button></div><div id="meta"></div></div>
         <div class="actions">
           <button data-icon="compare" id="compare">版本对比</button>
           <button data-icon="scan" id="review">运行审查</button>

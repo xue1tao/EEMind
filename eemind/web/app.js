@@ -2,6 +2,7 @@ import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
 import {openImport} from './importer.js';
+import {openWizard} from './wizard.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -175,6 +176,12 @@ async function readFile(id,required=true) {
   if(file.size>12*1024*1024)throw new Error('单个文件不能超过 12 MiB');
   return (await file.text()).replace(/^\uFEFF/,'');
 }
+function wizard(item) {
+  document.body.classList.remove('menu');
+  openWizard({api,dialog,close,readFile,select,icon},item);
+}
+$('wizard').onclick=()=>wizard();
+$('editHarness').onclick=()=>wizard(current);
 $('open').onclick=()=>{
   document.body.classList.remove('menu');
   openImport({api,dialog,close,readFile,select,example:current?.id||'upgrade'});
@@ -350,6 +357,7 @@ function render() {
   const data=graph();
   $('name').textContent=current.name;
   $('tag').textContent=current.tag;
+  $('editHarness').hidden=!current.wizard || original.source!=='offline' || after;
   $('sourceName').textContent=original.source==='eda'?'嘉立创采集':'离线快照';
   $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${data.wires.length} 根导线`;
   const all=scopes(data);

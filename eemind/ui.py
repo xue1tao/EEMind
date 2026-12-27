@@ -12,6 +12,7 @@ from .topology import projects
 
 STATIC = Path(__file__).with_name("web")
 ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"),
+          "wizard.js": ("wizard.js", "text/javascript"), "wizard.css": ("wizard.css", "text/css"),
           "importer.js": ("importer.js", "text/javascript"),
           "evidence.js": ("evidence.js", "text/javascript"),
           "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),
