@@ -30,7 +30,7 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw '压缩包
 
 |命令|预期退出码|核对点|
 |---|---|---|
-|check|0|识别 14 个示例，检查网页、采集脚本、样例 JSON 和报告目录读写。只探测 CLI 与配置文件是否存在|
+|check|0|识别 16 个示例，检查网页、采集脚本、样例 JSON 和报告目录读写。只探测 CLI 与配置文件是否存在|
 |replay|0|显示样板针脚和 `replay OK`|
 |topology|2|两组 UART 冲突，生成 topology.html 和 topology.json|
 |solve 可解|0|8 个导出文件，solved.json 的导线与 rewired.json 一致|
@@ -49,8 +49,8 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw '压缩包
 python -X utf8 -m unittest discover -s tests
 python -X utf8 -m tools.benchmark
 python -X utf8 -m tools.solver_benchmark
-python -X utf8 -m tools.build_windows --out dist/P6.2
-python -X utf8 -m tools.verify_windows dist/P6.2/EEMind-Windows-x64.zip
+python -X utf8 -m tools.build_windows --out dist/P6.3
+python -X utf8 -m tools.verify_windows dist/P6.3/EEMind-Windows-x64.zip
 python -X utf8 -m tools.contest_bundle
 ```
 

@@ -69,7 +69,7 @@ def bundle(portable, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--portable", type=Path, default=ROOT / "dist/P6.2/EEMind-Windows-x64.zip")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist/P6.2")
+    parser.add_argument("--portable", type=Path, default=ROOT / "dist/P6.3/EEMind-Windows-x64.zip")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist/P6.3")
     args = parser.parse_args()
     bundle(args.portable, args.out)
