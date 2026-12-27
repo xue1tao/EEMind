@@ -1,0 +1,94 @@
+"""Test a locally built EEMind ZIP without importing the checkout or using a system Python in the app."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+def verify(package, temp):
+    expected = package.with_suffix(".zip.sha256").read_text(encoding="ascii").split()[0]
+    require(sha256(package.read_bytes()).hexdigest() == expected, "Checksum mismatch")
+    cwd = temp / "独立 工作目录"
+    cwd.mkdir()
+    with ZipFile(package) as archive:
+        for name in archive.namelist():
+            parts = name.split("/")
+            require(parts[0] == package.stem and ".." not in parts and "\\" not in name
+                    and ":" not in name and not any(p.startswith(".") for p in parts)
+                    and "__pycache__" not in parts and not name.endswith((".log", ".eprj3")),
+                    f"Unexpected package entry {name}")
+        archive.extractall(temp / "中文 路径")
+    root = temp / "中文 路径" / package.stem
+    files = {p: p.stat().st_mtime_ns for p in root.rglob("*")}
+    require((root / "runtime/LICENSE.txt").stat().st_size > 0, "Missing license")
+    env = {key: os.environ[key] for key in ("SystemRoot", "TEMP", "TMP", "COMSPEC") if key in os.environ}
+    env.update(PATH=str(Path(env["SystemRoot"]) / "System32"), USERPROFILE=str(cwd),
+               LOCALAPPDATA=str(cwd / "本地 数据"), PYTHONPATH=str(cwd), PYTHONHOME=str(cwd))
+    (cwd / "eemind.py").write_text("raise RuntimeError('Untrusted import')", encoding="ascii")
+    output = Path(env["LOCALAPPDATA"]) / "EEMind/artifacts"
+    data = root / "examples/phase2"
+
+    def run(code, *args):
+        result = subprocess.run([root / "EEMind.exe", *args], env=env, cwd=cwd, timeout=30,
+                                capture_output=True, encoding="utf8")
+        log = result.stdout + result.stderr
+        require(result.returncode == code, f"{args} expected {code}, got {result.returncode}\n{log}")
+        print(args[0], code, "OK")
+        return log
+
+    def export(code, *args):
+        before = set(output.iterdir())
+        run(code, *args)
+        folder, = set(output.iterdir()) - before
+        require(all(p.stat().st_size for p in folder.iterdir()), "Empty file")
+        return folder
+
+    require("14 个示例" in run(0, "check"), "Missing examples")
+    require("replay OK" in run(0, "replay"), "Replay failed")
+    run(1, "topology", "--system", "missing.json")
+    export(3, "topology", "--strict")
+    system = ["--system", data / "upgrade.json"]
+    report = export(2, "topology", *system, "--strict")
+    review = read(report / "topology.json")["review"]
+    require(sum(row["status"] == "error" for row in review) == 2, "Expected UART errors")
+    result = export(0, "solve", *system, "--constraints", data / "uart-pins.json")
+    require(read(result / "solved.json")["wires"] == read(data / "rewired.json")["wires"],
+            "Incorrect wiring")
+    require(len(list(result.iterdir())) == 8 and (result / "wiring.csv").is_file(), "Missing exports")
+    locked = export(2, "solve", *system, "--constraints", data / "uart-blocked.json")
+    require(read(locked / "solution.json")["status"] == "unsatisfiable" and
+            not any((locked / f).exists() for f in ("wiring.csv", "solved.json")), "Invalid lock handling")
+    change = export(2, "compare", *system, "--baseline", data / "uart.json", "--strict")
+    eco = read(change / "eco.json")
+    require(len(eco["pins"]) == 12 and len(eco["wires"]["affected"]) == 2
+            and eco["plan"]["status"] == "solved" and (change / "eco.html").is_file()
+            and (change / "changes.csv").is_file(), "Unexpected ECO")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        log = run(1, "ui", "--no-browser", "--port", str(sock.getsockname()[1]))
+        require("Cannot start EEMind UI" in log, "Port error not reported")
+    require(files == {p: p.stat().st_mtime_ns for p in root.rglob("*")}, "Installation changed")
+    print("PASS", package.name, expected)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("package", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temp:
+        verify(args.package.resolve(), Path(temp))
