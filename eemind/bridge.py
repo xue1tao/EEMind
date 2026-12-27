@@ -55,10 +55,18 @@ def locate_project(config, name="EEMind-Main"):
     return matches[0]
 
 
+def find_cli():
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        local = Path(base) / "Programs/lceda-pro/lceda-pro.exe"
+        if local.is_file():
+            return str(local)
+    return shutil.which("lceda-pro.exe")
+
+
 class Bridge:
     def __init__(self, root, phase=1):
-        local = Path(os.environ["LOCALAPPDATA"]) / "Programs/lceda-pro/lceda-pro.exe"
-        self.exe = str(local) if local.is_file() else shutil.which("lceda-pro.exe")
+        self.exe = find_cli()
         if not self.exe:
             raise FileNotFoundError("Install the JLCEDA Pro desktop CLI")
         self.run = (root / f".eemind-phase{phase}" / datetime.now().strftime("run-%Y%m%d-%H%M%S-%f")).resolve()

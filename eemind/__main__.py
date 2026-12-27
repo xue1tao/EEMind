@@ -13,6 +13,7 @@ from .contracts import read_json
 from .review import review
 from .solver import solve
 from .solution import export_solution
+from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
 SYSTEM = EXAMPLE.parent / "phase2"
@@ -31,7 +32,7 @@ def analyze(args):
     if output is None:
         from datetime import datetime
         prefix = "solve" if args.mode == "solve" else "replay"
-        output = Path("artifacts") / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
+        output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
         output.mkdir(parents=True)
     if args.mode == "solve":
         result = solve(spec, snapshots, constraints)
@@ -93,7 +94,7 @@ def verify(snapshot, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check"])
     parser.add_argument("--baseline", type=Path, help="Previous system manifest for compare")
     parser.add_argument("--baseline-snapshots", type=Path, help="Separate baseline snapshot file")
     parser.add_argument("--port", type=int, help="Loopback port for ui (default: automatic)")
@@ -107,6 +108,12 @@ def main():
     parser.add_argument("--config", type=Path,
                         default=Path.home() / "Documents/LCEDA-Pro/config.json")
     args = parser.parse_args()
+    if args.mode == "check":
+        if (args.system or args.baseline or args.baseline_snapshots or args.constraints or
+                args.from_eda or args.snapshots or args.strict or args.port is not None or args.no_browser):
+            parser.error("check only accepts --config")
+        from .diagnostics import check
+        return check(EXAMPLE.parents[1], args.config)
     if args.mode != "compare" and (args.baseline or args.baseline_snapshots):
         parser.error("--baseline and --baseline-snapshots require compare")
     if args.mode == "ui":

@@ -13,6 +13,7 @@ from .solution import export_solution, _json
 from .solver import solve
 from .topology import build, projects
 from .report import write_report
+from .paths import output_root
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/phase2"
 CASES = [
@@ -65,9 +66,9 @@ class Session:
 
 
 class Workbench:
-    def __init__(self, config, artifacts=Path("artifacts")):
+    def __init__(self, config, artifacts=None):
         self.config = config
-        self.artifacts = artifacts
+        self.artifacts = output_root() if artifacts is None else artifacts
         self.sessions = OrderedDict()
         self.pinned = None
 

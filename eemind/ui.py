@@ -116,7 +116,12 @@ def serve(config, port, no_browser):
     with Server(Workbench(config), port) as server:
         print(f"EEMind  {server.origin}/    Ctrl+C 停止工作台", flush=True)
         if not no_browser:
-            webbrowser.open(server.origin + "/")
+            try:
+                opened = webbrowser.open(server.origin + "/")
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                print("无法自动打开浏览器，请手动访问上方地址。", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

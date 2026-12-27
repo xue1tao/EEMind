@@ -2,7 +2,7 @@
 from datetime import datetime
 from html import escape
 import json
-from pathlib import Path
+from .paths import output_root
 
 from .capture import capture
 from .compare import compare
@@ -145,7 +145,7 @@ def compare_cli(args):
         old_snaps = read_json(args.baseline_snapshots or args.baseline.with_name("boards.json"))
         snaps = read_json(args.snapshots or args.system.with_name("boards.json"))
         sources = ("offline", "offline")
-        folder = Path("artifacts") / datetime.now().strftime("eco-%Y%m%d-%H%M%S-%f")
+        folder = output_root() / datetime.now().strftime("eco-%Y%m%d-%H%M%S-%f")
         folder.mkdir(parents=True)
     data = export_eco(folder, old, old_snaps, new, snaps, constraints, sources)
     print("ECO:", (folder / "eco.html").resolve())
