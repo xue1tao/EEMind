@@ -7,6 +7,43 @@ from .netlist import pins_for, require_text
 from .interfaces import annotate
 from .contracts import attach, attach_i2c_devices
 
+_RESERVED_MANIFEST_KEYS = {
+    "board": "boards",
+    "boards": "boards",
+    "wire": "wires",
+    "wires": "wires",
+    "declaration": "declarations",
+    "declarations": "declarations",
+    "i2cdevice": "i2c_devices",
+    "i2cdevices": "i2c_devices",
+}
+
+
+def _normalize_manifest_key(key):
+    return re.sub(r"[\s_-]+", "", key.replace("²", "2").lower())
+
+
+def validate_manifest(spec):
+    if not isinstance(spec, dict):
+        raise ValueError("Expected system manifest JSON object")
+    for key in spec:
+        if not isinstance(key, str):
+            continue
+        canonical = _RESERVED_MANIFEST_KEYS.get(_normalize_manifest_key(key))
+        if canonical is not None and key != canonical:
+            if canonical in spec:
+                raise ValueError(
+                    f"Invalid manifest key {key!r} alongside {canonical!r}; use only {canonical!r}"
+                )
+            raise ValueError(f"Invalid manifest key {key!r}; expected {canonical!r}")
+    for field, message in (
+        ("wires", "Invalid wire list"),
+        ("declarations", "Expected declarations list"),
+        ("i2c_devices", "Expected i2c_devices list"),
+    ):
+        if field in spec and not isinstance(spec[field], list):
+            raise ValueError(message)
+
 
 def check_id(value):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", require_text(value, "board ID")):
@@ -15,7 +52,8 @@ def check_id(value):
 
 
 def projects(spec):
-    boards = spec.get("boards") if isinstance(spec, dict) else None
+    validate_manifest(spec)
+    boards = spec.get("boards")
     if not isinstance(boards, list) or not boards:
         raise ValueError("Expected boards list")
     ids = set()

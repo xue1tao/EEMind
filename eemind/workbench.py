@@ -12,7 +12,7 @@ from .eco import export_eco
 from .review import review
 from .solution import export_solution, _json
 from .solver import solve
-from .topology import build, projects
+from .topology import build, projects, validate_manifest
 from .report import write_report
 from .paths import output_root
 
@@ -56,8 +56,11 @@ def manifest(request):
         name = request["case"]
         if name not in [c[0] for c in CASES] or "system" in request:
             raise ValueError("未知示例或输入有歧义")
-        return read_json(EXAMPLES / (name + ".json"))
-    return _input(request.get("system"), "系统清单")
+        spec = read_json(EXAMPLES / (name + ".json"))
+    else:
+        spec = _input(request.get("system"), "系统清单")
+    validate_manifest(spec)
+    return spec
 
 
 @dataclass

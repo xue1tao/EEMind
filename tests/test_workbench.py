@@ -135,3 +135,48 @@ class WorkbenchTests(unittest.TestCase):
         report = self.work.compare(dict(id=data["id"], baseline={"id": base["id"]}))
         self.assertEqual(report["eco"]["baseline"]["errors"], 0)
         self.assertEqual(len(self.work.sessions), 16)
+
+    @patch("eemind.workbench.capture")
+    def test_reject_mistyped_manifest_key_on_offline_import_and_eda(self, capture):
+        typo = read_json(EXAMPLES / "i2c-addr-conflict.json")
+        typo["i2c_device"] = typo.pop("i2c_devices")
+        coexist = read_json(EXAMPLES / "i2c-addr-conflict.json")
+        coexist["i2c_device"] = []
+        snaps = (EXAMPLES / "boards.json").read_text(encoding="utf8")
+
+        for name, spec in (("typo", typo), ("coexist", coexist)):
+            with self.subTest(case=name), self.assertRaises(ValueError) as ctx:
+                self.work.review(dict(system=json.dumps(spec), snapshots=snaps, source="offline"))
+            msg = str(ctx.exception)
+            self.assertIn("'i2c_device'", msg)
+            self.assertIn("i2c_devices", msg)
+
+        with self.assertRaises(ValueError) as ctx:
+            self.work.review(dict(system=json.dumps(typo), source="eda",
+                                  confirmed=["EEMind-Sensor", "EEMind-Sensor"]))
+        self.assertIn("'i2c_device'", str(ctx.exception))
+        capture.assert_not_called()
+        self.assertEqual(self.work.sessions, {})
+        self.assertEqual(list(self.path.iterdir()), [])
+
+        server = Server(self.work)
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        conn = HTTPConnection(*server.server_address, timeout=5)
+        try:
+            conn.request(
+                "POST", "/api/review",
+                json.dumps({"system": json.dumps(typo), "snapshots": snaps, "source": "offline"}),
+                {"Content-Type": "application/json", "X-EEMind": server.token},
+            )
+            response = conn.getresponse()
+            body = json.loads(response.read())
+        finally:
+            conn.close()
+        self.assertEqual(response.status, 400)
+        self.assertIn("'i2c_device'", body["error"])
+        self.assertIn("i2c_devices", body["error"])
+        self.assertEqual(list(self.path.iterdir()), [])

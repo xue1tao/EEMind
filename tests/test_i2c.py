@@ -5,12 +5,17 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+from eemind.__main__ import analyze
+from eemind.compare import compare
 from eemind.contracts import read_json
+from eemind.eco import compare_cli
 from eemind.report import render
 from eemind.review import review
-from eemind.topology import build
+from eemind.topology import build, projects, validate_manifest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -460,3 +465,200 @@ class I2CAddressReviewTests(unittest.TestCase):
                 data = json.loads(json_files[0].read_text(encoding="utf-8"))
                 self.assertIn("i2c_devices", data)
                 self.assertIn("I²C 设备声明", html_files[0].read_text(encoding="utf-8"))
+
+    def test_manifest_key_omitted_empty_and_custom_metadata_allowed(self):
+        # Omitted i2c_devices keeps wiring-only review (exit 0 on i2c.json).
+        omitted = read_json(EX / "i2c.json")
+        self.assertNotIn("i2c_devices", omitted)
+        rows = review(build(omitted, self.boards))
+        self.assertTrue(all(r["status"] == "no_conflict" for r in rows))
+
+        # Explicit empty i2c_devices list is valid and produces no i2c_devices key in graph.
+        empty = copy.deepcopy(omitted)
+        empty["i2c_devices"] = []
+        graph_empty = build(empty, self.boards)
+        self.assertNotIn("i2c_devices", graph_empty)
+        self.assertTrue(all(r["status"] == "no_conflict" for r in review(graph_empty)))
+
+        # Unknown custom metadata keys remain compatible without affecting conflict checks.
+        with_meta = copy.deepcopy(self.conflict)
+        with_meta["notes"] = "rev A"
+        with_meta["meta"] = {"owner": "ee"}
+        with_meta["i2c_notes"] = "pullup external"
+        buses = self.bus_rows(with_meta)
+        self.assertEqual(buses[0]["status"], "error")
+        self.assertEqual([f["code"] for f in buses[0]["findings"]], ["I2C-03"])
+
+    def test_reject_mistyped_manifest_keys_without_silent_rewrite(self):
+        variants = [
+            ("i2c_device", "i2c_devices"),
+            ("I2C_DEVICES", "i2c_devices"),
+            ("I2c_Devices", "i2c_devices"),
+            ("I2C_Device", "i2c_devices"),
+            ("i2cDevices", "i2c_devices"),
+            ("i2cDevice", "i2c_devices"),
+            ("i2cdevices", "i2c_devices"),
+            ("i2cdevice", "i2c_devices"),
+            ("i2c__devices", "i2c_devices"),
+            ("_i2c_devices", "i2c_devices"),
+            ("i2c_devices_", "i2c_devices"),
+            (" i2c_devices ", "i2c_devices"),
+            (" i2c_device\t", "i2c_devices"),
+            ("i2c-devices", "i2c_devices"),
+            ("i2c-device", "i2c_devices"),
+            ("i2c devices", "i2c_devices"),
+            ("i²c_devices", "i2c_devices"),
+            ("board", "boards"),
+            ("Boards", "boards"),
+            (" boards ", "boards"),
+            ("wire", "wires"),
+            ("Wires", "wires"),
+            ("declaration", "declarations"),
+            ("Declarations", "declarations"),
+        ]
+        for bad_key, canonical in variants:
+            with self.subTest(bad_key=bad_key, canonical=canonical):
+                spec = copy.deepcopy(self.conflict)
+                spec[bad_key] = spec.pop(canonical)
+                before = copy.deepcopy(spec)
+                with self.assertRaises(ValueError) as ctx:
+                    projects(spec)
+                msg = str(ctx.exception)
+                self.assertIn(repr(bad_key), msg)
+                self.assertIn(canonical, msg)
+                self.assertEqual(spec, before)
+
+    def test_reject_coexisting_canonical_and_mistyped_keys(self):
+        cases = [
+            ("i2c_device", "i2c_devices"),
+            ("I2C_DEVICES", "i2c_devices"),
+            (" i2c_devices ", "i2c_devices"),
+            ("board", "boards"),
+            ("wire", "wires"),
+            ("declaration", "declarations"),
+        ]
+        for bad_key, canonical in cases:
+            with self.subTest(bad_key=bad_key, canonical=canonical):
+                spec = copy.deepcopy(self.conflict)
+                spec[bad_key] = []
+                with self.assertRaises(ValueError) as ctx:
+                    validate_manifest(spec)
+                msg = str(ctx.exception)
+                self.assertIn(repr(bad_key), msg)
+                self.assertIn(canonical, msg)
+
+        # Even when canonical i2c_devices is empty and mistyped key holds conflicting devices, reject.
+        spec = copy.deepcopy(self.conflict)
+        spec["i2c_device"] = spec["i2c_devices"]
+        spec["i2c_devices"] = []
+        with self.assertRaises(ValueError) as ctx:
+            build(spec, self.boards)
+        self.assertIn("'i2c_device'", str(ctx.exception))
+        self.assertIn("i2c_devices", str(ctx.exception))
+
+    def test_cli_typo_rejected_in_topology_solve_and_compare_both_sides(self):
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            typo = copy.deepcopy(self.conflict)
+            typo["i2c_device"] = typo.pop("i2c_devices")
+            typo_path = work / "device-typo.json"
+            typo_path.write_text(json.dumps(typo, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            coexist = copy.deepcopy(self.conflict)
+            coexist["i2c_device"] = []
+            coexist_path = work / "device-coexist.json"
+            coexist_path.write_text(json.dumps(coexist, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            scope = {
+                "left": [a for a, _ in self.conflict["wires"]],
+                "right": [b for _, b in self.conflict["wires"]],
+                "locked": [self.conflict["wires"][0], self.conflict["wires"][3]],
+            }
+            scope_path = work / "sensor-pins.json"
+            scope_path.write_text(json.dumps(scope, ensure_ascii=False, indent=2), encoding="utf-8")
+            snap = str(EX / "boards.json")
+
+            def run_cli(out_dir, *cli_args):
+                return subprocess.run(
+                    [sys.executable, "-X", "utf8", "-m", "eemind", *cli_args],
+                    cwd=work,
+                    env={**os.environ, "PYTHONPATH": str(ROOT), "EEMIND_OUTPUT_DIR": str(out_dir)},
+                    capture_output=True, text=True, encoding="utf-8",
+                )
+
+            # Correct duplicate address still exits 2 in topology --strict and solve (no wiring.csv).
+            out_ok = work / "out-correct-solve"
+            proc_ok = run_cli(out_ok, "solve", "--system", str(EX / "i2c-addr-conflict.json"),
+                              "--snapshots", snap, "--constraints", str(scope_path))
+            self.assertEqual(proc_ok.returncode, 2, proc_ok.stderr)
+            self.assertEqual(list(out_ok.rglob("wiring.csv")), [])
+            self.assertEqual(list(out_ok.rglob("solved.json")), [])
+
+            # Explicit empty i2c_devices list exits 0 in topology --strict.
+            empty = read_json(EX / "i2c.json")
+            empty["i2c_devices"] = []
+            empty_path = work / "empty-devices.json"
+            empty_path.write_text(json.dumps(empty, ensure_ascii=False, indent=2), encoding="utf-8")
+            proc_empty = run_cli(work / "out-empty", "topology", "--system", str(empty_path),
+                                 "--snapshots", snap, "--strict")
+            self.assertEqual(proc_empty.returncode, 0, proc_empty.stderr)
+
+            rejected_runs = [
+                ("topology-typo", ("topology", "--system", str(typo_path), "--snapshots", snap, "--strict")),
+                ("topology-coexist", ("topology", "--system", str(coexist_path), "--snapshots", snap, "--strict")),
+                ("solve-typo", ("solve", "--system", str(typo_path), "--snapshots", snap,
+                                "--constraints", str(scope_path))),
+                ("compare-target-typo", ("compare", "--baseline", str(EX / "i2c.json"),
+                                         "--system", str(typo_path),
+                                         "--baseline-snapshots", snap, "--snapshots", snap, "--strict")),
+                ("compare-baseline-typo", ("compare", "--baseline", str(typo_path),
+                                           "--system", str(EX / "i2c.json"),
+                                           "--baseline-snapshots", snap, "--snapshots", snap, "--strict")),
+            ]
+            for name, cli_args in rejected_runs:
+                with self.subTest(case=name):
+                    out_dir = work / f"out-{name}"
+                    proc = run_cli(out_dir, *cli_args)
+                    combined = proc.stdout + proc.stderr
+                    self.assertEqual(proc.returncode, 1, combined)
+                    self.assertNotIn("Traceback", combined)
+                    self.assertIn("'i2c_device'", combined)
+                    self.assertIn("i2c_devices", combined)
+                    self.assertFalse(out_dir.exists())
+
+            # Direct compare() API also rejects typos on either side.
+            for label, base_spec, target_spec in (
+                ("target", read_json(EX / "i2c.json"), typo),
+                ("baseline", typo, read_json(EX / "i2c.json")),
+            ):
+                with self.subTest(api_side=label), self.assertRaises(ValueError) as ctx:
+                    compare(base_spec, self.boards, target_spec, self.boards)
+                self.assertIn("'i2c_device'", str(ctx.exception))
+                self.assertIn("i2c_devices", str(ctx.exception))
+
+    @patch("eemind.__main__.capture")
+    @patch("eemind.eco.capture")
+    def test_typo_rejected_before_eda_capture(self, eco_capture, main_capture):
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            typo = copy.deepcopy(self.conflict)
+            typo["i2c_device"] = typo.pop("i2c_devices")
+            typo_path = work / "typo.json"
+            typo_path.write_text(json.dumps(typo), encoding="utf-8")
+
+            with self.assertRaises(ValueError) as ctx:
+                analyze(SimpleNamespace(mode="topology", system=typo_path, constraints=None,
+                                        from_eda=True, config="cfg", snapshots=None, strict=True))
+            self.assertIn("'i2c_device'", str(ctx.exception))
+            main_capture.assert_not_called()
+
+            for side, base_p, sys_p in (
+                ("target", EX / "i2c.json", typo_path),
+                ("baseline", typo_path, EX / "i2c.json"),
+            ):
+                with self.subTest(side=side), self.assertRaises(ValueError) as ctx:
+                    compare_cli(SimpleNamespace(baseline=base_p, system=sys_p, constraints=None,
+                                                from_eda=True, config="cfg", strict=True,
+                                                baseline_snapshots=None, snapshots=None))
+                self.assertIn("'i2c_device'", str(ctx.exception))
+                eco_capture.assert_not_called()
