@@ -65,6 +65,16 @@ python -m eemind ui
 
 ![主控改版示例中两组 UART 接线冲突](docs/workbench-before.png)
 
+## 第一次接入自己的板卡
+
+**main 分支新增 `prepare`，v1.0.1 发布包尚未包含此命令。** 不用先手写整份系统清单。可以从本机工程、独立 JLCEDA 网表或已有快照提取连接器。先用仓库里的两块板离线试跑。
+
+```powershell
+python -m eemind prepare --project main=EEMind-Main --project comm=EEMind-Comm --snapshots examples/phase2/boards.json
+```
+
+预期列出 4 个候选连接器、16 个针脚。在命令打印的目录中查看 `connectors.csv`，按实际接线补充 `system.json`，再与 `boards.json` 一同导入工作台。工具会保留空线束，避免把不同板卡上的同名网络误当成实际接线。详见[工程接入与六板复验](docs/prepare.md)。
+
 ## 判断旧线束能否沿用
 
 在「主控改版」示例中点击「版本对比」，以「原版主控」为基线。分别查看旧板原接线、新板沿用旧线束、新板当前接线。工作台支持固定自己的快照作为基线，并可导出变更报告、差异表和通过复验的建议清单。

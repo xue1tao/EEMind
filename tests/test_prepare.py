@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from eemind.__main__ import main
+from eemind.compare import compare
 from eemind.contracts import read_json
 from eemind.prepare import draft, export_draft, from_netlists
 from eemind.topology import build
@@ -51,6 +52,20 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(data["EEMind-Main-V2"]["pageRefs"], {"P1": [], "P2": ["J3", "J4"]})
         self.assertEqual({(p["board"], p["ref"]) for p in graph["pins"]}, {("a", "J3"), ("b", "J4")})
         self.assertEqual(len(graph["groups"]), 8)
+
+    def test_prepared_snapshots_preserve_upgrade_diagnosis_and_solution(self):
+        def sample(name):
+            return read_json(FIXTURE.with_name(name + ".json"))
+
+        spec = draft(["main=EEMind-Main", "rev=EEMind-Main-V2", "comm=EEMind-Comm"], [])
+        folder, _ = export_draft(spec, self.snapshots)
+        data = read_json(folder / "boards.json")
+        result = compare(sample("uart"), data, sample("upgrade"), data, sample("uart-pins"))
+        self.assertEqual(len(result["pins"]), 12)
+        self.assertEqual(len(result["wires"]["affected"]), 2)
+        self.assertEqual(result["target"]["status"], "error")
+        self.assertEqual(result["plan"]["status"], "solved")
+        self.assertEqual(result["plan"]["changed"], 2)
 
     def test_only_selected_data_and_drc_count_leave_capture(self):
         self.rev["drc"] = [{"message": "PRIVATE"}]
