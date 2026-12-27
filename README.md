@@ -8,7 +8,7 @@
 
 [![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
 
-**[观看或下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
 
 完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 
@@ -30,6 +30,18 @@
 |单独的 Windows 程序包|双击 EEMind.exe|验收脚本随源码和完整评审包提供|
 
 GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过，共核验 31 个导出文件**。通过表示程序给出了预期结果，其中包括识别冲突、无解和资料不足。
+
+|七例验收中的输入|预期结果|单例退出码|
+|---|---|---|
+|主控改版 `upgrade.json`|第 2 针只有接收端，第 3 针有两个发送端|2|
+|共轨供电 `power-budget.json`|总负载 550 mA，供电 500 mA，超出 50 mA|2|
+|设备重址 `i2c-addr-conflict.json`|同一总线上两个设备的地址均为 0x48|2|
+|缺少地址 `i2c-addr-incomplete.json`|待确认，提示补充地址|3|
+|允许改线 `upgrade.json` + `uart-pins.json`|两根线改动，结果与 `rewired.json` 一致|0|
+|追加锁定 `upgrade.json` + `uart-blocked.json`|无解，仅保留四份诊断文件|2|
+|对比版本 `uart.json` → `upgrade.json`|12 项针脚差异，旧线束受影响 2 根，存在改线方案|2|
+
+输入文件位于 [examples/phase2](examples/phase2)。在仓库根目录运行 `python -X utf8 -m tools.judge` 即可执行全部七例。预期全部命中时，验收脚本返回 0。
 
 [逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/main/)
 

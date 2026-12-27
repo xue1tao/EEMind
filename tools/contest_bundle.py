@@ -37,9 +37,11 @@ def bundle(portable, out):
         raise FileExistsError(target)
     name = "EEMind/"
     with ZipFile(io.BytesIO(snapshot)) as source, ZipFile(io.BytesIO(raw)) as binary:
-        for item in ["评审入口.html", "docs/demo/EEMind.mp4", "docs/contest.md", "tools/judge.py",
-                     "tools/judge.html", "一键验收.cmd", "启动工作台.cmd"]:
-            source.getinfo(item)
+        for item in ["评审入口.html", "docs/demo/EEMind.mp4", "docs/demo/EEMind.srt", "docs/demo/cover.png",
+                     "README.md", "ACCEPTANCE.md", "docs/contest.md", "docs/judges.md", "docs/levels.md",
+                     "tools/judge.py", "tools/judge.html", "一键验收.cmd", "启动工作台.cmd"]:
+            if not source.getinfo(item).file_size:
+                raise ValueError(f"Empty review material: {item}")
         check_inventory(source, binary)
         for item in binary.namelist():
             if not item.startswith("EEMind-Windows-x64/"):
