@@ -44,6 +44,14 @@ async function run() {
     // 1. Connector view orientation flip in default review mode keeps physical pin numbers, locks, and review intact.
     assert.equal(await el('#rows .error').count(), 2);
     assert.equal(await el('.padlock.closed').count(), 2);
+    assert.equal(await el('#healthStrip .healthChip.error:has-text("冲突 2")').count(), 1);
+    assert.equal(await el('.pin1Key').count(), 2);
+    await shot('light-review');
+    await click('#themeToggle');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await shot('dark-review');
+    await click('#themeToggle');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
     const pinY = async ep => el(`[data-pin='${JSON.stringify(ep)}']`).boundingBox().then(b => b.y);
     const y1Before = await pinY(['comm', 'J1', '1']);
     const y4Before = await pinY(['comm', 'J1', '4']);
@@ -145,7 +153,11 @@ async function run() {
     assert.equal(await el('.padlock.closed').count(), 2);
     assert.equal(await el('[data-flip-port="comm/J1"]').getAttribute('aria-pressed'), 'true');
     assert.ok(await el('.wireSpecPill').count() >= 3);
+    assert.equal(await el('#healthStrip .healthChip:has-text("整图已核对")').count(), 1);
     await shot('harness-saved');
+    await click('#themeToggle');
+    await shot('dark-saved');
+    await click('#themeToggle');
 
     // Verify export files (including system.json, boards.json, assembly.html, harness.csv).
     await click('#exports');

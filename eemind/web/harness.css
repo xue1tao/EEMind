@@ -1,6 +1,6 @@
 #designMode,#assemblyBtn{font-size:13px;white-space:nowrap}
-#designMode{color:#0b7c6b}
-#designMode.active{background:#e3f7f2;color:#086859;border-color:#9ddfd2;font-weight:600}
+#designMode{color:var(--teal)}
+#designMode.active{background:var(--teal-soft);color:var(--teal);border-color:var(--teal-border);font-weight:620}
 #assemblyBtn{color:var(--blue)}
 .viewFlip{cursor:pointer}
 .viewFlip:hover rect,.viewFlip:focus-visible rect{stroke:#ffffff;stroke-width:1.4}
@@ -12,52 +12,61 @@
 .design-wire.selected path:nth-of-type(2){stroke-width:4.4}
 .wire-handle{cursor:pointer}
 .wire-handle:hover rect,.wire-handle:focus-visible rect{stroke:#ffffff;stroke-width:1.7}
-.drag-wire{fill:none;stroke:#6ee7d4;stroke-width:2.8;stroke-dasharray:6 4;pointer-events:none}
+.drag-wire{fill:none;stroke:#5ce6d0;stroke-width:2.8;stroke-dasharray:6 4;pointer-events:none}
 .noview{display:grid;place-items:center;gap:12px}
 .noview p{margin:0;color:#d6e4f5}
-#harnessBar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:11px 18px;background:#f4f8ff;border-bottom:1px solid var(--line)}
+
+#harnessBar{display:grid;gap:9px;padding:11px 18px;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.hdRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .hdGroup{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#harnessBar select{min-height:32px;padding:0 8px;font-size:13px;max-width:210px}
-#harnessBar button{min-height:32px;padding:0 10px;font-size:13px}
-.hdSep{color:var(--muted);font-weight:600}
+.hdDivider{width:1px;height:18px;background:var(--line-strong);margin:0 2px}
+#harnessBar select{min-height:32px;padding:0 9px;font-size:13px;max-width:225px;background:var(--surface)}
+#harnessBar button{min-height:31px;padding:0 10px;font-size:12.5px}
+.hdSep{color:var(--muted);font-weight:650}
 #hdStatus{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
-#hdStatus .hdErr{color:#b62936;font-weight:600}
-#hdStatus .hdMeta{color:var(--muted)}
-#harnessInspector{padding:13px 18px;background:#f8fafd;border-top:1px solid var(--line)}
-.hdTip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#4a5d76;font-size:13px}
-.hdTip b{color:#2148c7}
+#hdStatus .hdErr{color:var(--red);font-weight:600}
+#hdStatus .hdMeta{color:var(--muted);font-size:12px;margin-left:2px}
+
+#harnessInspector{padding:14px 18px;background:var(--surface-2);border-top:1px solid var(--line)}
+.hdTip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--text-2);font-size:13px}
+.hdTip b{color:var(--blue);background:var(--blue-soft);padding:2px 8px;border-radius:6px;font-size:12px}
 .hdTip button{min-height:30px;padding:0 10px;font-size:12.5px}
-.hdWireHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:11px}
-.hdWireHead code{font-size:13.5px;font-weight:650;color:#172c44;background:#eaf0fb;padding:3px 9px;border-radius:6px}
-.hdWireHead .hdDanger{color:#b03340;border-color:#f2c2c8;margin-left:auto;min-height:31px;padding:0 11px;font-size:13px}
-.hdWireHead .hdDanger:hover{background:#fff1f2;color:#991f2c;border-color:#e58b96}
-.hdGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px}
-.hdGrid label{display:grid;gap:4px;font-size:12.5px;color:#475b74;font-weight:550;min-width:0}
-.hdGrid input,.hdGrid select{min-height:33px;padding:0 9px;border:1px solid #d5deea;border-radius:7px;background:white;font-size:13px;min-width:0;width:100%;font-weight:400}
-.hdGrid .hdSpan2{grid-column:span 2}
-.hdSwatches{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:9px}
-.hdSwatches small{font-size:12px;color:var(--muted);margin-right:4px}
-.hdSwatch{min-height:26px;padding:0 7px;font-size:11.5px;gap:5px;border-radius:99px;font-family:Consolas,monospace}
-.hdSwatch i{width:10px;height:10px;border-radius:50%;border:1px solid #64748b;display:inline-block;flex:none}
-.hdSwatch[aria-pressed=true]{border-color:var(--blue);background:#e8efff;color:#1f47c9;font-weight:650}
-.hdBound{margin:9px 0 0;font-size:12px;color:#5a6d85}
-.asmStatus{padding:11px 14px;border-radius:9px;margin-bottom:12px;font-size:13px;line-height:1.6}
+.hdWireHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.hdWireHead code{font-size:13.5px;font-weight:660;color:var(--text);background:var(--code-bg);padding:3px 10px;border-radius:7px;border:1px solid var(--line)}
+.hdWireHead .hdDanger{color:var(--red);border-color:var(--red-border);background:var(--surface);margin-left:auto;min-height:30px;padding:0 11px;font-size:12.5px}
+.hdWireHead .hdDanger:hover{background:var(--red-soft);color:var(--red);border-color:var(--red)}
+.hdPanels{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2.1fr);gap:12px;align-items:start}
+.hdPanel{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px 14px;min-width:0}
+.hdPanelTitle{font-size:11.5px;font-weight:680;color:var(--muted);letter-spacing:.4px;margin:0 0 9px;display:flex;align-items:center;justify-content:space-between}
+.hdStack{display:grid;gap:9px}
+.hdGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 11px}
+.hdPanel label{display:grid;gap:4px;font-size:12px;color:var(--text-2);font-weight:560;min-width:0}
+.hdPanel input,.hdPanel select{min-height:32px;padding:0 9px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:13px;min-width:0;width:100%;font-weight:400}
+.hdPanel input:focus,.hdPanel select:focus{background:var(--surface);border-color:var(--blue);outline:none;box-shadow:0 0 0 3px var(--blue-soft)}
+.hdGrid .hdSpan3{grid-column:1/-1}
+.hdSwatches{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.hdSwatch{min-height:25px;padding:0 7px;font-size:11.5px;gap:5px;border-radius:99px;font-family:Consolas,monospace;background:var(--surface-2);border-color:var(--line)}
+.hdSwatch i{width:9px;height:9px;border-radius:50%;border:1px solid #64748b;display:inline-block;flex:none}
+.hdSwatch[aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:660}
+.hdBound{margin:9px 0 0;font-size:11.5px;color:var(--muted)}
+
+.asmStatus{padding:11px 14px;border-radius:10px;margin-bottom:12px;font-size:13px;line-height:1.6}
 .asmStatus strong{display:block;font-size:14px;margin-bottom:2px}
-.asmStatus.ok{background:#e7f7f2;border:1px solid #b6e6d8;color:#086c5c}
-.asmStatus.unknown{background:#fff6e2;border:1px solid #f2d492;color:#874e07}
-.asmStatus.error{background:#fff1f2;border:1px solid #f7bcc4;color:#a52431}
-@media(max-width:960px){
-  .hdGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .hdGrid .hdSpan2{grid-column:span 2}
+.asmStatus.ok{background:var(--teal-soft);border:1px solid var(--teal-border);color:var(--teal)}
+.asmStatus.unknown{background:var(--amber-soft);border:1px solid var(--amber-border);color:var(--amber)}
+.asmStatus.error{background:var(--red-soft);border:1px solid var(--red-border);color:var(--red)}
+
+@media(max-width:1040px){
+  .hdPanels{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:710px){
   #designMode,#assemblyBtn{font-size:12px;padding:0}
   #designMode .ico,#assemblyBtn .ico{display:none}
   #harnessBar{padding:9px 11px;gap:7px}
+  #harnessBar kbd,.hdDivider{display:none}
   #harnessBar select{max-width:100%;flex:1 1 130px}
   #harnessBar button{font-size:12px;padding:0 8px;min-height:30px}
   #harnessInspector{padding:10px 11px}
   .hdGrid{grid-template-columns:minmax(0,1fr)}
-  .hdGrid .hdSpan2{grid-column:span 1}
   .hdWireHead .hdDanger{margin-left:0}
 }

@@ -26,6 +26,15 @@ export const COLOR_SWATCHES = {
   TQ: {name:'青', hex:'#0891b2'}
 };
 
+const ROLE_COLORS = {
+  POWER:'#fbbf24',
+  UART:'#7dd3fc',
+  I2C:'#c4b5fd',
+  SPI:'#67e8f9',
+  CAN:'#fdba74',
+  GPIO:'#6ee7b7'
+};
+
 export function allPorts(graph) {
   const boards = new Map(graph.boards.map(b => [b.id, b.project]));
   const map = new Map();
@@ -73,6 +82,40 @@ export function problems(graph) {
   return map;
 }
 
+function pinRoleTag(pin) {
+  const f = pin?.declaration;
+  if (!f) return {text:'未声明', color:'#7086a3'};
+  const p = f.protocol, s = f.signal;
+  if (f.status === 'stale') return {text:`网名已变 · ${p} ${s}`, color:'#f7b948'};
+  if (f.status === 'conflict') return {text:`名称冲突 · ${p} ${s}`, color:'#f7b948'};
+  let text = `${p} ${s}`;
+  if (p === 'POWER') {
+    if (s === 'GND') text = 'POWER GND';
+    else if (s === 'SOURCE') {
+      const cap = f.max_current_ma != null ? `${f.max_current_ma}mA`
+        : f.range_v ? `${f.range_v[0]}–${f.range_v[1]}V` : '';
+      text = cap ? `供电 · ${cap}` : '供电 SOURCE';
+    } else {
+      const load = f.load_ma != null ? `${f.load_ma}mA`
+        : f.range_v ? `${f.range_v[0]}–${f.range_v[1]}V` : '';
+      text = load ? `负载 · ${load}` : '负载 SINK';
+    }
+  } else if (p === 'I2C') {
+    const r = f.pullup?.ohm;
+    text = r ? `I²C ${s} · ${r >= 1000 ? (r/1000).toFixed(r%1000?1:0)+'kΩ' : r+'Ω'}` : `I²C ${s}`;
+  } else if (p === 'SPI') {
+    const r = f.spi_role === 'controller' ? ' · 主' : f.spi_role === 'peripheral' ? ' · 从' : '';
+    text = `SPI ${s}${r}`;
+  } else if (p === 'CAN') {
+    const r = f.can_termination_ohm;
+    text = r ? `CAN_${s} · ${r}Ω` : `CAN_${s}`;
+  } else if (p === 'GPIO') {
+    const d = f.drive === 'open_drain' ? ' · OD' : f.drive === 'push_pull' ? ' · PP' : '';
+    text = `GPIO ${s}${d}`;
+  }
+  return {text, color: ROLE_COLORS[p] || '#94b2d4'};
+}
+
 function specIndex(graph, override) {
   if (override instanceof Map) return override;
   const map = new Map();
@@ -105,18 +148,47 @@ function specTitle(spec) {
 }
 
 function chip(x, y, side) {
-  const col = side ? '#1777cc' : '#008e89';
+  const col = side ? '#1c77cf' : '#0b9488';
   const pins = Array.from({length:5}, (_, i) =>
-    `<path d="M${16+i*4} 10v5m0 21v5M10 ${17+i*4}h5m21 0h5" stroke="#aac7d2" stroke-width="2.2"/>`).join('');
+    `<path d="M${16+i*4} 10v5m0 21v5M10 ${17+i*4}h5m21 0h5" stroke="#b3d0dc" stroke-width="2.1"/>`).join('');
   return `<g transform="translate(${x},${y})">
-    <rect x="0" y="0" width="50" height="50" rx="7" fill="${col}" stroke="#a1eadf" stroke-opacity=".45"/>
-    <path d="M5 12h4l4 4m-8 8h7m-7 9h4l5-5M39 7v5l-5 5M21 38v6h10l5-5M8 38v4h7M37 23h9" stroke="#fff" stroke-opacity=".4" fill="none"/>
-    ${pins}<rect x="14" y="14" width="22" height="22" rx="3" fill="#122333" stroke="#0c1621"/>
-    <rect x="16" y="16" width="18" height="18" rx="1.5" fill="#26394b"/>
-    <circle cx="19" cy="19" r="1.5" fill="#8299a9"/>
-    <g fill="#ffd878"><circle cx="6" cy="6" r="2.3"/><circle cx="44" cy="44" r="2.3"/>
-    <path d="M13 4h6v4h-6zm9 0h6v4h-6zm20 24h5v4h-5zm0-7h5v4h-5z"/></g>
+    <rect x="0" y="0" width="48" height="48" rx="8" fill="${col}" stroke="#a9f0e4" stroke-opacity=".42"/>
+    <path d="M5 12h4l4 4m-8 8h7m-7 9h4l5-5M38 7v5l-5 5M21 37v5h9l5-5M8 37v4h7M36 22h8" stroke="#fff" stroke-opacity=".38" fill="none"/>
+    ${pins}<rect x="13" y="13" width="22" height="22" rx="3" fill="#0f1e30" stroke="#09131f"/>
+    <rect x="15.5" y="15.5" width="17" height="17" rx="1.5" fill="#23384d"/>
+    <circle cx="18.5" cy="18.5" r="1.4" fill="#8fa7ba"/>
+    <g fill="#ffd878"><circle cx="5.5" cy="5.5" r="2.1"/><circle cx="42.5" cy="42.5" r="2.1"/></g>
   </g>`;
+}
+
+function boardFrame(x, height, side, strokeColor = '#3f5776') {
+  const accent = side ? '#3b82f6' : '#14b8a6';
+  const h = height - 46;
+  const holes = [[x+10, 33], [x+280, 33], [x+10, 23+h-10], [x+280, 23+h-10]]
+    .map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="2.6" fill="#0d1829" stroke="#3c5472" stroke-width="1"/>`).join('');
+  return `<rect x="${x}" y="23" width="290" height="${h}" rx="14" fill="#14243a" stroke="${strokeColor}" stroke-width="1.2"/>
+    <path d="M${x+14} 23.6h262" stroke="${accent}" stroke-width="2.6" stroke-linecap="round" stroke-opacity=".85"/>
+    ${holes}`;
+}
+
+function housingShroud(x, side, list, yFn) {
+  if (!list.length) return '';
+  const top = yFn(0) - 21;
+  const bottom = yFn(list.length - 1) + 21;
+  const edgeX = side ? x - 2 : x + 280;
+  const notchIdx = list.findIndex(ep => ep[2] === '1');
+  const notch = notchIdx >= 0 ? (() => {
+    const ny = yFn(notchIdx);
+    const nx = side ? x + 266 : x + 10;
+    const kx = side ? x - 5 : x + 291;
+    return `<g class="pin1Key">
+      <title>Pin 1 防呆缺口与丝印标记（随正视/背视翻转）</title>
+      <rect x="${kx}" y="${ny - 8}" width="4" height="16" rx="2" fill="#f59e0b"/>
+      <rect x="${nx}" y="${ny - 8}" width="18" height="16" rx="4" fill="#3a280e" stroke="#f59e0b" stroke-width=".9"/>
+      <text x="${nx + 9}" y="${ny + 3.5}" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="700" font-family="Consolas,monospace">P1</text>
+    </g>`;
+  })() : '';
+  return `<rect x="${edgeX}" y="${top}" width="12" height="${bottom - top}" rx="4" fill="#0d192b" stroke="#2d4360" stroke-width="1"/>${notch}`;
 }
 
 function lockIcon(locked) {
@@ -130,24 +202,24 @@ function orderedPins(list, view) {
 
 function viewPillDesktop(x, port, view) {
   const rear = view === 'rear';
-  const fill = rear ? '#432e12' : '#18374a';
-  const stroke = rear ? '#eab354' : '#4a7f99';
-  const textFill = rear ? '#ffd789' : '#a8e8dc';
+  const fill = rear ? '#432d12' : '#133746';
+  const stroke = rear ? '#eab354' : '#3a869b';
+  const textFill = rear ? '#ffd789' : '#9eeae0';
   const caption = rear ? '背视 · 进线面 ⇄' : '正视 · 插接面 ⇄';
   const tip = `切换 ${port} 观察方向（当前：${rear ? '背视/进线面' : '正视/插接面'}，仅翻转图示针序，不改变物理针号与接线）`;
   return `<g class="viewFlip" data-flip-port="${esc(port)}" role="button" tabindex="0"
     aria-label="${esc(tip)}" aria-pressed="${rear}">
     <title>${esc(tip)}</title>
-    <rect x="${x}" y="89" width="122" height="21" rx="10.5" fill="${fill}" stroke="${stroke}" stroke-width="1"/>
-    <text x="${x+61}" y="103" text-anchor="middle" font-size="11" font-weight="600" fill="${textFill}">${caption}</text>
+    <rect x="${x}" y="90" width="122" height="22" rx="11" fill="${fill}" stroke="${stroke}" stroke-width="1"/>
+    <text x="${x+61}" y="104.5" text-anchor="middle" font-size="11" font-weight="620" fill="${textFill}">${caption}</text>
   </g>`;
 }
 
 function viewPillCompact(x, port, view) {
   const rear = view === 'rear';
-  const fill = rear ? '#432e12' : '#18374a';
-  const stroke = rear ? '#eab354' : '#4a7f99';
-  const textFill = rear ? '#ffd789' : '#a8e8dc';
+  const fill = rear ? '#432d12' : '#133746';
+  const stroke = rear ? '#eab354' : '#3a869b';
+  const textFill = rear ? '#ffd789' : '#9eeae0';
   const caption = rear ? '背视 ⇄' : '正视 ⇄';
   const tip = `切换 ${port} 观察方向（不改变物理针号与接线）`;
   return `<g class="viewFlip" data-flip-port="${esc(port)}" role="button" tabindex="0"
@@ -172,19 +244,19 @@ function wirePillSvg(midX, midY, spec, statusColor, compact) {
   const swatch = spec.color ? COLOR_SWATCHES[spec.color]?.hex : null;
   const maxLen = compact ? 10 : 18;
   const shown = text.length > maxLen ? text.slice(0, maxLen - 1) + '…' : text;
-  const w = Math.max(compact ? 42 : 54, shown.length * (compact ? 6.5 : 7.2) + (swatch ? 24 : 14));
+  const w = Math.max(compact ? 42 : 56, shown.length * (compact ? 6.5 : 7.2) + (swatch ? 24 : 14));
   const h = compact ? 17 : 20;
   const tx = swatch ? midX + 5 : midX;
   return `<g class="wireSpecPill" pointer-events="none">
     <rect x="${(midX - w/2).toFixed(1)}" y="${(midY - h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="${h/2}"
-      fill="#0f1d30" fill-opacity=".92" stroke="${statusColor}" stroke-width="1"/>
-    ${swatch ? `<circle cx="${(midX - w/2 + 9).toFixed(1)}" cy="${midY.toFixed(1)}" r="4" fill="${swatch}" stroke="#94a3b8" stroke-width=".8"/>` : ''}
-    <text x="${tx.toFixed(1)}" y="${(midY + 3.5).toFixed(1)}" text-anchor="middle" fill="#e6f0fb"
+      fill="#0d1a2c" fill-opacity=".95" stroke="${statusColor}" stroke-width="1"/>
+    ${swatch ? `<circle cx="${(midX - w/2 + 9.5).toFixed(1)}" cy="${midY.toFixed(1)}" r="4" fill="${swatch}" stroke="#94a3b8" stroke-width=".8"/>` : ''}
+    <text x="${tx.toFixed(1)}" y="${(midY + 3.5).toFixed(1)}" text-anchor="middle" fill="#eaf2fc"
       font-size="${compact ? 9.5 : 10.5}" font-family="Consolas,monospace">${esc(shown)}</text>
   </g>`;
 }
 
-const palette = {no_conflict:'#41d8bf', error:'#ff7775', unknown:'#ffc163'};
+const palette = {no_conflict:'#36d9bc', error:'#ff6e76', unknown:'#ffc057'};
 
 export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) {
   const views = opts.views || graph.harness?.views || {};
@@ -219,8 +291,9 @@ export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) 
   }
 
   const rowCount = Math.max(leftList.length, rightList.length, 1);
-  const height = 152 + 42 * rowCount;
-  const y = i => 144 + i * 42;
+  const rowH = 46;
+  const height = 158 + rowH * rowCount;
+  const y = i => 149 + i * rowH;
 
   function board(side, list, port, view) {
     const [id, ref] = list[0];
@@ -230,29 +303,31 @@ export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) 
     const inst = id.length > 18 ? id.slice(0, 16) + '…' : id;
     const terminal = side ? 686 : 338;
     return `<g>
-      <rect x="${x}" y="23" width="290" height="${height - 46}" rx="13" fill="#16273d" stroke="#405572"/>
-      ${chip(x+18, 36, side)}
-      <text x="${x+82}" y="55" font-size="17" font-weight="650" fill="#f1f6ff">${esc(name)}<title>${esc(project)}</title></text>
-      <text x="${x+82}" y="76" font-size="13" fill="#a7bcd4">${esc(inst)}　·　${esc(ref)}</text>
+      ${boardFrame(x, height, side)}
+      ${chip(x+18, 37, side)}
+      <text x="${x+79}" y="56" font-size="16.5" font-weight="680" fill="#f3f8ff">${esc(name)}<title>${esc(project)}</title></text>
+      <text x="${x+79}" y="77" font-size="12.5" fill="#9eb6d1">${esc(inst)}　·　${esc(ref)}</text>
       ${viewPillDesktop(x + 154, port, view)}
-      <path d="M${x} 118h290" stroke="#354b63"/>
+      <path d="M${x} 121h290" stroke="#2d4360"/>
+      ${housingShroud(x, side, list, y)}
       ${list.map((end, i) => {
-        const net = pins.get(key(end))?.net || '未命名';
+        const pinObj = pins.get(key(end));
+        const net = pinObj?.net || '未命名';
+        const role = pinRoleTag(pinObj);
         const status = problemsByPin.get(key(end))?.status || 'unknown';
         const color = palette[status];
         const active = selected.has(key(end));
         const num = end[2];
-        const pin1Mark = num === '1'
-          ? `<circle cx="${x + (side ? 282 : 8)}" cy="${y(i)}" r="3.5" fill="#f59e0b"><title>Pin 1 定位标记</title></circle>`
-          : '';
+        const textX = x + (side ? 66 : 224);
+        const anchor = side ? 'start' : 'end';
         return `<g class="terminal" data-pin="${esc(key(end))}" role="button" tabindex="0" aria-label="编辑电气属性 ${esc(label(end))}">
           <title>${esc(label(end))} · ${esc(net)}</title>
-          <rect x="${x+7}" y="${y(i)-17}" width="276" height="34" rx="5" fill="${color}" opacity="${active ? '.17' : '0'}"/>
-          ${pin1Mark}
-          <rect x="${x+(side ? 17 : 237)}" y="${y(i)-12}" width="36" height="24" rx="5" fill="#273c56"/>
-          <text class="code" x="${x+(side ? 35 : 255)}" y="${y(i)+5}" text-anchor="middle" fill="#d6e2f1" font-size="14">${esc(num.length > 4 ? '…' : num)}</text>
-          <text class="code" x="${x+(side ? 70 : 220)}" y="${y(i)+5}" text-anchor="${side ? 'start' : 'end'}" font-size="15" fill="${status === 'no_conflict' ? '#e0eaf7' : color}">${esc(net.length > 20 ? net.slice(0, 18) + '…' : net)}</text>
-          <circle cx="${terminal}" cy="${y(i)}" r="5.2" fill="#142436" stroke="${color}" stroke-width="2.8"/>
+          <rect x="${x+8}" y="${y(i)-19}" width="274" height="38" rx="6" fill="${color}" opacity="${active ? '.18' : '0'}"/>
+          <rect x="${x+(side ? 16 : 238)}" y="${y(i)-12}" width="36" height="24" rx="5" fill="#233a56" stroke="#375375" stroke-width=".9"/>
+          <text class="code" x="${x+(side ? 34 : 256)}" y="${y(i)+5}" text-anchor="middle" fill="#e1ecfa" font-size="13.5">${esc(num.length > 4 ? '…' : num)}</text>
+          <text class="code" x="${textX}" y="${y(i)-1}" text-anchor="${anchor}" font-size="14" fill="${status === 'no_conflict' ? '#e7f0fb' : color}">${esc(net.length > 17 ? net.slice(0, 16) + '…' : net)}</text>
+          <text x="${textX}" y="${y(i)+13}" text-anchor="${anchor}" font-size="10.5" fill="${role.color}">${esc(role.text.length > 21 ? role.text.slice(0, 20) + '…' : role.text)}</text>
+          <circle cx="${terminal}" cy="${y(i)}" r="5.4" fill="#101f33" stroke="${color}" stroke-width="2.6"/>
         </g>`;
       }).join('')}
     </g>`;
@@ -271,21 +346,21 @@ export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) 
     const warning = status !== 'no_conflict';
     const spec = specs.get(wireKey(a, b));
     if (spec && specBadgeText(spec)) {
-      pillItems.push({x: 468, y: y1 + 0.156 * (y2 - y1), spec, color});
+      pillItems.push({x: 472, y: y1 + 0.156 * (y2 - y1), spec, color});
     }
     const badge = warning ? `<g transform="translate(617,${y2})">
-      <circle r="11" fill="#192737" stroke="${color}" stroke-width="1.6"/>
-      <text text-anchor="middle" y="5" font-size="15" font-weight="bold" fill="${color}">${status === 'error' ? '!' : '?'}</text></g>` : '';
+      <circle r="11" fill="#132236" stroke="${color}" stroke-width="1.7"/>
+      <text text-anchor="middle" y="5" font-size="14.5" font-weight="bold" fill="${color}">${status === 'error' ? '!' : '?'}</text></g>` : '';
     const text = (locked ? '解除锁定 ' : '锁定 ') + label(a) + ' → ' + label(b);
     if (!solved || locked) controls.push(`<g class="padlock ${locked ? 'closed' : ''}" transform="translate(401,${y1})"
         ${solved ? '' : `role="button" tabindex="0" data-lock="${i}" aria-label="${esc(text)}" aria-pressed="${locked}"`}>
-        <title>${solved ? '已锁定' : esc(text)}</title><circle r="14" fill="#142538" stroke="${locked ? '#7591ad' : '#415570'}"/>
-        <g fill="none" stroke="${locked ? '#dae8fb' : '#95adc7'}" stroke-width="1.6" stroke-linecap="round">${lockIcon(locked)}</g></g>`);
-    return `<g class="wire" data-row="${index}" opacity="${selected.size && !active ? '.46' : '1'}">
+        <title>${solved ? '已锁定' : esc(text)}</title><circle r="14" fill="#112136" stroke="${locked ? '#83a4c7' : '#3e5472'}"/>
+        <g fill="none" stroke="${locked ? '#e4effe' : '#8ea7c4'}" stroke-width="1.6" stroke-linecap="round">${lockIcon(locked)}</g></g>`);
+    return `<g class="wire ${active ? 'focused' : ''} ${warning ? 'warn-wire' : ''}" data-row="${index}" opacity="${selected.size && !active ? '.42' : '1'}" style="color:${color}">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))}</title>
-      <path d="${d}" fill="none" stroke="#101d30" stroke-width="9"/>
-      <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 4 : 2.4}" ${warning ? 'stroke-dasharray="8 5"' : ''}/>
-      <path d="${d}" fill="none" stroke="transparent" stroke-width="17"/>${badge}</g>`;
+      <path d="${d}" fill="none" stroke="#0d192b" stroke-width="9.5"/>
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 4 : 2.5}" ${warning ? 'stroke-dasharray="8 5"' : ''} stroke-linecap="round"/>
+      <path d="${d}" fill="none" stroke="transparent" stroke-width="18"/>${badge}</g>`;
   });
   const pills = layoutPills(pillItems).map(p => wirePillSvg(p.x, p.y, p.spec, p.color, false));
 
@@ -304,15 +379,16 @@ function compactDiagram(scope, leftList, rightList, leftPort, rightPort, leftVie
   ];
   const boards = sides.map(([list, port, view], side) => {
     const x = side ? 268 : 8;
-    return `<rect x="${x}" y="10" width="144" height="${h - 20}" rx="9" fill="#16273d" stroke="#405572"/>
-      <text x="${x+72}" y="32" text-anchor="middle" fill="#fff" font-weight="650" font-size="15">${esc(short(list[0][0]))}</text>
-      <text x="${x+72}" y="49" text-anchor="middle" fill="#adbfda" font-size="12">${esc(short(list[0][1]))}</text>
+    return `<rect x="${x}" y="10" width="144" height="${h - 20}" rx="10" fill="#14243a" stroke="#3f5776"/>
+      <path d="M${x+10} 10.6h124" stroke="${side ? '#3b82f6' : '#14b8a6'}" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="${x+72}" y="32" text-anchor="middle" fill="#fff" font-weight="650" font-size="14.5">${esc(short(list[0][0]))}</text>
+      <text x="${x+72}" y="49" text-anchor="middle" fill="#a8bed9" font-size="12">${esc(short(list[0][1]))}</text>
       ${viewPillCompact(x, port, view)}
       ${list.map((pin, i) => {
         const net = pins.get(key(pin)).net || '未命名';
         const color = palette[byPin.get(key(pin))?.status || 'unknown'];
         return `<g class="terminal" data-pin="${esc(key(pin))}" role="button" tabindex="0" aria-label="编辑电气属性 ${esc(label(pin))}"><title>${esc(label(pin) + ' · ' + net)}</title>
-          <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="4" fill="${color}" opacity="${selected.has(key(pin)) ? '.18' : '0'}"/>
+          <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="5" fill="${color}" opacity="${selected.has(key(pin)) ? '.18' : '0'}"/>
           <text class="code" x="${x+(side ? 36 : 108)}" y="${y(i)+5}" text-anchor="${side ? 'start' : 'end'}" fill="#e3eefa">${esc(net.length > 10 ? net.slice(0, 9) + '…' : net)}</text>
           <text class="code" x="${x+(side ? 17 : 127)}" y="${y(i)+5}" text-anchor="middle" fill="${color}">${esc(pin[2].length > 3 ? '…' : pin[2])}</text>
         </g>`;
@@ -327,12 +403,12 @@ function compactDiagram(scope, leftList, rightList, leftPort, rightPort, leftVie
     const d = `M152 ${from}H185C224 ${from} 218 ${to} 268 ${to}`;
     return `<g data-row="${index}" class="wire">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))}</title>
-      <path d="${d}" fill="none" stroke="#101d30" stroke-width="9"/>
+      <path d="${d}" fill="none" stroke="#0d192b" stroke-width="9"/>
       <path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" ${status === 'no_conflict' ? '' : 'stroke-dasharray="6 4"'}/>
       <path d="${d}" fill="none" stroke="transparent" stroke-width="18"/></g>
       ${solved && !locked ? '' : `<g class="padlock" transform="translate(181,${from})"
       ${solved ? '' : `role="button" aria-label="${locked ? '解除锁定' : '锁定'} ${esc(label(a))}" aria-pressed="${locked}" tabindex="0" data-lock="${i}"`}>
-      <circle r="18" fill="#132337" stroke="${color}"/><g transform="scale(1.25)" stroke="${locked ? 'white' : '#9ab4cc'}" stroke-width="1.6" fill="none">${lockIcon(locked)}</g></g>`}`;
+      <circle r="18" fill="#122236" stroke="${color}"/><g transform="scale(1.25)" stroke="${locked ? 'white' : '#9ab4cc'}" stroke-width="1.6" fill="none">${lockIcon(locked)}</g></g>`}`;
   });
   return `<svg class="graph" viewBox="0 0 420 ${h}" role="group" aria-label="接线拓扑">${boards.join('')}${wires.join('')}</svg>`;
 }
@@ -370,8 +446,9 @@ function desktopDesignDiagram(graph, design, views, specs) {
   const leftList = orderedPins(leftPort.pins, leftView);
   const rightList = orderedPins(rightPort.pins, rightView);
   const rowCount = Math.max(leftList.length, rightList.length, 1);
-  const height = 152 + 44 * rowCount;
-  const y = i => 144 + i * 44;
+  const rowH = 46;
+  const height = 158 + rowH * rowCount;
+  const y = i => 149 + i * rowH;
 
   function board(side, port, list, view) {
     const x = side ? 686 : 48;
@@ -380,30 +457,36 @@ function desktopDesignDiagram(graph, design, views, specs) {
     const terminal = side ? 686 : 338;
     const sideName = side ? 'right' : 'left';
     return `<g>
-      <rect x="${x}" y="23" width="290" height="${height - 46}" rx="13" fill="#16273d" stroke="#4c678b"/>
-      ${chip(x+18, 36, side)}
-      <text x="${x+82}" y="55" font-size="17" font-weight="650" fill="#f1f6ff">${esc(name)}<title>${esc(port.project)}</title></text>
-      <text x="${x+82}" y="76" font-size="13" fill="#a7bcd4">${esc(inst)}　·　${esc(port.ref)}</text>
+      ${boardFrame(x, height, side, '#4d6a90')}
+      ${chip(x+18, 37, side)}
+      <text x="${x+79}" y="56" font-size="16.5" font-weight="680" fill="#f3f8ff">${esc(name)}<title>${esc(port.project)}</title></text>
+      <text x="${x+79}" y="77" font-size="12.5" fill="#9eb6d1">${esc(inst)}　·　${esc(port.ref)}</text>
       ${viewPillDesktop(x + 154, port.id, view)}
-      <path d="M${x} 118h290" stroke="#354b63"/>
+      <path d="M${x} 121h290" stroke="#2d4360"/>
+      ${housingShroud(x, side, list, y)}
       ${list.map((ep, i) => {
-        const net = pins.get(key(ep))?.net || '未命名';
+        const pinObj = pins.get(key(ep));
+        const net = pinObj?.net || '未命名';
+        const role = pinRoleTag(pinObj);
         const state = pinState(ep, sideName);
         const ext = peer.get(key(ep));
         const reviewStatus = state === 'paired' ? (byPin.get(key(ep))?.status || 'unknown') : null;
         const color = state === 'picking' ? '#7aa4ff'
           : state === 'targetable' ? '#5ae2cb'
           : state === 'paired' ? palette[reviewStatus]
-          : state === 'external' ? '#63768f' : '#8ea8c6';
-        const rowFill = state === 'picking' ? '#315cef'
-          : state === 'targetable' ? '#179b88'
+          : state === 'external' ? '#60748e' : '#8ea8c6';
+        const rowFill = state === 'picking' ? '#2952e8'
+          : state === 'targetable' ? '#149a86'
           : state === 'paired' ? color : '#7b97b8';
         const rowOpacity = state === 'picking' ? '.32' : state === 'targetable' ? '.16' : '0';
         const num = ep[2];
-        const pin1Mark = num === '1'
-          ? `<circle cx="${x + (side ? 282 : 8)}" cy="${y(i)}" r="3.5" fill="#f59e0b"><title>Pin 1 定位标记</title></circle>`
-          : '';
-        const sub = state === 'external' ? '已接 ' + label(ext) : state === 'free' || state === 'targetable' ? '空闲 · 点击连线' : '';
+        const sub = state === 'external' ? '已接 ' + label(ext)
+          : state === 'free' || state === 'targetable' ? `${role.text} · 空闲`
+          : role.text;
+        const subColor = state === 'targetable' ? '#7ff0de'
+          : state === 'external' ? '#7c91ab' : role.color;
+        const textX = x + (side ? 66 : 224);
+        const anchor = side ? 'start' : 'end';
         const aria = state === 'external'
           ? `${label(ep)} 已连接到 ${label(ext)}`
           : state === 'paired'
@@ -413,14 +496,13 @@ function desktopDesignDiagram(graph, design, views, specs) {
           data-side="${sideName}" data-state="${state}" data-tx="${terminal}" data-ty="${y(i)}"
           role="button" tabindex="0" aria-label="${esc(aria)}">
           <title>${esc(label(ep) + ' · ' + net + (sub ? ' · ' + sub : ''))}</title>
-          <rect class="pin-hit" x="${x+7}" y="${y(i)-18}" width="276" height="36" rx="6" fill="${rowFill}" opacity="${rowOpacity}"/>
-          ${pin1Mark}
-          <rect x="${x+(side ? 17 : 237)}" y="${y(i)-12}" width="36" height="24" rx="5" fill="${state === 'external' ? '#1c2d42' : '#273c56'}"/>
-          <text class="code" x="${x+(side ? 35 : 255)}" y="${y(i)+5}" text-anchor="middle" fill="${state === 'external' ? '#7a8da6' : '#d6e2f1'}" font-size="14">${esc(num.length > 4 ? '…' : num)}</text>
-          <text class="code" x="${x+(side ? 70 : 220)}" y="${sub ? y(i) - 1 : y(i) + 5}" text-anchor="${side ? 'start' : 'end'}" font-size="14.5" fill="${state === 'external' ? '#7f93ad' : state === 'paired' && reviewStatus !== 'no_conflict' ? color : '#e0eaf7'}">${esc(net.length > 18 ? net.slice(0, 17) + '…' : net)}</text>
-          ${sub ? `<text x="${x+(side ? 70 : 220)}" y="${y(i)+12}" text-anchor="${side ? 'start' : 'end'}" font-size="10.5" fill="${state === 'targetable' ? '#7ff0de' : '#8da3bc'}">${esc(sub.length > 22 ? sub.slice(0, 21) + '…' : sub)}</text>` : ''}
+          <rect class="pin-hit" x="${x+8}" y="${y(i)-19}" width="274" height="38" rx="6" fill="${rowFill}" opacity="${rowOpacity}"/>
+          <rect x="${x+(side ? 16 : 238)}" y="${y(i)-12}" width="36" height="24" rx="5" fill="${state === 'external' ? '#1a2b40' : '#233a56'}" stroke="${state === 'external' ? '#2a3d56' : '#375375'}" stroke-width=".9"/>
+          <text class="code" x="${x+(side ? 34 : 256)}" y="${y(i)+5}" text-anchor="middle" fill="${state === 'external' ? '#7a8da6' : '#e1ecfa'}" font-size="13.5">${esc(num.length > 4 ? '…' : num)}</text>
+          <text class="code" x="${textX}" y="${y(i)-1}" text-anchor="${anchor}" font-size="14" fill="${state === 'external' ? '#7f93ad' : state === 'paired' && reviewStatus !== 'no_conflict' ? color : '#e7f0fb'}">${esc(net.length > 17 ? net.slice(0, 16) + '…' : net)}</text>
+          <text x="${textX}" y="${y(i)+13}" text-anchor="${anchor}" font-size="10.5" fill="${subColor}">${esc(sub.length > 22 ? sub.slice(0, 21) + '…' : sub)}</text>
           <circle class="pin-dot" cx="${terminal}" cy="${y(i)}" r="${state === 'picking' || state === 'targetable' ? 6.5 : 5.5}"
-            fill="${state === 'picking' ? '#315cef' : '#142436'}" stroke="${color}" stroke-width="2.6"
+            fill="${state === 'picking' ? '#2952e8' : '#101f33'}" stroke="${color}" stroke-width="2.6"
             ${state === 'free' || state === 'targetable' ? 'stroke-dasharray="3 2"' : ''}/>
         </g>`;
       }).join('')}
@@ -440,25 +522,25 @@ function desktopDesignDiagram(graph, design, views, specs) {
     const spec = specs.get(wk);
     const d = `M338 ${y1} H407 C497 ${y1} 527 ${y2} 617 ${y2} H686`;
     if (spec && specBadgeText(spec)) {
-      pillItems.push({x: 468, y: y1 + 0.156 * (y2 - y1), spec, color: active ? '#87abff' : color});
+      pillItems.push({x: 472, y: y1 + 0.156 * (y2 - y1), spec, color: active ? '#87abff' : color});
     }
     const badge = warning ? `<g transform="translate(617,${y2})">
-      <circle r="11" fill="#192737" stroke="${color}" stroke-width="1.6"/>
-      <text text-anchor="middle" y="5" font-size="15" font-weight="bold" fill="${color}">${status === 'error' ? '!' : '?'}</text></g>` : '';
+      <circle r="11" fill="#132236" stroke="${color}" stroke-width="1.7"/>
+      <text text-anchor="middle" y="5" font-size="14.5" font-weight="bold" fill="${color}">${status === 'error' ? '!' : '?'}</text></g>` : '';
     const swatch = spec?.color ? COLOR_SWATCHES[spec.color]?.hex : null;
     handles.push(`<g class="wire-handle ${active ? 'selected' : ''}" data-design-wire="${esc(wk)}" role="button" tabindex="0"
       aria-label="选中导线 W${i+1} ${esc(label(a) + ' 到 ' + label(b))}" aria-pressed="${active}">
       <title>${esc(`W${i+1} · ${label(a)} ↔ ${label(b)}${specTitle(spec)}`)} · 点击改接、互换、删除或编辑规格</title>
-      <rect x="358" y="${y1 - 12}" width="44" height="24" rx="12" fill="${active ? '#2b52d9' : '#142538'}"
+      <rect x="358" y="${y1 - 12}" width="44" height="24" rx="12" fill="${active ? '#2952e8' : '#122236'}"
         stroke="${active ? '#9db8ff' : color}" stroke-width="${active ? 1.8 : 1.3}"/>
       ${swatch ? `<circle cx="368" cy="${y1}" r="3.6" fill="${swatch}" stroke="#94a3b8" stroke-width=".7"/>` : ''}
       <text x="${swatch ? 384 : 380}" y="${y1 + 4}" text-anchor="middle" fill="${active ? '#ffffff' : '#dce8f8'}"
         font-size="11" font-weight="650" font-family="Consolas,monospace">W${i+1}</text>
     </g>`);
-    return `<g class="wire design-wire ${active ? 'selected' : ''}" data-design-wire="${esc(wk)}">
+    return `<g class="wire design-wire ${active ? 'selected focused' : ''} ${warning ? 'warn-wire' : ''}" data-design-wire="${esc(wk)}" style="color:${color}">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))} · 点击编辑规格、改接或删除</title>
-      <path d="${d}" fill="none" stroke="${active ? '#315cef' : '#101d30'}" stroke-width="${active ? 11 : 9}" stroke-opacity="${active ? '.45' : '1'}"/>
-      <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 4.2 : 2.6}" ${warning ? 'stroke-dasharray="8 5"' : ''}/>
+      <path d="${d}" fill="none" stroke="${active ? '#2952e8' : '#0d192b'}" stroke-width="${active ? 11.5 : 9.5}" stroke-opacity="${active ? '.48' : '1'}"/>
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 4.2 : 2.6}" ${warning ? 'stroke-dasharray="8 5"' : ''} stroke-linecap="round"/>
       <path d="${d}" fill="none" stroke="transparent" stroke-width="19"/>${badge}</g>`;
   });
 
@@ -490,9 +572,10 @@ function compactDesignDiagram(graph, design, views, specs) {
   const boards = sides.map(([port, list, view, sideName], side) => {
     const x = side ? 268 : 8;
     const terminal = side ? 268 : 152;
-    return `<rect x="${x}" y="10" width="144" height="${h - 20}" rx="9" fill="#16273d" stroke="#4c678b"/>
-      <text x="${x+72}" y="32" text-anchor="middle" fill="#fff" font-weight="650" font-size="15">${esc(short(port.board))}</text>
-      <text x="${x+72}" y="49" text-anchor="middle" fill="#adbfda" font-size="12">${esc(short(port.ref))}</text>
+    return `<rect x="${x}" y="10" width="144" height="${h - 20}" rx="10" fill="#14243a" stroke="#4d6a90"/>
+      <path d="M${x+10} 10.6h124" stroke="${side ? '#3b82f6' : '#14b8a6'}" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="${x+72}" y="32" text-anchor="middle" fill="#fff" font-weight="650" font-size="14.5">${esc(short(port.board))}</text>
+      <text x="${x+72}" y="49" text-anchor="middle" fill="#a8bed9" font-size="12">${esc(short(port.ref))}</text>
       ${viewPillCompact(x, port.id, view)}
       ${list.map((ep, i) => {
         const net = pins.get(key(ep))?.net || '未命名';
@@ -505,7 +588,7 @@ function compactDesignDiagram(graph, design, views, specs) {
           data-side="${sideName}" data-state="${state}" data-tx="${terminal}" data-ty="${y(i)}"
           role="button" tabindex="0" aria-label="连线端点 ${esc(label(ep))}">
           <title>${esc(label(ep) + ' · ' + net)}</title>
-          <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="4" fill="${color}" opacity="${state === 'picking' ? '.3' : state === 'targetable' ? '.16' : '0'}"/>
+          <rect x="${x+5}" y="${y(i)-17}" width="134" height="34" rx="5" fill="${color}" opacity="${state === 'picking' ? '.3' : state === 'targetable' ? '.16' : '0'}"/>
           <text class="code" x="${x+(side ? 36 : 108)}" y="${y(i)+5}" text-anchor="${side ? 'start' : 'end'}" fill="${state === 'external' ? '#7c90a8' : '#e3eefa'}">${esc(net.length > 9 ? net.slice(0, 8) + '…' : net)}</text>
           <text class="code" x="${x+(side ? 17 : 127)}" y="${y(i)+5}" text-anchor="middle" fill="${color}">${esc(ep[2].length > 3 ? '…' : ep[2])}</text>
         </g>`;
@@ -523,7 +606,7 @@ function compactDesignDiagram(graph, design, views, specs) {
     const d = `M152 ${from}H185C224 ${from} 218 ${to} 268 ${to}`;
     return `<g data-design-wire="${esc(wk)}" class="wire design-wire ${active ? 'selected' : ''}" role="button" tabindex="0" aria-pressed="${active}">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))}</title>
-      <path d="${d}" fill="none" stroke="${active ? '#315cef' : '#101d30'}" stroke-width="${active ? 10 : 9}" stroke-opacity="${active ? '.45' : '1'}"/>
+      <path d="${d}" fill="none" stroke="${active ? '#2952e8' : '#0d192b'}" stroke-width="${active ? 10 : 9}" stroke-opacity="${active ? '.45' : '1'}"/>
       <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 3.8 : 2.5}" ${status === 'no_conflict' ? '' : 'stroke-dasharray="6 4"'}/>
       <path d="${d}" fill="none" stroke="transparent" stroke-width="18"/></g>`;
   });

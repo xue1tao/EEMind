@@ -414,25 +414,31 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     const pairCount = state.wires.filter(([a, b]) =>
       (portId(a) === left.id && portId(b) === right.id) || (portId(b) === left.id && portId(a) === right.id)).length;
 
-    bar.innerHTML = `<div class="hdGroup">
-        <select id="hdLeftPort" aria-label="左侧连接器">${ports.map((p, i) =>
-          `<option value="${i}" ${i === leftIdx ? 'selected' : ''}>${esc(p.id + ' · ' + p.project)}</option>`).join('')}</select>
-        <span class="hdSep">↔</span>
-        <select id="hdRightPort" aria-label="右侧连接器">${ports.flatMap((p, i) =>
-          p.board !== left.board ? [`<option value="${i}" ${i === rightIdx ? 'selected' : ''}>${esc(p.id + ' · ' + p.project)}</option>`] : []).join('')}</select>
+    bar.innerHTML = `<div class="hdRow">
+        <div class="hdGroup">
+          <select id="hdLeftPort" aria-label="左侧连接器">${ports.map((p, i) =>
+            `<option value="${i}" ${i === leftIdx ? 'selected' : ''}>${esc(p.id + ' · ' + p.project)}</option>`).join('')}</select>
+          <span class="hdSep">↔</span>
+          <select id="hdRightPort" aria-label="右侧连接器">${ports.flatMap((p, i) =>
+            p.board !== left.board ? [`<option value="${i}" ${i === rightIdx ? 'selected' : ''}>${esc(p.id + ' · ' + p.project)}</option>`] : []).join('')}</select>
+        </div>
+        <div class="grow"></div>
+        <div id="hdStatus" role="status"></div>
       </div>
-      <div class="hdGroup">
-        <button id="hdMatchPins" ${canMatch ? '' : 'disabled'}>按同针号连线</button>
-        <button id="hdClearPair" ${pairCount ? '' : 'disabled'}>清空当前对</button>
-        <button id="hdUndo" title="撤销 (Ctrl+Z)" ${undoStack.length ? '' : 'disabled'}>撤销</button>
-        <button id="hdRedo" title="重做 (Ctrl+Y)" ${redoStack.length ? '' : 'disabled'}>重做</button>
-        <button id="hdReset" ${isDirty() ? '' : 'disabled'}>还原</button>
-      </div>
-      <div class="grow"></div>
-      <div id="hdStatus" role="status"></div>
-      <div class="hdGroup">
-        <button id="hdCancel">退出设计</button>
-        <button id="hdSave" class="primary">保存副本并审查</button>
+      <div class="hdRow">
+        <div class="hdGroup">
+          <button id="hdMatchPins" ${canMatch ? '' : 'disabled'}>按同针号连线</button>
+          <button id="hdClearPair" ${pairCount ? '' : 'disabled'}>清空当前对</button>
+          <span class="hdDivider" aria-hidden="true"></span>
+          <button id="hdUndo" title="撤销 (Ctrl+Z)" ${undoStack.length ? '' : 'disabled'}>撤销 <kbd>Ctrl+Z</kbd></button>
+          <button id="hdRedo" title="重做 (Ctrl+Y)" ${redoStack.length ? '' : 'disabled'}>重做 <kbd>Ctrl+Y</kbd></button>
+          <button id="hdReset" ${isDirty() ? '' : 'disabled'}>还原</button>
+        </div>
+        <div class="grow"></div>
+        <div class="hdGroup">
+          <button id="hdCancel">退出设计</button>
+          <button id="hdSave" class="primary">保存副本并审查</button>
+        </div>
       </div>`;
 
     $('hdLeftPort').onchange = e => {
@@ -521,18 +527,28 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
         <span class="badge ${status}">${STATUS_TEXT[status]}</span>
         <button type="button" id="hdDeleteWire" class="hdDanger">删除导线</button>
       </div>
-      <div class="hdSwatches"><small>线色预设</small>${swatches}
-        <button type="button" class="hdSwatch" data-color="">清除</button></div>
-      <div class="hdGrid">
-        <label>左端针脚（改接或互换）<select id="hdLeftTarget">${targetOptions(left, leftEnd, right)}</select></label>
-        <label>右端针脚（改接或互换）<select id="hdRightTarget">${targetOptions(right, rightEnd, left)}</select></label>
-        <label>线色（IEC / 自定义）<input id="hdColor" type="text" maxlength="40" value="${esc(spec.color || '')}" placeholder="如 BK / RD / 红白"></label>
-        <label>线径<input id="hdGauge" type="text" maxlength="32" list="hdGaugeList" value="${esc(spec.gauge || '')}" placeholder="如 22 AWG / 0.5 mm²"></label>
-        <label>长度（mm）<input id="hdLength" type="number" step="any" min="0.1" max="100000" value="${esc(lengthVal)}" placeholder="如 150"></label>
-        <label class="hdSpan2">装配备注<input id="hdNote" type="text" maxlength="160" value="${esc(spec.note || '')}" placeholder="如 双绞、压接端子型号、测试假设"></label>
+      <div class="hdPanels">
+        <div class="hdPanel">
+          <div class="hdPanelTitle"><span>端点改接与互换</span></div>
+          <div class="hdStack">
+            <label>左端针脚（改接或互换）<select id="hdLeftTarget">${targetOptions(left, leftEnd, right)}</select></label>
+            <label>右端针脚（改接或互换）<select id="hdRightTarget">${targetOptions(right, rightEnd, left)}</select></label>
+          </div>
+        </div>
+        <div class="hdPanel">
+          <div class="hdPanelTitle"><span>装配线材记录</span><span>IEC 60757 预设</span></div>
+          <div class="hdSwatches">${swatches}
+            <button type="button" class="hdSwatch" data-color="">清除</button></div>
+          <div class="hdGrid">
+            <label>线色（IEC / 自定义）<input id="hdColor" type="text" maxlength="40" value="${esc(spec.color || '')}" placeholder="如 BK / RD / 红白"></label>
+            <label>线径<input id="hdGauge" type="text" maxlength="32" list="hdGaugeList" value="${esc(spec.gauge || '')}" placeholder="如 22 AWG / 0.5 mm²"></label>
+            <label>长度（mm）<input id="hdLength" type="number" step="any" min="0.1" max="100000" value="${esc(lengthVal)}" placeholder="如 150"></label>
+            <label class="hdSpan3">装配备注<input id="hdNote" type="text" maxlength="160" value="${esc(spec.note || '')}" placeholder="如 双绞、压接端子型号、测试假设"></label>
+          </div>
+          <p class="hdBound">线色、线径、长度与备注仅作装配记录，不作为电气额定值或载流能力依据。</p>
+        </div>
       </div>
-      <datalist id="hdGaugeList">${GAUGES.map(g => `<option value="${g}"></option>`).join('')}</datalist>
-      <p class="hdBound">线色、线径、长度与备注仅作装配记录，不作为电气额定值或载流能力依据。</p>`;
+      <datalist id="hdGaugeList">${GAUGES.map(g => `<option value="${g}"></option>`).join('')}</datalist>`;
 
     $('hdDeleteWire').onclick = () => deleteWire(wk);
     $('hdLeftTarget').onchange = e => rewireOrSwap(wk, 'left', JSON.parse(e.target.value));

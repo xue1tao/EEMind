@@ -3,37 +3,39 @@
 .terminal{cursor:pointer}
 .terminal:hover rect:first-of-type,.terminal:focus-visible rect:first-of-type{opacity:.25}
 dialog:has(#electric){width:min(960px,96vw)}
-dialog:has(#electric) .bar,dialog:has(#electric) .dialog-actions{z-index:2;position:sticky;background:white}
+dialog:has(#electric) .bar,dialog:has(#electric) .dialog-actions{z-index:2;position:sticky;background:var(--surface)}
 dialog:has(#electric) .dialog-actions{bottom:0;border-top:1px solid var(--line);padding:14px 22px}
 #pinChanges{margin-right:auto;color:var(--muted)}
-#electric{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;--tint:#f1f5ff}
+#electric{display:grid;grid-template-columns:252px minmax(0,1fr);gap:22px}
 .elSide{border-right:1px solid var(--line);padding-right:15px;min-width:0}
 #body .elSide .search{display:flex;margin:0 0 10px;gap:8px}
 #pinList{display:grid;gap:4px;max-height:min(54vh,510px);overflow:auto;padding:1px 4px 2px 1px;scrollbar-width:thin}
-#pinList button{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 11px;gap:3px 6px;text-align:left;border-color:transparent}
-#pinList button[aria-pressed=true]{border-color:#a8baff;background:var(--tint);color:#254dcf}
+#pinList button{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 11px;gap:3px 6px;text-align:left;border-color:transparent;background:transparent}
+#pinList button:hover{background:var(--surface-2)}
+#pinList button[aria-pressed=true]{border-color:var(--blue-border);background:var(--tint);color:var(--blue)}
 #pinList b,#pinList span,.elNet strong{font-family:Consolas,monospace}
-#pinList small{color:#62738c;font-size:12px}
-#pinList .edited small{color:#2850d0;font-weight:650}
-#pinList span{grid-column:1/-1;color:#576b86;font-size:13px}
+#pinList small{color:var(--muted);font-size:12px}
+#pinList .edited small{color:var(--blue);font-weight:650}
+#pinList span{grid-column:1/-1;color:var(--text-2);font-size:12.5px}
 .elRight{min-width:0}
 .elNet,.elHint,.elTools,#elPreview>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.elNet{padding:3px 0 12px;font-size:16px;justify-content:space-between}
-.elNet strong{background:#192b42;color:#b6f9ee;border-radius:6px;padding:4px 10px;font-size:14px}
-.elHint{justify-content:space-between;background:var(--tint);color:#2a51c2;border-radius:9px;padding:10px 14px;font-weight:600}
-.elHint small,#elPreview small{display:block;color:#536781;font-size:13px;font-weight:400;line-height:1.6}
+.elNet{padding:3px 0 12px;font-size:16px;justify-content:space-between;color:var(--text)}
+.elNet strong{background:#14263d;color:#9ef5e7;border:1px solid #2b4464;border-radius:7px;padding:4px 10px;font-size:13.5px}
+.elHint{justify-content:space-between;background:var(--tint);border:1px solid var(--blue-border);color:var(--blue);border-radius:10px;padding:10px 14px;font-weight:600}
+.elHint small,#elPreview small{display:block;color:var(--text-2);font-size:12.5px;font-weight:400;line-height:1.6}
 .elHint small{margin-top:2px}
-.elHint button{border-color:#bbccff;min-height:31px;font-size:13px}
+.elHint button{border-color:var(--blue-border);min-height:31px;font-size:13px;background:var(--surface)}
 .elFields{display:grid;gap:13px 14px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0 8px}
-#body .elFields label{margin:0;min-width:0;font-size:13px;color:#394c65}
-.elFields input,.elFields select{min-width:0;width:100%;min-height:37px;padding:0 10px;border:1px solid #d6deea;border-radius:7px;color:var(--text);font-size:14px;font-weight:400}
+#body .elFields label{margin:0;min-width:0;font-size:12.5px;color:var(--text-2)}
+.elFields input,.elFields select{min-width:0;width:100%;min-height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:13.5px;font-weight:400}
+.elFields input:focus,.elFields select:focus{background:var(--surface);border-color:var(--blue);outline:none;box-shadow:0 0 0 3px var(--blue-soft)}
 .elWide{grid-column:1/-1;color:var(--muted)}
 .elTools{justify-content:end;gap:6px}
 .elTools button{font-size:13px}
-#body .elWarn,#removePin{color:#b03445}
-#elPreview{border-top:1px solid var(--line);margin-top:10px;padding:15px 0 3px}
+#body .elWarn,#removePin{color:var(--red)}
+#elPreview{border-top:1px solid var(--line);margin-top:10px;padding:14px 0 3px}
 #elPreview>div{gap:7px}
-#elPreview b{margin-right:5px}
+#elPreview b{margin-right:5px;color:var(--text)}
 #elPreview small{margin-top:9px;max-height:105px;overflow:auto}
 @media(max-width:760px){
   #electric{grid-template-columns:minmax(0,1fr);gap:12px}

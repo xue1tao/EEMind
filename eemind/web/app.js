@@ -28,11 +28,25 @@ const paths = {
   bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
   cable:'M4 6h5v4H4zm11 8h5v4h-5zM9 8h3a3 3 0 0 1 3 3v5',
   blueprint:'M4 4h16v16H4zM8 8h8M8 12h5M8 16h8M15 12h1',
+  sun:'M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  moon:'M20 14.5A8.5 8.5 0 1 1 9.5 4a6.7 6.7 0 0 0 10.5 10.5z',
   check:'M5 12l5 5L20 6', error:'M12 7v6m0 4v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   monitor:'M3 4h18v13H3zm5 17h8m-4-4v4',file:'M5 3h9l5 5v13H5zM14 3v5h5M9 12h6M9 16h4'
 };
 const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(n=>n.insertAdjacentHTML('afterbegin', icon(n.dataset.icon)));
+function applyTheme(mode) {
+  const dark = mode === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const btn = $('themeToggle');
+  if (btn) {
+    btn.innerHTML = `${icon(dark ? 'sun' : 'moon')}<span>${dark ? '浅色' : '深色'}</span>`;
+    btn.setAttribute('aria-pressed', String(dark));
+  }
+  try { localStorage.setItem('eemind-theme', dark ? 'dark' : 'light'); } catch {}
+}
+applyTheme((() => { try { return localStorage.getItem('eemind-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } })());
+$('themeToggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 const statusText={error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 let cases=[], current, original, solution, after=false, filter='all', focus=-1, pair=0, locks=new Set();
 let zoom=1, constraints=null, timer, working=false, views={};
@@ -107,7 +121,7 @@ function nav() {
   let tag='';
   $('cases').innerHTML=cases.map((item,i)=>{
     if(![item.name,item.tag,item.id,...item.projects].join(' ').toLowerCase().replace('²','2').includes(query.replace('²','2'))) return '';
-    const heading=item.tag!==tag?`<h3>${esc(item.tag)}</h3>`:'';
+    const heading=item.tag!==tag?`<h3 data-tag="${esc(item.tag)}">${esc(item.tag)}</h3>`:'';
     tag=item.tag;
     return `${heading}<button data-case="${i}" class="${current===item?'active':''}" aria-current="${current===item}">
       ${icon(item.custom?'file':tag==='电源'?'bolt':tag==='系统'?'nodes':'board')}<span>${esc(item.name)}</span></button>`;
@@ -285,9 +299,27 @@ async function openAssembly() {
       <p class="hint">装配图已按当前各连接器的观察方向（正视/背视）生成；线色、线径与备注不作为电气额定值依据。</p>`);
   });
 }
+function renderHealth() {
+  const rev = graph().review || [];
+  const errN = rev.filter(r => r.status === 'error').length;
+  const unkN = rev.filter(r => r.status === 'unknown').length;
+  const okN = rev.filter(r => r.status === 'no_conflict').length;
+  const chips = [];
+  if (errN) chips.push(`<button type="button" class="healthChip error" data-health="error">冲突 ${errN}</button>`);
+  if (unkN) chips.push(`<button type="button" class="healthChip unknown" data-health="unknown">待确认 ${unkN}</button>`);
+  if (!errN && !unkN && okN) chips.push(`<button type="button" class="healthChip" data-health="no_conflict">整图已核对 · ${okN} 项未见冲突</button>`);
+  else if (okN) chips.push(`<button type="button" class="healthChip" data-health="no_conflict">未见冲突 ${okN}</button>`);
+  $('healthStrip').innerHTML = chips.join('');
+}
+$('healthStrip').onclick = e => {
+  const c = e.target.closest('[data-health]');
+  if (!c) return;
+  filter = c.dataset.health; focus = -1; rows(); draw();
+  document.querySelector('.results')?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+};
 designer = createHarnessEditor({
   api, icon, say,
-  onRedraw: () => { draw(); rows(); },
+  onRedraw: () => { draw(); rows(); renderHealth(); },
   onSave: (saved, chosenPair) => {
     const baseName = current.baseName || current.name;
     const copy = 1 + cases.filter(c => c.baseName === baseName).length;
@@ -372,6 +404,11 @@ function resize(n) {zoom=Math.min(2,Math.max(.65,n));draw();}
 $('fit').onclick=()=>resize(1);
 $('minus').onclick=()=>resize(zoom-.15);
 $('plus').onclick=()=>resize(zoom+.15);
+$('drawing').addEventListener('wheel', e => {
+  if (!e.ctrlKey || !original) return;
+  e.preventDefault();
+  resize(zoom + (e.deltaY < 0 ? .12 : -.12));
+}, {passive: false});
 $('expand').onclick=()=>{
   const full=document.querySelector('.circuit').classList.toggle('expanded');
   $('expand').setAttribute('aria-label',full?'收起拓扑':'展开拓扑');
@@ -463,14 +500,14 @@ function rows() {
   }).join('');
   $('rows').innerHTML=review.map((row,i)=>({...row,i})).sort((a,b)=>statuses.indexOf(a.status)-statuses.indexOf(b.status))
     .filter(r=>filter==='all'||r.status===filter).map(row=>{
-      const codes=row.findings.map(f=>f.code);
+      const codes=[...new Set(row.findings.map(f=>f.code))];
       const names=row.kind==='i2c_bus'?row.devices:row.endpoints.map(label);
       const why=row.findings.map(f=>esc(f.reason)).join('<br>') || '已核对端子声明，未见冲突';
       const details='<button class="inspect" type="button">'+(row.levels?'查看裕量':'查看依据')+'</button>';
       return `<tr data-index="${row.i}" class="${row.i===focus?'chosen':''}">
         <td><span class="badge ${row.status}">${statusText[row.status]}</span></td>
-        <td class="code">${[...new Set(codes)].map(esc).join('<br>') || '—'}</td>
-        <td class="code ends">${names.map(esc).join(' <em>↔</em> ')}</td>
+        <td class="code">${codes.length?codes.map(c=>`<span class="ruleChip">${esc(c)}</span>`).join('<br>'):'—'}</td>
+        <td class="code ends">${names.map(n=>`<span class="epPill">${esc(n)}</span>`).join(' <em>↔</em> ')}</td>
         <td>${why} ${details}</td><td><button class="icon" aria-label="定位第 ${row.i+1} 项" title="在拓扑中定位">${icon('locate')}</button></td></tr>`;
     }).join('')||`<tr><td colspan="5" class="empty">${review.length?'该分类下没有审查项':'没有跨板审查项，请检查导线声明或导入求解约束。'}</td></tr>`;
 }
@@ -508,6 +545,7 @@ function render() {
   $('editHarness').hidden=!current.wizard || original.source!=='offline' || after || designing;
   $('sourceName').textContent=original.source==='eda'?'嘉立创采集':'离线快照';
   $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${data.wires.length} 根导线`;
+  renderHealth();
   const all=scopes(data);
   if(!all[pair])pair=0;
   $('pairs').innerHTML=!designing && all.length>1?`<select aria-label="连接器对" id="pair">${all.map((p,i)=>`<option value="${i}" ${pair===i?'selected':''}>${esc(p.left[0].slice(0,2).join('/')+' ↔ '+p.right[0].slice(0,2).join('/'))}</option>`).join('')}</select>`:'';
