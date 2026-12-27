@@ -1,0 +1,63 @@
+#designMode,#assemblyBtn{font-size:13px;white-space:nowrap}
+#designMode{color:#0b7c6b}
+#designMode.active{background:#e3f7f2;color:#086859;border-color:#9ddfd2;font-weight:600}
+#assemblyBtn{color:var(--blue)}
+.viewFlip{cursor:pointer}
+.viewFlip:hover rect,.viewFlip:focus-visible rect{stroke:#ffffff;stroke-width:1.4}
+.design-pin{cursor:pointer}
+.design-pin.free,.design-pin.targetable{cursor:crosshair}
+.design-pin.external{cursor:not-allowed}
+.design-pin:not(.external):hover .pin-hit,.design-pin:focus-visible .pin-hit{opacity:.24}
+.design-wire{cursor:pointer}
+.design-wire.selected path:nth-of-type(2){stroke-width:4.4}
+.wire-handle{cursor:pointer}
+.wire-handle:hover rect,.wire-handle:focus-visible rect{stroke:#ffffff;stroke-width:1.7}
+.drag-wire{fill:none;stroke:#6ee7d4;stroke-width:2.8;stroke-dasharray:6 4;pointer-events:none}
+.noview{display:grid;place-items:center;gap:12px}
+.noview p{margin:0;color:#d6e4f5}
+#harnessBar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:11px 18px;background:#f4f8ff;border-bottom:1px solid var(--line)}
+.hdGroup{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#harnessBar select{min-height:32px;padding:0 8px;font-size:13px;max-width:210px}
+#harnessBar button{min-height:32px;padding:0 10px;font-size:13px}
+.hdSep{color:var(--muted);font-weight:600}
+#hdStatus{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+#hdStatus .hdErr{color:#b62936;font-weight:600}
+#hdStatus .hdMeta{color:var(--muted)}
+#harnessInspector{padding:13px 18px;background:#f8fafd;border-top:1px solid var(--line)}
+.hdTip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#4a5d76;font-size:13px}
+.hdTip b{color:#2148c7}
+.hdTip button{min-height:30px;padding:0 10px;font-size:12.5px}
+.hdWireHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:11px}
+.hdWireHead code{font-size:13.5px;font-weight:650;color:#172c44;background:#eaf0fb;padding:3px 9px;border-radius:6px}
+.hdWireHead .hdDanger{color:#b03340;border-color:#f2c2c8;margin-left:auto;min-height:31px;padding:0 11px;font-size:13px}
+.hdWireHead .hdDanger:hover{background:#fff1f2;color:#991f2c;border-color:#e58b96}
+.hdGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px}
+.hdGrid label{display:grid;gap:4px;font-size:12.5px;color:#475b74;font-weight:550;min-width:0}
+.hdGrid input,.hdGrid select{min-height:33px;padding:0 9px;border:1px solid #d5deea;border-radius:7px;background:white;font-size:13px;min-width:0;width:100%;font-weight:400}
+.hdGrid .hdSpan2{grid-column:span 2}
+.hdSwatches{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.hdSwatches small{font-size:12px;color:var(--muted);margin-right:4px}
+.hdSwatch{min-height:26px;padding:0 7px;font-size:11.5px;gap:5px;border-radius:99px;font-family:Consolas,monospace}
+.hdSwatch i{width:10px;height:10px;border-radius:50%;border:1px solid #64748b;display:inline-block;flex:none}
+.hdSwatch[aria-pressed=true]{border-color:var(--blue);background:#e8efff;color:#1f47c9;font-weight:650}
+.hdBound{margin:9px 0 0;font-size:12px;color:#5a6d85}
+.asmStatus{padding:11px 14px;border-radius:9px;margin-bottom:12px;font-size:13px;line-height:1.6}
+.asmStatus strong{display:block;font-size:14px;margin-bottom:2px}
+.asmStatus.ok{background:#e7f7f2;border:1px solid #b6e6d8;color:#086c5c}
+.asmStatus.unknown{background:#fff6e2;border:1px solid #f2d492;color:#874e07}
+.asmStatus.error{background:#fff1f2;border:1px solid #f7bcc4;color:#a52431}
+@media(max-width:960px){
+  .hdGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hdGrid .hdSpan2{grid-column:span 2}
+}
+@media(max-width:710px){
+  #designMode,#assemblyBtn{font-size:12px;padding:0}
+  #designMode .ico,#assemblyBtn .ico{display:none}
+  #harnessBar{padding:9px 11px;gap:7px}
+  #harnessBar select{max-width:100%;flex:1 1 130px}
+  #harnessBar button{font-size:12px;padding:0 8px;min-height:30px}
+  #harnessInspector{padding:10px 11px}
+  .hdGrid{grid-template-columns:minmax(0,1fr)}
+  .hdGrid .hdSpan2{grid-column:span 1}
+  .hdWireHead .hdDanger{margin-left:0}
+}

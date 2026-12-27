@@ -212,28 +212,24 @@ def _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_sta
             out.append(f'<circle cx="{terminal_x}" cy="{py}" r="5" fill="#ffffff" '
                        f'stroke="{dot_stroke}" stroke-width="2.5"/>')
 
-    # Draw wires first behind terminal dots
+    # Draw wires first, then collision-free spec pills on top.
     wire_svg = []
+    pill_items = []
     for idx, a, b in entries:
         y1 = left_y[tuple(a)]
         y2 = right_y[tuple(b)]
         spec = wire_specs.get(wire_key((a, b)), {})
-        st = pin_status.get(tuple(a), {}).get("status", "unknown")
+        st = pin_status.get(tuple(a), {"status": "unknown", "reasons": []})["status"]
         st_color = STATUS_COLORS[st]
         swatch_hex = COLOR_SWATCHES.get(spec.get("color", ""), (None, None))[1]
         stroke = swatch_hex or st_color
-        # White wire needs a dark outline for visibility on light paper background.
+        # White/yellow wires need a dark outline for visibility on light paper background.
         halo = "#334155" if spec.get("color") in ("WH", "YE") else "#ffffff"
         d = f"M310 {y1} H376 C468 {y1} 512 {y2} 604 {y2} H670"
         dash = ' stroke-dasharray="7 4"' if st != "no_conflict" else ""
         wire_svg.append(f'<path d="{d}" fill="none" stroke="{halo}" stroke-width="7.5" stroke-linecap="round"/>')
         wire_svg.append(f'<path d="{d}" fill="none" stroke="{stroke}" stroke-width="3.2"{dash} stroke-linecap="round"/>')
 
-        # Midpoint label pill showing wire number, physical spec, and review status mark.
-        t = 0.5
-        mid_y = (y1 + y2) / 2
-        # Slightly offset overlapping midpoints horizontally by wire index
-        mid_x = 490 + ((idx % 3) - 1) * 32
         parts = [f"W{idx:02d}"]
         if spec.get("color"):
             parts.append(spec["color"])
@@ -242,6 +238,22 @@ def _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_sta
         if spec.get("length_mm") is not None:
             parts.append(f"{spec['length_mm']}mm")
         tag = " · ".join(parts)
+        pill_items.append({
+            "x": 456.0,
+            "y": y1 + 0.156 * (y2 - y1),
+            "tag": tag,
+            "st": st,
+            "st_color": st_color,
+            "swatch_hex": swatch_hex,
+        })
+
+    pill_items.sort(key=lambda it: it["y"])
+    for i in range(1, len(pill_items)):
+        if pill_items[i]["y"] - pill_items[i - 1]["y"] < 26:
+            pill_items[i]["y"] = pill_items[i - 1]["y"] + 26
+    for it in pill_items:
+        mid_x, mid_y, tag = it["x"], it["y"], it["tag"]
+        st, st_color, swatch_hex = it["st"], it["st_color"], it["swatch_hex"]
         pill_w = max(62, min(192, len(tag) * 7 + 30))
         wire_svg.append(f'<rect x="{mid_x - pill_w/2:.1f}" y="{mid_y - 11:.1f}" width="{pill_w}" height="22" '
                         f'rx="11" fill="#ffffff" stroke="{st_color}" stroke-width="1.4"/>')

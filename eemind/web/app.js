@@ -1,9 +1,10 @@
-import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
+import {diagram, scopes, allPorts, key, esc, label, rowPins, portId} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
 import {openImport} from './importer.js';
 import {openWizard, download} from './wizard.js';
 import {openElectrical} from './electrical.js';
+import {createHarnessEditor} from './harness.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -25,6 +26,8 @@ const paths = {
   lock:'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 4v3',
   locate:'M19.5 12a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M12 1v5m0 12v5M1 12h5m12 0h5',
   bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+  cable:'M4 6h5v4H4zm11 8h5v4h-5zM9 8h3a3 3 0 0 1 3 3v5',
+  blueprint:'M4 4h16v16H4zM8 8h8M8 12h5M8 16h8M15 12h1',
   check:'M5 12l5 5L20 6', error:'M12 7v6m0 4v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   monitor:'M3 4h18v13H3zm5 17h8m-4-4v4',file:'M5 3h9l5 5v13H5zM14 3v5h5M9 12h6M9 16h4'
 };
@@ -32,12 +35,13 @@ const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><p
 document.querySelectorAll('[data-icon]').forEach(n=>n.insertAdjacentHTML('afterbegin', icon(n.dataset.icon)));
 const statusText={error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 let cases=[], current, original, solution, after=false, filter='all', focus=-1, pair=0, locks=new Set();
-let zoom=1, constraints=null, timer, working=false;
+let zoom=1, constraints=null, timer, working=false, views={};
 const pairLocks = new Map();
 const narrow = matchMedia('(max-width:710px)');
 narrow.onchange = () => { if(original) draw(); };
 const active=()=>after?solution:original;
-const graph=()=>active().graph;
+let designer;
+const graph=()=>designer?.isActive()?designer.graph():active().graph;
 const ports=()=>scopes(graph())[pair];
 const url=(data,file)=>`/files/${data.id}/${file}`;
 const say=text=>{
@@ -115,6 +119,7 @@ $('cases').onclick=e=>{
   if (b) select(cases[+b.dataset.case]);
 };
 function select(item, source=item.source || 'offline') {
+  designer?.close(true);
   document.body.classList.remove('menu');
   if(source==='eda') {
     dialog('从嘉立创客户端读取',`<p>请确认以下本地工程与清单一致。工作台将通过 lceda-pro 只读采集，每个工程只打开一次。</p>
@@ -122,8 +127,9 @@ function select(item, source=item.source || 'offline') {
       <p>读取可能需要几分钟。仅关闭本次创建的会话，请保持终端运行。</p>`,'确认读取',()=>{ close(); return review(item,source); });
   } else review(item,source);
 }
-function review(item, source, prepared=null) {
+function review(item, source, prepared=null, preparedMeta=null) {
   return task(source==='eda'?'正在采集嘉立创工程，请保持客户端运行…':'正在审查跨板连接…',async()=>{
+    designer?.close(true);
     const data=item.custom ? {system:item.system, snapshots:source==='offline'?item.snapshots:undefined} : {case:item.id};
     const chosen=item===current && source===original.source?constraints:item.constraints;
     const value=prepared || await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined,
@@ -134,23 +140,42 @@ function review(item, source, prepared=null) {
       key(value.graph.wires)===key(original.graph.wires) &&
       key(value.power_locks)===key(original.power_locks);
     if(prepared){
-      // An electrical copy has identical wires. Keep manual decisions on every
-      // connector pair, but protect newly identified power rails by default.
-      const old=new Set(original.power_locks.map(key));
-      const added=new Set(value.power_locks.map(key).filter(k=>!old.has(k)));
+      // Keep valid manual locks on wires that remain present, and protect newly added power rails.
+      const prevLocks = new Set([...pairLocks.values()].flatMap(set=>[...set]));
+      const oldPower = new Set(original.power_locks.map(key));
+      const newPower = new Set(value.power_locks.map(key));
+      const addedPower = new Set([...newPower].filter(k=>!oldPower.has(k)));
+      const nextMap = new Map();
       for(const p of scopes(value.graph)){
-        const selected=pairLocks.get(p.id);
-        if(!selected)continue;
+        const hadPair = pairLocks.has(p.id);
+        const kept = new Set();
         for(const [a,b] of p.wires){
-          if(added.has(key([a,b]))||added.has(key([b,a])))selected.add(key([a,b]));
+          const k1 = key([a,b]), k2 = key([b,a]);
+          if(hadPair){
+            if(prevLocks.has(k1) || prevLocks.has(k2) || addedPower.has(k1) || addedPower.has(k2)) kept.add(k1);
+          } else if(newPower.has(k1) || newPower.has(k2)) {
+            kept.add(k1);
+          }
         }
+        nextMap.set(p.id, kept);
       }
+      pairLocks.clear();
+      for(const [id, set] of nextMap) pairLocks.set(id, set);
     }else if(!same)pairLocks.clear();
+    const wiresChanged = !original || key(value.graph.wires)!==key(original.graph.wires);
     original=value;
     current=item;
-    if(!prepared)pair=0;
+    views={...(value.graph.harness?.views || {})};
+    if(preparedMeta?.chosenPair){
+      const idx = scopes(value.graph).findIndex(p=>{
+        const id = [portId(p.left[0]), portId(p.right[0])].sort().join('|');
+        return id === preparedMeta.chosenPair;
+      });
+      pair = idx >= 0 ? idx : 0;
+    } else if(!prepared) pair=0;
     zoom=1; solution=null; after=false; filter='all'; focus=-1;
-    if (!same) constraints=chosen || null;
+    if (preparedMeta?.kind === 'harness' && wiresChanged) constraints = null;
+    else if (!same) constraints=chosen || null;
     resetLocks();
     $('empty').hidden=true;
     $('comparison').hidden=true;
@@ -202,6 +227,16 @@ $('open').onclick=()=>{
 };
 function draw() {
   $('canvas').style.width=zoom*100+'%';
+  if (designer?.isActive()) {
+    $('canvas').innerHTML=diagram(graph(), null, locks, -1, false, narrow.matches, {
+      views: designer.views(),
+      wireSpecs: designer.specs(),
+      design: designer.designProps()
+    });
+    $('fit').textContent=Math.round(zoom*100)+'%';
+    $('locks').innerHTML=icon('cable')+'可视化线束设计 · 点击或拖拽空闲针脚连线，物理针号不变';
+    return;
+  }
   let shown = locks;
   if (after || constraints) {
     const cfg = after ? solution.solution.constraints : JSON.parse(constraints);
@@ -209,10 +244,70 @@ function draw() {
     shown = new Set((ports()?.wires||[]).filter(w=>fixed.some(pair=>
       key(w)===key(pair) || key([w[1],w[0]])===key(pair))).map(key));
   }
-  $('canvas').innerHTML=diagram(graph(), ports(), shown, focus, after || !!constraints, narrow.matches);
+  $('canvas').innerHTML=diagram(graph(), ports(), shown, focus, after || !!constraints, narrow.matches, {views});
   $('fit').textContent=Math.round(zoom*100)+'%';
   $('locks').innerHTML=icon('lock')+(constraints?'使用自定义约束':`${shown.size} 对锁定${after?'':'　点击锁图标调整'}`);
 }
+function flipView(port) {
+  views[port] = views[port] === 'rear' ? 'front' : 'rear';
+  const rear = views[port] === 'rear';
+  draw();
+  say(`已切换 ${port} 为${rear ? '背视（进线面）' : '正视（插接面）'} · 物理针号与接线不变`);
+}
+function startDesign() {
+  if (!original) return;
+  if (after) { say('请切换到原始接线，再进入线束设计。'); return; }
+  if (designer.isActive()) { designer.close(); return; }
+  if (designer.open({id: original.id, graph: original.graph, initialPair: ports(), externalViews: views})) {
+    render();
+  }
+}
+async function openAssembly() {
+  if (!active()) return;
+  if (!graph().wires.length) {
+    say('清单中没有跨板导线，请先连线后再生成装配图。');
+    return;
+  }
+  await task('正在生成线束装配图与裁线表…', async () => {
+    const res = await api('assembly', {id: active().id, views});
+    const st = res.summary.status;
+    const banner = st === 'error'
+      ? `<div class="asmStatus error"><strong>存在电气冲突（${res.summary.errors} 项）· 禁止按此图直接装配</strong>装配图已标红警示，仅用于定位与排错。</div>`
+      : st === 'unknown'
+      ? `<div class="asmStatus unknown"><strong>审查待确认（${res.summary.unknown} 项）· 信息不足</strong>装配前请补全端子电气声明并核对实物朝向。</div>`
+      : `<div class="asmStatus ok"><strong>已实现规则未见冲突（${res.summary.no_conflict} 项已核对）</strong>仅覆盖已声明参数，实际压接与上电前请核对实物朝向和额定值。</div>`;
+    dialog('线束装配图', `${banner}
+      <div class="path">${esc(res.directory)}</div>
+      <a class="export" target="_blank" rel="noopener" href="${url(res, 'assembly.html')}">
+        ${icon('blueprint')}打开可打印线束装配图 <code>assembly.html</code><span class="grow"></span>${icon('external')}</a>
+      <a class="export" target="_blank" rel="noopener" href="${url(res, 'harness.csv')}">
+        ${icon('file')}下载逐根裁线与接线表 <code>harness.csv</code><span class="grow"></span>${icon('download')}</a>
+      <p class="hint">装配图已按当前各连接器的观察方向（正视/背视）生成；线色、线径与备注不作为电气额定值依据。</p>`);
+  });
+}
+designer = createHarnessEditor({
+  api, icon, say,
+  onRedraw: () => { draw(); rows(); },
+  onSave: (saved, chosenPair) => {
+    const baseName = current.baseName || current.name;
+    const copy = 1 + cases.filter(c => c.baseName === baseName).length;
+    const item = {
+      custom: true,
+      system: saved.system,
+      snapshots: saved.snapshots,
+      source: 'offline',
+      projects: current.projects,
+      tag: '线束副本',
+      wizard: current.wizard,
+      baseName,
+      name: baseName + ' · 线束副本 ' + copy
+    };
+    return review(item, 'offline', saved, {kind: 'harness', chosenPair});
+  },
+  onExit: () => render()
+});
+$('designMode').onclick = startDesign;
+$('assemblyBtn').onclick = openAssembly;
 function dirty() {
   solution=null; after=false; focus=-1; filter='all';
   render();
@@ -238,6 +333,13 @@ function editProperties(endpoint) {
 }
 $('properties').onclick=()=>editProperties(ports()?.left[0]);
 $('canvas').onclick=e=>{
+  if (e.target.closest('#startDesign')) return startDesign();
+  if (designer?.isActive()) {
+    designer.handleCanvasClick(e);
+    return;
+  }
+  const flip=e.target.closest('[data-flip-port]');
+  if(flip) return flipView(flip.dataset.flipPort);
   const pin=e.target.closest('[data-pin]');
   if(pin)return editProperties(JSON.parse(pin.dataset.pin));
   const lock=e.target.closest('[data-lock]');
@@ -248,7 +350,19 @@ $('canvas').onclick=e=>{
     document.querySelector('tr.chosen')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
 };
+$('canvas').onpointerdown=e=>designer?.handlePointerDown(e);
+window.addEventListener('pointermove',e=>designer?.handlePointerMove(e));
+window.addEventListener('pointerup',e=>designer?.handlePointerUp(e));
 $('canvas').onkeydown=e=>{
+  if (designer?.isActive()) {
+    if (['Enter',' '].includes(e.key)) {
+      const target = e.target.closest('[data-design-pin],[data-design-wire],[data-flip-port]');
+      if (target) { e.preventDefault(); designer.handleCanvasClick({target}); }
+    }
+    return;
+  }
+  const flip=e.target.closest('[data-flip-port]');
+  if(flip&&['Enter',' '].includes(e.key)){e.preventDefault();return flipView(flip.dataset.flipPort);}
   const pin=e.target.closest('[data-pin]');
   if(pin&&['Enter',' '].includes(e.key)){e.preventDefault();return editProperties(JSON.parse(pin.dataset.pin));}
   const lock=e.target.closest('[data-lock]');
@@ -263,6 +377,7 @@ $('expand').onclick=()=>{
   $('expand').setAttribute('aria-label',full?'收起拓扑':'展开拓扑');
 };
 document.addEventListener('keydown',e=>{
+  if(designer?.handleKeyDown(e)) return;
   if(e.key==='Escape'&&!$('modal').open){
     document.querySelector('.circuit').classList.remove('expanded');
     $('expand').setAttribute('aria-label','展开拓扑');
@@ -386,44 +501,58 @@ $('rows').onclick=e=>{
 };
 function render() {
   const data=graph();
+  const designing=designer?.isActive();
+  const multiBoard=new Set(allPorts(original.graph).map(p=>p.board)).size>=2;
   $('name').textContent=current.name;
   $('tag').textContent=current.tag;
-  $('editHarness').hidden=!current.wizard || original.source!=='offline' || after;
+  $('editHarness').hidden=!current.wizard || original.source!=='offline' || after || designing;
   $('sourceName').textContent=original.source==='eda'?'嘉立创采集':'离线快照';
   $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${data.wires.length} 根导线`;
   const all=scopes(data);
   if(!all[pair])pair=0;
-  $('pairs').innerHTML=all.length>1?`<select aria-label="连接器对" id="pair">${all.map((p,i)=>`<option value="${i}" ${pair===i?'selected':''}>${esc(p.left[0].slice(0,2).join('/')+' ↔ '+p.right[0].slice(0,2).join('/'))}</option>`).join('')}</select>`:'';
+  $('pairs').innerHTML=!designing && all.length>1?`<select aria-label="连接器对" id="pair">${all.map((p,i)=>`<option value="${i}" ${pair===i?'selected':''}>${esc(p.left[0].slice(0,2).join('/')+' ↔ '+p.right[0].slice(0,2).join('/'))}</option>`).join('')}</select>`:'';
   if($('pair')) $('pair').onchange=e=>{
     pair=+e.target.value; focus=-1;
     if(!after)resetLocks();
     render();
   };
   $('full').href=url(active(),'topology.html');
-  $('scope').disabled=after;
-  $('properties').disabled=after;
-  $('solve').disabled=after || (!ports() && !constraints);
+  $('designMode').classList.toggle('active', !!designing);
+  $('designMode').setAttribute('aria-pressed', String(!!designing));
+  $('designMode').disabled=after || !multiBoard;
+  $('assemblyBtn').disabled=designing || !data.wires.length;
+  $('scope').disabled=after || designing;
+  $('properties').disabled=after || designing;
+  $('solve').disabled=after || designing || (!ports() && !constraints);
+  $('compare').disabled=designing;
+  $('review').disabled=designing;
   $('foot').textContent=(original.source==='eda'?'嘉立创客户端只读采集':'离线网表快照')+
-    (current.custom?' · 自定义工程':' · 样例中的电气参数与线束为测试声明')+'　|　图示按针号排列，装配前请核对连接器朝向。';
+    (current.custom?' · 自定义工程':' · 样例中的电气参数与线束为测试声明')+'　|　观察方向仅翻转图示排布；线色与线径不作为电气额定依据。';
   outcome();draw();rows();
 }
 $('exports').onclick=()=>{
   const output=solution||original;
   const titles={'topology.html':solution?'改后审查报告':'审查报告','topology.json':solution?'改后拓扑':'拓扑数据',
     'solution.html':'求解报告','solution.json':'求解依据','solved.json':'新系统清单','wiring.csv':'逐针接线表',
-    'system.json':'电气声明清单','boards.json':'配套网表快照',
+    'assembly.html':'线束装配图','harness.csv':'裁线与接线表',
+    'system.json':'系统清单副本','boards.json':'配套网表快照',
     'before.html':'原始审查报告','before.json':'原始拓扑'};
   const links=output.files.map(file=>`<a class="export" target="_blank" rel="noopener" href="${url(output,file)}">
-    ${icon('file')}${titles[file]} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
+    ${icon('file')}${titles[file]||file} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
   const cfg=solution?.solution.constraints;
   const scope=cfg?[cfg.left[0],cfg.right[0]].map(ep=>esc(label(ep.slice(0,2)))).join(' ↔ '):'';
   const saved=current.baseName && !output.files.includes('system.json')?
-    '<p>另存电气副本 · 编辑时的原始接线与快照</p><button id="copySystem">下载清单</button> <button id="copyBoards">下载快照</button>':'';
+    '<p>另存副本 · 编辑时的清单与快照</p><button id="copySystem">下载清单</button> <button id="copyBoards">下载快照</button>':'';
+  const asmBtn=!output.files.includes('assembly.html') && graph().wires.length?
+    `<button id="genAssembly" class="option">${icon('blueprint')}生成当前视图的线束装配图与裁线表</button>`:'';
   dialog('导出结果',`<p>${cfg?'本次求解范围　'+scope+' · '+(cfg.locked||[]).length+' 对锁定':'当前审查结果'}。文件已保存到本地。</p>
-    <div class="path">${esc(output.directory)}</div>${links.join('')}${saved}`);
+    <div class="path">${esc(output.directory)}</div>${links.join('')}${asmBtn}${saved}`);
   if(saved){
     $('copySystem').onclick=()=>download('system.json',current.system);
     $('copyBoards').onclick=()=>download('boards.json',current.snapshots);
+  }
+  if(asmBtn){
+    $('genAssembly').onclick=()=>{close();openAssembly();};
   }
 };
 $('compare').onclick=()=>comparisonDialog({
@@ -440,7 +569,8 @@ $('compare').onclick=()=>comparisonDialog({
 $('help').onclick=()=>dialog('使用指南',`<h3>01　选择工程</h3>
   <p>点击针脚或「电气属性」查看网络名、确认角色、补充参数和依据。修改后预览整图结果，保存副本后可导出清单和快照。</p>
   <p>选择示例后自动审查离线网表。导入自己的工程时请选系统清单及 boards.json，或确认名称后用嘉立创客户端读取实际网表。</p>
-  <h3>02　定位问题</h3><p>点审查行定位导线，点线查看对应检查项。多对连接器可在拓扑标题旁切换。完整报告包含所有板卡、针脚、声明和图页信息。</p>
+  <h3>02　定位与可视化线束设计</h3><p>点审查行定位导线，点线查看对应检查项。多对连接器可在拓扑标题旁切换。点击连接器卡片上的「正视/背视」可翻转观察方向，物理针号与接线保持不变。</p>
+  <p>点击「线束设计」可直接在拓扑图中连线、改接、互换针脚、撤销重做并记录线色、线径、长度与备注，实时复查整图并保存独立副本。点「装配图」可生成可打印装配图与裁线表；线色与线径不作为电气额定依据。</p>
   <p>点击「查看依据」核对端子与声明来源。「电平裕量」示例可查看收发门限和差额，「负载下限」示例演示部分负载未知时如何判断超额。</p>
   <h3>03　求解与复验</h3><p>默认锁定任一端声明为电源或地线的配对。点击锁图标可保留或释放当前配对。求解只调整所选连接器对，或使用自定义 JSON 约束，其余线束仍参与整图复验。</p>
   <p>同成本多解、资料不足或达到搜索上限时不会生成接线表。求解基于最近一次审查的快照，修改工程后请重新审查。未见冲突仅限已实现规则。</p>

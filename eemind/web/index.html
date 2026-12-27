@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/compare.css">
 <link rel="stylesheet" href="/wizard.css">
 <link rel="stylesheet" href="/electrical.css">
+<link rel="stylesheet" href="/harness.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -50,6 +51,8 @@
         <div class="bar">
           <b><span data-icon="nodes"></span>接线拓扑</b>
           <div id="pairs"></div><div class="grow"></div>
+          <button id="designMode" class="plain" data-icon="cable">线束设计</button>
+          <button id="assemblyBtn" class="plain" data-icon="blueprint">装配图</button>
           <button id="properties" class="plain" data-icon="bolt">电气属性</button>
           <button id="scope" class="plain" data-icon="settings">求解约束</button>
           <div id="tools">
@@ -59,7 +62,9 @@
             <button class="icon" data-icon="expand" id="expand" aria-label="展开拓扑"></button>
           </div>
         </div>
+        <div id="harnessBar" hidden></div>
         <div id="drawing"><div id="canvas"></div></div>
+        <div id="harnessInspector" hidden></div>
         <div class="legend">
           <span><i></i>未见冲突</span><span><i class="err"></i>冲突</span><span><i class="warn"></i>待确认</span>
           <div class="grow"></div><span id="locks"></span>

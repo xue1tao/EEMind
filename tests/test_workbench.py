@@ -81,7 +81,8 @@ class WorkbenchTests(unittest.TestCase):
 
         payload = {"case": "upgrade", "source": "offline"}
         headers = {"X-EEMind": server.token}
-        for path in ("/", "/app.js", "/diagram.js", "/style.css", "/compare.js", "/compare.css"):
+        for path in ("/", "/app.js", "/diagram.js", "/style.css", "/compare.js", "/compare.css",
+                     "/harness.js", "/harness.css"):
             status, raw = call(path)
             self.assertEqual(status, 200)
             if path == "/":
@@ -106,6 +107,16 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(eco["eco"]["plan"]["status"], "solved")
         for name in ("eco.html", "eco.json", "changes.csv"):
             self.assertEqual(call("/files/" + eco["id"] + "/" + name)[0], 200)
+        base_id = json.loads(data)["id"]
+        status, prev = call("/api/harness", {"id": base_id, "action": "preview", "wires": []}, **headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(prev)["graph"]["wires"], [])
+        status, asm = call("/api/assembly", {"id": base_id, "views": {"comm/J1": "rear"}}, **headers)
+        self.assertEqual(status, 200)
+        asm_data = json.loads(asm)
+        self.assertEqual(asm_data["summary"]["status"], "error")
+        for name in ("assembly.html", "harness.csv"):
+            self.assertEqual(call("/files/" + asm_data["id"] + "/" + name)[0], 200)
 
     def test_comparison_uses_solved_snapshot_when_selected(self):
         base = self.work.review(dict(case="uart", source="offline"))
