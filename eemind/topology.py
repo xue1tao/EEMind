@@ -7,35 +7,39 @@ from .netlist import pins_for, require_text
 from .interfaces import annotate
 from .contracts import attach, attach_i2c_devices
 
-_RESERVED_MANIFEST_KEYS = {
-    "board": "boards",
-    "boards": "boards",
-    "wire": "wires",
-    "wires": "wires",
-    "declaration": "declarations",
-    "declarations": "declarations",
-    "i2cdevice": "i2c_devices",
-    "i2cdevices": "i2c_devices",
-}
-
-
 def _normalize_manifest_key(key):
     return re.sub(r"[\s_-]+", "", key.replace("²", "2").lower())
+
+
+def _reserved_keys(*fields):
+    # Generate a finite set of common spelling mistakes, not arbitrary fuzzy matches.
+    keys = {}
+    for field in fields:
+        normal = _normalize_manifest_key(field)
+        for word in (normal, normal.removesuffix("s")):
+            keys[word] = field
+            for i in range(len(word) - 1):
+                keys[word[:i] + word[i:i + 2][::-1] + word[i + 2:]] = field
+    return keys
+
+
+_MANIFEST = _reserved_keys("boards", "wires", "declarations", "i2c_devices")
+_BOARD = _reserved_keys("connectors")
+
+
+def _check_keys(obj, reserved, path):
+    for key in obj:
+        if isinstance(key, str):
+            expected = reserved.get(_normalize_manifest_key(key))
+            if expected and key != expected:
+                hint = "请合并内容并只保留" if expected in obj else "请改为"
+                raise ValueError(f"{path} 字段 {key!r} 拼写有误，{hint} {expected!r}")
 
 
 def validate_manifest(spec):
     if not isinstance(spec, dict):
         raise ValueError("Expected system manifest JSON object")
-    for key in spec:
-        if not isinstance(key, str):
-            continue
-        canonical = _RESERVED_MANIFEST_KEYS.get(_normalize_manifest_key(key))
-        if canonical is not None and key != canonical:
-            if canonical in spec:
-                raise ValueError(
-                    f"Invalid manifest key {key!r} alongside {canonical!r}; use only {canonical!r}"
-                )
-            raise ValueError(f"Invalid manifest key {key!r}; expected {canonical!r}")
+    _check_keys(spec, _MANIFEST, "系统清单")
     for field, message in (
         ("wires", "Invalid wire list"),
         ("declarations", "Expected declarations list"),
@@ -58,9 +62,15 @@ def projects(spec):
         raise ValueError("Expected boards list")
     ids = set()
     names = []
-    for board in boards:
+    for i, board in enumerate(boards):
         if not isinstance(board, dict):
             raise ValueError("Invalid board")
+        _check_keys(board, _BOARD, f"boards[{i}]")
+        if "connectors" in board:
+            refs = board["connectors"]
+            if (not isinstance(refs, list) or not refs or
+                    not all(isinstance(r, str) and r.strip() for r in refs) or len(set(refs)) != len(refs)):
+                raise ValueError(f"boards[{i}].connectors 需要非空且不重复的连接器位号列表")
         key = check_id(board.get("id"))
         if key in ids:
             raise ValueError(f"Duplicate board ID {key}")

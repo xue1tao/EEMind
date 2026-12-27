@@ -1,4 +1,5 @@
 """Constrained one-to-one repinning. Never edit a board or the input manifest."""
+from .contracts import constraint_parts
 from .review import review
 from .topology import build
 
@@ -7,30 +8,13 @@ def _label(ep):
     return "/".join(ep)
 
 
-def _scope(config, pins, wires):
-    if not isinstance(config, dict) or set(config) - {"left", "right", "locked"}:
-        raise ValueError("Invalid constraints fields")
-
-    def endpoint(ep):
-        if (not isinstance(ep, list) or len(ep) != 3 or not all(isinstance(x, str) for x in ep)
-                or tuple(ep) not in pins):
-            raise ValueError(f"Invalid endpoint {ep}")
-        return tuple(ep)
-
-    def side(key):
-        seq = config.get(key)
-        if not isinstance(seq, list) or not 1 <= len(seq) <= 64:
-            raise ValueError(f"Expected 1 to 64 endpoints in {key}")
-        ends = [endpoint(ep) for ep in seq]
-        if len(set(ends)) != len(ends) or len({ep[:2] for ep in ends}) != 1:
-            raise ValueError(f"Select distinct pins on a single {key} connector")
-        return ends
-
-    left, right = side("left"), side("right")
-    if len(left) != len(right) or left[0][0] == right[0][0]:
-        raise ValueError("Expected equal pin counts on different boards")
+def validate_scope(config, pins, wires):
+    left, right, locks = constraint_parts(config)
+    for ep in left + right:
+        if ep not in pins:
+            raise ValueError(f"求解约束引用了未选中或不存在的端点 {_label(ep)}")
     selected = set(left + right)
-    old, fixed, locks = {}, [], {}
+    old, fixed = {}, []
     for wire in wires:
         a, b = map(tuple, wire)
         if a not in selected and b not in selected:
@@ -41,16 +25,6 @@ def _scope(config, pins, wires):
         if a not in left or b not in right:
             raise ValueError("A selected pin is wired outside the requested scope: " + str(wire))
         old[a] = b
-    locked = config.get("locked", [])
-    if not isinstance(locked, list):
-        raise ValueError("Expected locked list")
-    for pair in locked:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise ValueError("Invalid locked pair")
-        a, b = map(endpoint, pair)
-        if a not in left or b not in right or a in locks or b in locks.values():
-            raise ValueError(f"Duplicate or out-of-scope lock {pair}")
-        locks[a] = b
     return left, right, old, fixed, locks
 
 
@@ -75,7 +49,7 @@ def _problems(rows):
 def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
     graph = build(spec, snapshots)
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
-    left, right, old, fixed, locks = _scope(config, pins, graph["wires"])
+    left, right, old, fixed, locks = validate_scope(config, pins, graph["wires"])
     stats = {"nodes": 0, "reviews": 0}
     base = {"constraints": config, "stats": stats, "fixed_wires": len(fixed),
             "before": _problems(review(graph))}

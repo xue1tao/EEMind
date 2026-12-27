@@ -95,6 +95,10 @@ class SolverTests(unittest.TestCase):
         self.config["right"].pop(2)
         with self.assertRaisesRegex(ValueError, "outside"):
             self.run_case()
+        # Removing a conflicting lock must not allow dropping the existing wire.
+        self.config["locked"] = []
+        with self.assertRaisesRegex(ValueError, "wired outside"):
+            self.run_case()
 
     def test_invalid_scope(self):
         for key, value in (("locks", []), ("locked", None), ("right", []),

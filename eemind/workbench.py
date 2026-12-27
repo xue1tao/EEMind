@@ -7,12 +7,12 @@ from secrets import token_hex
 
 from .capture import capture
 from .compare import power_locks
-from .contracts import parse_json, read_json
+from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
 from .review import review
 from .solution import export_solution, _json
-from .solver import solve
-from .topology import build, projects, validate_manifest
+from .solver import solve, validate_scope
+from .topology import build, projects
 from .report import write_report
 from .paths import output_root
 
@@ -59,8 +59,15 @@ def manifest(request):
         spec = read_json(EXAMPLES / (name + ".json"))
     else:
         spec = _input(request.get("system"), "系统清单")
-    validate_manifest(spec)
     return spec
+
+
+def _constraints(request):
+    value = request["constraints"]
+    if isinstance(value, str):
+        value = _input(value, "求解约束")
+    constraint_parts(value)
+    return value
 
 
 @dataclass
@@ -111,6 +118,7 @@ class Workbench:
     def review(self, request):
         spec = manifest(request)
         names = projects(spec)
+        cfg = _constraints(request) if "constraints" in request else None
         source = request.get("source")
         if source == "eda":
             if request.get("confirmed") != names:
@@ -120,10 +128,14 @@ class Workbench:
             snapshots = (read_json(EXAMPLES / "boards.json") if "case" in request
                          else _input(request.get("snapshots"), "网表快照"))
             folder = self.artifacts / datetime.now().strftime("ui-%Y%m%d-%H%M%S-%f")
-            folder.mkdir(parents=True)
         else:
             raise ValueError("请选择离线快照或嘉立创客户端")
         graph = build(spec, snapshots)
+        if cfg is not None:
+            pins = {(p["board"], p["ref"], p["number"]) for p in graph["pins"]}
+            validate_scope(cfg, pins, graph["wires"])
+        if source == "offline":
+            folder.mkdir(parents=True)
         graph["review"] = review(graph)
         write_report(_json(folder / "topology.json", graph))
         return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph,
@@ -156,11 +168,7 @@ class Workbench:
             old, snaps, source = baseline.spec, baseline.snapshots, baseline.source
         else:
             old, snaps, source = manifest(choice), read_json(EXAMPLES / "boards.json"), "offline"
-        constraints = request.get("constraints")
-        if isinstance(constraints, str):
-            constraints = _input(constraints, "求解约束")
-        elif constraints is not None and not isinstance(constraints, dict):
-            raise ValueError("求解约束必须是 JSON 对象")
+        constraints = _constraints(request) if "constraints" in request else None
         folder = target.directory / datetime.now().strftime("eco-%Y%m%d-%H%M%S-%f")
         folder.mkdir()
         data = export_eco(folder, old, snaps, target.spec, target.snapshots, constraints, (source, target.source))

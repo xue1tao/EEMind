@@ -1,0 +1,72 @@
+"""Offline validation must precede capture and output creation."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from eemind.__main__ import analyze
+from eemind.contracts import read_json
+from eemind.eco import compare_cli
+from eemind.topology import projects
+from eemind.workbench import EXAMPLES, Workbench
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        self.work = Workbench(None, self.path)
+        self.config = read_json(EXAMPLES / "uart-pins.json")
+
+    def test_spelling_and_metadata(self):
+        spec = read_json(EXAMPLES / "uart.json")
+        spec.update(metadata={}, i2c_notes="kept")
+        board = spec["boards"][0]
+        board.update(connector_note="kept")
+        self.assertEqual(len(projects(spec)), 2)
+        for key in ("connector", "Connectors", "conenctors", " connectors "):
+            board[key] = ["J1"]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, r"boards\[0\].*connectors"):
+                projects(spec)
+            del board[key]
+        with self.assertRaisesRegex(ValueError, "i2c_deivces.*i2c_devices"):
+            projects(dict(spec, i2c_deivces=[]))
+
+    @patch("eemind.workbench.capture")
+    @patch("eemind.eco.capture")
+    @patch("eemind.__main__.capture")
+    def test_reject_before_capture(self, cli, eco, web):
+        file = self.path / "constraints.json"
+        args = SimpleNamespace(mode="solve", system=EXAMPLES/"upgrade.json", baseline=EXAMPLES/"uart.json",
+                               constraints=file, from_eda=True, config=None, baseline_snapshots=None)
+        cfg = self.config
+        for bad in ({}, dict(cfg, locked=None), dict(cfg, lock=[]), dict(cfg, left=[["a"]]),
+                    dict(cfg, right=cfg["left"]), dict(cfg, locked=cfg["locked"] * 2)):
+            with self.subTest(config=bad):
+                file.write_text(json.dumps(bad), encoding="utf8")
+                for fn in (analyze, compare_cli):
+                    with self.assertRaisesRegex(ValueError, "constraints.json"):
+                        fn(args)
+                with self.assertRaises(ValueError):
+                    self.work.review(dict(case="upgrade", source="eda", constraints=bad,
+                                          confirmed=["EEMind-Main-V2", "EEMind-Comm"]))
+        for mock in (cli, eco, web):
+            mock.assert_not_called()
+
+    def test_mismatched_snapshot_has_no_review_export(self):
+        cfg = self.config
+        cfg["left"][1][2] = "99"
+        with self.assertRaisesRegex(ValueError, "99"):
+            self.work.review(dict(case="upgrade", source="offline", constraints=cfg))
+        self.assertFalse(self.work.sessions)
+        self.assertEqual(list(self.path.iterdir()), [])
+
+    def test_compare_rejects_explicit_json_null(self):
+        review = self.work.review(dict(case="upgrade", source="offline"))
+        request = dict(id=review["id"], baseline={"case": "uart"})
+        with self.assertRaisesRegex(ValueError, "JSON 对象"):
+            self.work.compare(dict(request, constraints=None))
+        self.assertEqual(self.work.compare(request)["eco"]["plan"]["status"], "solved")

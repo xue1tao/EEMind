@@ -48,7 +48,53 @@ def read_constraints(path):
     if not isinstance(data, dict):
         got = "null" if data is None else type(data).__name__
         raise ValueError(f"{path.name}: Expected constraints JSON object, got {got}")
+    try:
+        constraint_parts(data)
+    except ValueError as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
     return data
+
+
+def constraint_parts(config):
+    """Check structure and lock membership before a netlist is available."""
+    if not isinstance(config, dict):
+        raise ValueError("求解约束必须是 JSON 对象")
+    extra = set(config) - {"left", "right", "locked"}
+    if extra:
+        raise ValueError(f"求解约束含未知字段 {sorted(extra)}，仅允许 left、right、locked")
+
+    def endpoint(ep, path):
+        if (not isinstance(ep, list) or len(ep) != 3 or
+                not all(isinstance(x, str) and x.strip() for x in ep)):
+            raise ValueError(f"{path} 需要三个非空字符串 [板卡实例, 连接器位号, 针号]")
+        return tuple(ep)
+
+    def side(key):
+        seq = config.get(key)
+        if not isinstance(seq, list) or not 1 <= len(seq) <= 64:
+            raise ValueError(f"求解约束 {key} 需要 1 至 64 个端点")
+        ends = [endpoint(ep, f"{key}[{i}]") for i, ep in enumerate(seq)]
+        if len(set(ends)) != len(ends) or len({ep[:2] for ep in ends}) != 1:
+            raise ValueError(f"{key} 只能包含同一连接器的不重复端点")
+        return ends
+
+    left, right = side("left"), side("right")
+    if len(left) != len(right) or left[0][0] == right[0][0]:
+        raise ValueError("left 和 right 的针数必须相等，且分别位于不同板卡")
+    locked = config.get("locked", [])
+    if not isinstance(locked, list):
+        raise ValueError("locked 需要锁定配对列表")
+    locks = {}
+    for i, pair in enumerate(locked):
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError(f"locked[{i}] 需要一对端点")
+        a, b = (endpoint(ep, f"locked[{i}][{j}]") for j, ep in enumerate(pair))
+        if a not in left or b not in right:
+            raise ValueError(f"locked[{i}] 超出指定范围 (outside left/right) {pair}")
+        if a in locks or b in locks.values():
+            raise ValueError(f"locked[{i}] 端点已被锁定")
+        locks[a] = b
+    return left, right, locks
 
 
 def attach(pins, declarations):
