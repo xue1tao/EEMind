@@ -1,0 +1,32 @@
+// Optional Playwright checks for the offline HTML report. Pass a fresh report directory.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const fs=require('node:fs'), path=require('node:path');
+const {pathToFileURL}=require('node:url');
+async function main(){
+  const dir=path.resolve(process.argv[2]);
+  const rows=JSON.parse(fs.readFileSync(path.join(dir,'summary.json'),'utf8'));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.EEMIND_CHROME});
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:960}});
+    await page.goto(pathToFileURL(path.join(dir,'index.html')).href);
+    assert.equal(rows.length,7);
+    for(const href of await page.locator('a').evaluateAll(links=>links.map(a=>a.getAttribute('href')))){
+      assert.ok(fs.statSync(path.join(dir,href)).size,href);
+    }
+    for(const filter of ['fail','pass','all']){
+      await page.locator('[data-key="'+filter+'"]').click();
+      const n=rows.filter(r=>filter==='all'||r.passed===(filter==='pass')).length;
+      assert.equal(await page.locator('tbody tr:visible').count(),n);
+      assert.equal(await page.locator('#empty').isVisible(),n===0);
+    }
+    if(process.env.EEMIND_SCREENSHOTS==='1'){
+      fs.mkdirSync('artifacts',{recursive:true});
+      await page.screenshot({path:'artifacts/judge-desktop.png',fullPage:true});
+    }
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    console.log('PASS links, filters and mobile layout');
+  }finally{await browser.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

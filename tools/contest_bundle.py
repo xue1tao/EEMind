@@ -6,7 +6,22 @@ from pathlib import Path
 import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from tools.build_windows import app_resources
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_inventory(source, binary):
+    prefix = "EEMind-Windows-x64/"
+    expected = {prefix + path.as_posix() for path in app_resources(source.namelist())}
+    actual = {p for p in binary.namelist() if p.startswith((prefix+"eemind/", prefix+"examples/"))
+              and not p.endswith("/")}
+    if expected != actual:
+        raise ValueError(f"Portable resources differ: {sorted(expected ^ actual)}")
+    for path in ("EEMind.exe", "runtime/python.exe", "runtime/python314.zip", "runtime/python314._pth",
+                 "runtime/python314.dll", "runtime/LICENSE.txt"):
+        if not binary.getinfo(prefix + path).file_size:
+            raise ValueError(f"Empty runtime file: {path}")
 
 
 def bundle(portable, out):
@@ -22,9 +37,10 @@ def bundle(portable, out):
         raise FileExistsError(target)
     name = "EEMind/"
     with ZipFile(io.BytesIO(snapshot)) as source, ZipFile(io.BytesIO(raw)) as binary:
-        for item in ["评审入口.html", "docs/demo/EEMind.mp4", "docs/contest.md", "tools/judge.py"]:
+        for item in ["评审入口.html", "docs/demo/EEMind.mp4", "docs/contest.md", "tools/judge.py",
+                     "tools/judge.html", "一键验收.cmd", "启动工作台.cmd"]:
             source.getinfo(item)
-        binary.getinfo("EEMind-Windows-x64/EEMind.exe")
+        check_inventory(source, binary)
         for item in binary.namelist():
             if not item.startswith("EEMind-Windows-x64/"):
                 raise ValueError(item)
@@ -53,7 +69,7 @@ def bundle(portable, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--portable", type=Path, default=ROOT / "dist/P5.3/EEMind-Windows-x64.zip")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist/P5.4")
+    parser.add_argument("--portable", type=Path, default=ROOT / "dist/P6.2/EEMind-Windows-x64.zip")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist/P6.2")
     args = parser.parse_args()
     bundle(args.portable, args.out)

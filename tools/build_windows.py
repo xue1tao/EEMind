@@ -34,6 +34,10 @@ def resources():
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "eemind", "examples/phase1", "examples/phase2"],
         cwd=ROOT).decode("utf8").split("\0")
+    yield from app_resources(paths)
+
+
+def app_resources(paths):
     allowed = {"eemind": {".py", ".js"}, "eemind/web": {".js", ".css", ".html"},
                "examples/phase1": {".json"}, "examples/phase2": {".json"}}
     for name in filter(None, paths):

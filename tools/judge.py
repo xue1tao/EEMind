@@ -1,82 +1,184 @@
-"""Run the contest cases through the public offline CLI and check its files."""
+"""Exercise the public offline CLI. Works with the isolated Windows runtime, stdlib only."""
 import argparse
+from collections import Counter
+import csv
 from datetime import datetime
+from html import escape
 import json
 import os
 from pathlib import Path
+from string import Template
 import subprocess
 import sys
+import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
+CASES = [
+    ("upgrade", "串口收发冲突", "UART-01、UART-02", 2),
+    ("power-budget", "共轨电流预算", "550 mA 负载，超出 50 mA", 2),
+    ("i2c-addr-conflict", "I²C 地址冲突", "两台设备共用 0x48", 2),
+    ("i2c-addr-incomplete", "I²C 地址缺失", "资料不足，保留待确认", 3),
+    ("solve", "锁定电源与地线", "交换第 2、3 针，复验 4 组", 0),
+    ("blocked", "额外锁定第 2 针", "约束无解，无接线表或新清单", 2),
+    ("compare", "主控改版对比", "新增 8 针，变更 4 针，影响 2 根线", 2),
+]
+RULES = {"upgrade": ["UART-01", "UART-02"], "power-budget": ["PWR-08"],
+         "i2c-addr-conflict": ["I2C-03"], "i2c-addr-incomplete": ["I2C-06"]}
+TOPOLOGY = {"topology.json", "topology.html"}
+DIAGNOSTICS = {"before.json", "before.html", "solution.json", "solution.html"}
+SOLVED = DIAGNOSTICS | TOPOLOGY | {"wiring.csv", "solved.json"}
+EXPORTS = {"solve": SOLVED, "blocked": DIAGNOSTICS,
+           "compare": SOLVED | {"changes.csv", "eco.html", "eco.json"}}
 
 
 def require(condition, label):
     if not condition:
-        raise RuntimeError(label)
+        raise ValueError(label)
 
 
 def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
+def arguments(key, data):
+    current = ["--system", data / "upgrade.json"]
+    if key in RULES:
+        return ["topology", "--system", data / (key + ".json"), "--strict"]
+    if key == "compare":
+        return ["compare", *current, "--baseline", data / "uart.json", "--strict"]
+    constraint = "uart-pins.json" if key == "solve" else "uart-blocked.json"
+    return ["solve", *current, "--constraints", data / constraint]
+
+
+def verify_files(key, run):
+    expected = EXPORTS.get(key, TOPOLOGY)
+    actual = {p.name for p in run.iterdir()}
+    require(actual == expected, f"缺失 {sorted(expected-actual)}，多出 {sorted(actual-expected)}")
+    for name in expected:
+        path = run / name
+        require(path.is_file() and path.stat().st_size, f"文件为空或无法读取 {name}")
+        if name.endswith(".json"):
+            read(path)
+        elif name.endswith(".html"):
+            require("<html" in path.read_text(encoding="utf8").lower(), f"报告格式错误 {name}")
+    return sorted(actual)
+
+
+def verify_solution(run, data):
+    result = read(run / "solution.json")
+    require(result["status"] == "solved" and result["changed"] == 2, "改动数量异常")
+    require(read(run / "solved.json")["wires"] == read(data / "rewired.json")["wires"], "接线与预期不符")
+    rows = read(run / "topology.json")["review"]
+    require(len(rows) == 4 and all(r["status"] == "no_conflict" for r in rows), "应有 4 组复验且均未见冲突")
+    with (run / "wiring.csv").open(encoding="utf-8-sig", newline="") as csvfile:
+        records = list(csv.DictReader(csvfile))
+    actual = [(r["左端"], r["新对端"], r["锁定"]) for r in records]
+    require(actual == [(f"main/J1/{i}", f"comm/J1/{j}", "是" if i == j else "否")
+                       for i, j in enumerate((1, 3, 2, 4), 1)], "接线表针脚或锁定状态异常")
+
+
+def verify(key, run, data):
+    if key in RULES:
+        rows = read(run / "topology.json")["review"]
+        issues = [r for r in rows if r["status"] != "no_conflict"]
+        found = sorted(f["code"] for r in issues for f in r["findings"])
+        state = "unknown" if key == "i2c-addr-incomplete" else "error"
+        require(found == RULES[key] and all(r["status"] == state for r in issues), f"实际规则 {found}")
+        if key == "power-budget":
+            text = issues[0]["findings"][0]["reason"]
+            require("550 mA" in text and "缺口 50 mA" in text, "电流预算异常")
+        if key == "i2c-addr-conflict":
+            require("0x48" in issues[0]["findings"][0]["reason"], "地址异常")
+    elif key == "blocked":
+        require(read(run / "solution.json")["status"] == "unsatisfiable", "应为约束无解")
+    else:
+        verify_solution(run, data)
+        if key == "compare":
+            eco = read(run / "eco.json")
+            counts = Counter(p["kind"] for p in eco["pins"])
+            require(counts == {"modified": 4, "added": 8} and len(eco["wires"]["affected"]) == 2
+                    and eco["baseline"]["status"] == "no_conflict" and eco["reuse"]["status"] == "error"
+                    and eco["target"]["status"] == "error" and eco["plan"]["status"] == "solved",
+                    "改版差异或三种接线的审查结论异常")
+
+
+def run_case(command, data, dest, case):
+    key, title, expected, code = case
+    folder = dest / key
+    log = dest / (key + ".log")
+    row = dict(case=key, title=title, expected=expected, expected_code=code,
+               exit_code=None, files=[], passed=False, log=log.name)
+    try:
+        proc = subprocess.run([*command, *arguments(key, data)], cwd=ROOT, capture_output=True,
+                              encoding="utf8", env={**os.environ, "EEMIND_OUTPUT_DIR": str(folder)}, timeout=45)
+        row["exit_code"] = proc.returncode
+        log.write_text(proc.stdout + proc.stderr, encoding="utf8")
+        require(proc.returncode == code, f"退出码应为 {code}，实际为 {proc.returncode}")
+        run, = folder.iterdir()
+        row["files"] = verify_files(key, run)
+        verify(key, run, data)
+        report = {"solve": "solution", "blocked": "solution", "compare": "eco"}.get(key, "topology")
+        row["report"] = (run / (report + ".html")).relative_to(dest).as_posix()
+        row["passed"] = True
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        row["error"] = str(exc)
+        with log.open("a", encoding="utf8") as file:
+            file.write(f"\n{type(exc).__name__}: {exc}\n")
+    return row
+
+
+def render(records, mode, stamp):
+    passed = sum(r["passed"] for r in records)
+    rows = []
+    for i, r in enumerate(records, 1):
+        ok = r["passed"]
+        state = "pass" if ok else "fail"
+        report = (f'<a href="{escape(r["report"])}">查看报告 ↗</a>' if ok else "")
+        note = "" if ok else f'<div class="error">{escape(r["error"])}</div>'
+        code = r["exit_code"] if r["exit_code"] is not None else "—"
+        rows.append(f"""<tr class="{state}"><td><span class="num">{i:02}</span>{escape(r["title"])}</td>
+          <td>{escape(r["expected"])}{note}</td><td>{code} / {r["expected_code"]}</td>
+          <td><b>{'通过' if ok else '失败'}</b></td>
+          <td>{report}<a href="{escape(r['log'])}">日志</a></td></tr>""")
+    template = Template((ROOT / "tools/judge.html").read_text(encoding="utf8"))
+    return template.substitute(rows="\n".join(rows), mode=escape(mode), stamp=stamp,
+                               total=len(records), passed=passed, failed=len(records)-passed,
+                               status="pass" if passed == len(records) else "fail",
+                               exports=sum(len(r["files"]) for r in records if r["passed"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, help="Test a locally built EEMind.exe instead of the checkout")
+    parser.add_argument("--open", action="store_true", help="Open the local HTML summary after testing")
+    parser.add_argument("--out", type=Path, default=ROOT / "artifacts")
     args = parser.parse_args()
     exe = args.exe.resolve() if args.exe else None
     command = [exe] if exe else [sys.executable, "-X", "utf8", "-m", "eemind"]
     data = (exe.parent if exe else ROOT) / "examples/phase2"
-    destination = ROOT / "artifacts" / datetime.now().strftime("judge-%Y%m%d-%H%M%S-%f")
-    destination.mkdir(parents=True)
-    print("本轮证据", destination)
+    now = datetime.now()
+    dest = args.out.resolve() / now.strftime("judge-%Y%m%d-%H%M%S-%f")
+    dest.mkdir(parents=True)
     records = []
-
-    def case(key, code, *params):
-        folder = destination / key
-        process = subprocess.run([*command, *params], cwd=ROOT, capture_output=True, encoding="utf8",
-                                 env={**os.environ, "EEMIND_OUTPUT_DIR": str(folder)}, timeout=45)
-        (destination / (key + ".log")).write_text(process.stdout + process.stderr, encoding="utf8")
-        require(process.returncode == code, f"{key} exit {process.returncode}, expected {code}")
-        run, = folder.iterdir()
-        files = sorted(p.name for p in run.iterdir() if p.is_file() and p.stat().st_size)
-        require(any(name.endswith(".html") for name in files), key + ": missing report")
-        records.append(dict(case=key, exit_code=code, files=files))
-        return run
-
-    for key, code, state, rules in (
-        ("upgrade", 2, "error", ["UART-01", "UART-02"]),
-        ("power-budget", 2, "error", ["PWR-08"]),
-        ("i2c-addr-conflict", 2, "error", ["I2C-03"]),
-        ("i2c-addr-incomplete", 3, "unknown", ["I2C-06"]),
-    ):
-        run = case(key, code, "topology", "--system", data / (key + ".json"), "--strict")
-        rows = read(run / "topology.json")["review"]
-        issues = [row for row in rows if row["status"] != "no_conflict"]
-        found = sorted(f["code"] for row in issues for f in row["findings"])
-        require(found == rules and all(row["status"] == state for row in issues), f"{key}: {found}")
-        if key == "power-budget":
-            require("缺口 50 mA" in issues[0]["findings"][0]["reason"], "budget")
-        print("PASS", key, *rules)
-
-    system = ["--system", data / "upgrade.json"]
-    run = case("solve", 0, "solve", *system, "--constraints", data / "uart-pins.json")
-    require((run / "wiring.csv").stat().st_size and read(run / "solution.json")["changed"] == 2
-            and read(run / "solved.json")["wires"] == read(data / "rewired.json")["wires"], "wiring")
-    require(all(row["status"] == "no_conflict" for row in read(run / "topology.json")["review"]), "review")
-    print("PASS solve")
-    run = case("blocked", 2, "solve", *system, "--constraints", data / "uart-blocked.json")
-    require(read(run / "solution.json")["status"] == "unsatisfiable"
-            and not any((run / f).exists() for f in ("wiring.csv", "solved.json")), "lock")
-    print("PASS blocked")
-    run = case("compare", 2, "compare", *system, "--baseline", data / "uart.json", "--strict")
-    eco = read(run / "eco.json")
-    require(len(eco["pins"]) == 12 and len(eco["wires"]["affected"]) == 2
-            and eco["target"]["status"] == "error" and eco["plan"]["status"] == "solved"
-            and (run / "changes.csv").stat().st_size, "ECO")
-    print("PASS compare")
-    (destination / "summary.json").write_text(json.dumps(records, indent=2), encoding="utf8")
-    print(len(records), "个案例通过")
+    for case in CASES:
+        row = run_case(command, data, dest, case)
+        records.append(row)
+        print("PASS" if row["passed"] else "FAIL", row["case"], row.get("error", ""), flush=True)
+    (dest / "summary.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf8")
+    report = dest / "index.html"
+    report.write_text(render(records, "Windows 便携版" if exe else "Python 源码",
+                             now.strftime("%Y-%m-%d %H:%M:%S")), encoding="utf8")
+    print("验收报告", report)
+    if args.open:
+        try:
+            if not webbrowser.open(report.as_uri()):
+                print("请用浏览器打开上述文件")
+        except (OSError, webbrowser.Error):
+            print("请用浏览器打开上述文件")
+    passed = sum(r["passed"] for r in records)
+    print(f"{passed}/{len(records)} 个案例通过")
+    return int(passed != len(records))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
