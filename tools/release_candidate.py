@@ -1,0 +1,98 @@
+"""Build and exercise a Windows release candidate from a clean Git checkout."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+from tools import build_windows, contest_bundle, judge, verify_windows
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def clean_revision():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT).strip()
+
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise ValueError("Commit or move pending changes before building a candidate")
+    return git("rev-parse", "HEAD").decode("ascii")
+
+
+def fingerprint(path):
+    raw = path.read_bytes()
+    digest = sha256(raw).hexdigest()
+    expected = path.with_suffix(".zip.sha256").read_text(encoding="ascii").split()
+    if expected != [digest, path.name]:
+        raise ValueError(f"Checksum or filename mismatch: {path.name}")
+    return {"filename": path.name, "bytes": len(raw), "sha256": digest}
+
+
+def check_reports(folder):
+    """Verify the extracted launcher's actual outputs independently of its exit code."""
+    records = judge.read(folder / "summary.json")
+    if [r["case"] for r in records] != [case[0] for case in judge.CASES]:
+        raise ValueError("Unexpected judge case list")
+    if not (folder / "index.html").stat().st_size:
+        raise ValueError("Empty judge index")
+    total = 0
+    for row, (key, _, _, code) in zip(records, judge.CASES):
+        if row["passed"] is not True or row["exit_code"] != code:
+            raise ValueError(f"Failed judge case: {key}")
+        run, = (folder / key).iterdir()
+        files = judge.verify_files(key, run)
+        if row["files"] != files:
+            raise ValueError(f"Incorrect export inventory: {key}")
+        total += len(files)
+    return {"cases": len(records), "exports": total}
+
+
+def verify_launcher(package, revision, output):
+    # Only used on the ZIP just built by contest_bundle from this checkout.
+    with tempfile.TemporaryDirectory() as temp:
+        dest = Path(temp) / "离线 评审"
+        with ZipFile(package) as archive:
+            expected = f"https://github.com/xue1tao/EEMind/tree/{revision}\n"
+            if archive.read("EEMind/REVISION.txt") != expected.encode("ascii"):
+                raise ValueError("Contest bundle revision mismatch")
+            archive.extractall(dest)
+        system = Path(os.environ["SystemRoot"]) / "System32"
+        env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "COMSPEC") if k in os.environ}
+        env.update(PATH=str(system), EEMIND_OUTPUT_DIR=str(output))
+        subprocess.run([str(system / "cmd.exe"), "/d", "/c", "一键验收.cmd", "--no-browser"],
+                       cwd=dest / "EEMind", env=env, check=True, timeout=360)
+    report, = output.glob("judge-*")
+    return check_reports(report)
+
+
+def candidate(out):
+    revision = clean_revision()
+    if out.exists():
+        raise FileExistsError(f"Use a new destination: {out}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        stage = Path(tmp) / "candidate"
+        build_windows.build(stage)
+        portable = stage / (build_windows.NAME + ".zip")
+        with tempfile.TemporaryDirectory() as temp:
+            verify_windows.verify(portable, Path(temp))
+        contest_bundle.bundle(portable, stage)
+        package = stage / f"EEMind-contest-{revision[:7]}.zip"
+        files = [fingerprint(path) for path in (portable, package)]
+        result = verify_launcher(package, revision, stage / "verification")
+        if clean_revision() != revision:
+            raise ValueError("Git revision changed during build")
+        manifest = {"commit": revision, "runtime": build_windows.VERSION,
+                    "acceptance": result, "archives": files}
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
+        stage.rename(out)
+    print("PASS", out, result)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    candidate(parser.parse_args().out.resolve())
