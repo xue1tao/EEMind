@@ -49,8 +49,9 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw '压缩包
 python -X utf8 -m unittest discover -s tests
 python -X utf8 -m tools.benchmark
 python -X utf8 -m tools.solver_benchmark
-python -X utf8 -m tools.build_windows --out dist/P5.3
-python -X utf8 -m tools.verify_windows dist/P5.3/EEMind-Windows-x64.zip
+python -X utf8 -m tools.build_windows --out dist/P6.2
+python -X utf8 -m tools.verify_windows dist/P6.2/EEMind-Windows-x64.zip
+python -X utf8 -m tools.contest_bundle
 ```
 
 输出目录已有同名 ZIP 或校验文件时请另选新目录。构建器按 Git 跟踪清单复制当前工作树中的应用代码、网页与示例，交付前须核对工作区。只改动运行时的 `python314._pth` 以加入应用目录，保留 `runtime/LICENSE.txt`。启动器禁写字节码。构建步骤可重复，编译时间和 ZIP 元数据可能使不同批次摘要不同。

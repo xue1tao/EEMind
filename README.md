@@ -14,7 +14,15 @@
 
 ## 评委快速复现
 
-**换了主控，原来的线束还能用吗？** 在仓库根目录用 Python 3.12 执行 `python -X utf8 -m tools.judge`，无需安装第三方库。预期七例全部通过，终端会给出本轮报告目录。包括两组 UART 冲突、两根改线、额外锁定无解、12 项针脚差异、50 mA 电流缺口、I²C 地址冲突与地址缺失。
+**换了主控，原来的线束还能用吗？** 主案例会定位两组 UART 冲突。保持电源与地线不动，只交换通信板 J1 的第 2、3 针。若再锁住第 2 针，工具会说明无解原因并停止生成接线表。
+
+|拿到的文件|体验工作台|运行七例验收|
+|---|---|---|
+|完整 Windows x64 评审包|解压后双击「启动工作台.cmd」|双击「一键验收.cmd」，无需另装 Python|
+|GitHub 源码 ZIP 或克隆的仓库|Python 3.12 运行 `python -m eemind ui`|运行 `python -X utf8 -m tools.judge --open`|
+|单独的 Windows 程序包|双击 EEMind.exe|验收脚本随源码和完整评审包提供|
+
+GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过，共核验 31 个导出文件**。通过表示程序给出了预期结果，其中包括识别冲突、无解和资料不足。
 
 [逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/main/)
 

@@ -34,8 +34,8 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <button data-t="111.5"><time>01:51</time>复现与边界</button>
 </nav></article>
 <div class="grid">
-<section><h2>直接体验工作台</h2><code>EEMind-Windows-x64 / EEMind.exe</code><p>评审包请完整解压，双击该程序。只有源码时，在根目录用 Python 3.12 运行 <code>python -m eemind ui</code>。</p>选择「主控改版」，保留第 1、4 针锁定，点击「求解线束」。再切回原始接线，额外锁住第 2 针，复现无解。</section>
-<section><h2>复验 7 个案例</h2><code>python -X utf8 -m tools.judge</code><p>在含 README.md 的目录执行。用 Python 3.12，无需第三方库。报告和逐项日志写入 <code>artifacts/</code>。</p>覆盖串口冲突、两针改接、锁定无解、版本对比、电流预算、地址冲突与地址缺失。</section>
+<section><h2>直接体验工作台</h2><code>启动工作台.cmd</code><p>完整解压评审包，双击同目录下的启动脚本。只有源码时，用 Python 3.12 运行 <code>python -m eemind ui</code>。</p>选择「主控改版」，保留第 1、4 针锁定，点击「求解线束」。再切回原始接线，额外锁住第 2 针，复现无解。</section>
+<section><h2>复验 7 个案例</h2><code>一键验收.cmd</code><p>完整评审包无需另装 Python。双击同目录下的验收脚本，浏览器会打开报告。只有源码时执行 <code>python -X utf8 -m tools.judge --open</code>。</p>预期 7 项通过，共核验 31 个文件。点击报告和日志查看证据。正确识别冲突或无解也算通过。</section>
 </div>
 <small>画面来自便携版离线操作，使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
 </main>

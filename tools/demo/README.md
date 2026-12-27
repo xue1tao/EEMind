@@ -33,7 +33,7 @@ python -X utf8 tools/demo/render.py
 python -X utf8 -m tools.contest_bundle
 ```
 
-默认使用 `dist/P5.3/EEMind-Windows-x64.zip` 及同目录下的摘要文件。用 `--portable` 指定其他路径，或用 `--out` 选择新的输出目录。输出至 `dist/P5.4`，包括 ZIP 和 SHA-256。用全新目录解压后，在含评审入口的目录执行以下验证。最后一项需要开发者具备上述 Playwright 环境，评委可直接用浏览器打开 HTML。
+默认使用 `dist/P6.2/EEMind-Windows-x64.zip` 及同目录下的摘要文件。用 `--portable` 指定其他路径，或用 `--out` 选择新的输出目录。输出至 `dist/P6.2`，包括 ZIP 和 SHA-256。用全新目录解压后，在含评审入口的目录执行以下验证。最后一项需要开发者具备上述 Playwright 环境，评委可直接用浏览器打开 HTML。
 
 ```powershell
 python -X utf8 -m tools.judge

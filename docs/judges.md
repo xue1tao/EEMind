@@ -17,7 +17,9 @@ EEMind 把嘉立创 EDA 专业版的工程网表、接口声明、线束配对�
 
 ## 一条命令复验七例
 
-在源码根目录执行。脚本只读脱敏输入，在 `artifacts/judge-时间戳/` 中为每个案例单独保存日志和结果，全部通过才写出 summary.json。评审脚本需要 Python 3.12，应用本身的便携版可以单独运行。
+**完整评审包**　解压到本机，双击「一键验收.cmd」。随包运行时会调用同目录下的 EEMind-Windows-x64/EEMind.exe。无需安装 Python 或编辑器。结果默认写入 `%LOCALAPPDATA%\EEMind\artifacts\judge-时间戳\`。可用环境变量 EEMIND_OUTPUT_DIR 指定其他可写目录。终端显示本轮报告路径。自动化场景可执行 `.\一键验收.cmd --no-browser`，不弹浏览器、不暂停。
+
+**源码**　在仓库根目录用 Python 3.12 运行以下命令。结果默认写入 `artifacts/judge-时间戳/`。追加 `--open` 可在测试结束时打开报告。
 
 ```powershell
 python -X utf8 -m tools.judge
@@ -33,7 +35,9 @@ python -X utf8 -m tools.judge
 |锁定无解|upgrade.json + uart-blocked.json|2|无解，不生成 wiring.csv 和 solved.json|
 |改版影响|uart.json → upgrade.json|2|12 项针脚差异，2 根旧线受影响，建议可解，当前输入仍有冲突|
 
-脚本本身成功返回 0。单项命令的 2 或 3 是上表所列的预期工程结论。对有便携版的开发者，追加 `--exe dist/P5.3/EEMind-Windows-x64/EEMind.exe` 可以用同一套检查验证程序包。
+打开本轮的 index.html 可筛选失败项，检查逐项日志与通过案例的原始报告。summary.json 包含预期退出码、实际退出码、核验结果、文件清单和失败原因。某一项失败时会继续执行其余案例。验收脚本全部通过时返回 0，否则返回 1。单项退出码 2 或 3 是上表所列的预期工程结论。使用外部 Python 复测完整评审包时，在包根目录追加 `--exe EEMind-Windows-x64/EEMind.exe`。
+
+四个审查案例各核验 2 个文件，可解案例 8 个，无解案例 4 个，改版案例 11 个，总共 31 个。缺文件、无解仍生成接线表、复验记录为空或针脚变更分类不符均应导致对应案例失败。
 
 ## 数据来源与边界
 
