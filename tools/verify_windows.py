@@ -91,6 +91,11 @@ def verify(package, temp):
     require(len(eco["pins"]) == 12 and len(eco["wires"]["affected"]) == 2
             and eco["plan"]["status"] == "solved" and (change / "eco.html").is_file()
             and (change / "changes.csv").is_file(), "Unexpected ECO")
+    asm = export(0, "assembly", "--system", data / "rewired.json", "--strict")
+    require({p.name for p in asm.iterdir()} == {"assembly.html", "harness.csv"}, "Missing assembly exports")
+    before_asm = set(output.iterdir())
+    run(2, "assembly", *system, "--strict")
+    require(set(output.iterdir()) == before_asm, "Strict assembly should not export conflicted harness")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen()
