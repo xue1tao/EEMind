@@ -11,6 +11,10 @@ Windows x64 便携版
 在解压目录的 PowerShell 执行 .\EEMind.exe check 检查资源和输出目录。
 默认离线报告位于 %LOCALAPPDATA%\EEMind\artifacts，可用 EEMIND_OUTPUT_DIR 指定目录。
 读取真实工程需另行配置嘉立创 EDA 专业版、CLI 与匹配的本地工程。请先运行 lceda-pro doctor。
+没有系统清单时，可在 PowerShell 运行 .\EEMind.exe prepare --from-eda --project main=工程名
+也可从独立 JLCEDA 2.0.0 JSON 网表生成草稿，运行 .\EEMind.exe prepare --project main=工程名 --netlist main=网表.json
+检查 connectors.csv，按实际接线填写 system.json 的 wires，再将 system.json 与 boards.json 一起导入工作台。
+清单、快照和针脚表仍含工程信息，请在对外分享前检查内容。
 建议仅适用于输入声明的连接与电气约束。生产前仍需人工复核原理图、器件手册与实物。
 
 内含 Python 3.14.11 Windows embeddable package (64-bit)，许可见 runtime\LICENSE.txt。

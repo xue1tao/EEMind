@@ -161,7 +161,8 @@ def build(spec, snapshots):
         candidates = detect(data)
         refs = board.get("connectors", sorted(candidates))
         if not isinstance(refs, list) or not refs or not all(isinstance(r, str) for r in refs):
-            raise ValueError(f"Select at least one connector for {key}")
+            raise ValueError(f"Select at least one connector for {key}. "
+                             f"未识别到候选，请在 connectors 中指定位号，或在 prepare 时使用 --connector {key}=位号")
         page_of = page_index(snap, data, refs)
         try:
             pins = pins_for(data, refs)

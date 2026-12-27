@@ -1,6 +1,7 @@
 """Prepare editable inputs from board captures without inventing a harness."""
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 
 from .contracts import read_json
 from .paths import output_root
@@ -30,6 +31,33 @@ def draft(projects_arg, connectors):
         index[key].setdefault("connectors", []).append(ref)
     projects(spec)
     return spec
+
+
+def from_netlists(spec, inputs):
+    """Associate one exported JLCEDA JSON file with each distinct project."""
+    names = {b["id"]: b["project"] for b in spec["boards"]}
+    files = {}
+    for value in inputs:
+        key, filename = _pair(value, "ID=FILE")
+        if key not in names:
+            raise ValueError(f"Unknown board ID {key} in --netlist")
+        name = names[key]
+        if name in files:
+            raise ValueError(f"Supply only one netlist for project {name}")
+        path = Path(filename).resolve()
+        if path.suffix.lower() not in {".json", ".net"}:
+            raise ValueError("请提供 JLCEDA JSON 网表（.json 或 .net），不能直接读取工程文件")
+        files[name] = path
+    missing = set(names.values()) - files.keys()
+    if missing:
+        raise ValueError(f"Missing --netlist for {sorted(missing)}")
+    result = {}
+    for name, path in files.items():
+        data = read_json(path)
+        if not isinstance(data, dict) or data.get("version") != "2.0.0":
+            raise ValueError(f"{path.name}: 需要 JLCEDA 2.0.0 JSON 网表")
+        result[name] = {"name": name, "schematic": "独立网表（原理图未知）", "netlist": data}
+    return result
 
 
 def _compact_snapshot(snapshot, record, selected):

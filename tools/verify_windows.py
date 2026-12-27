@@ -60,6 +60,13 @@ def verify(package, temp):
     require("16 个示例" in run(0, "check"), "Missing examples")
     require("replay OK" in run(0, "replay"), "Replay failed")
     run(1, "topology", "--system", "missing.json")
+    draft = export(0, "prepare", "--project", "main=主控 板", "--netlist",
+                   f"main={root / 'examples/phase1/netlist.json'}", "--connector", "main=J1")
+    require((draft / "connectors.csv").is_file(), "Missing connector inventory")
+    empty = export(3, "topology", "--system", draft / "system.json", "--strict")
+    graph = read(empty / "topology.json")
+    require(len(graph["pins"]) == 4 and not graph["wires"] and graph["boards"][0]["drc_count"] is None,
+            "Invalid standalone netlist replay")
     export(3, "topology", "--strict")
     system = ["--system", data / "upgrade.json"]
     report = export(2, "topology", *system, "--strict")

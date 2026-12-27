@@ -93,11 +93,16 @@ def verify(snapshot, expected):
 
 
 def prepare(args):
-    from .prepare import draft, export_draft
+    from .prepare import draft, export_draft, from_netlists
     spec = draft(args.project, args.connector)
     if args.from_eda:
         snapshots, _ = capture(args.config, projects(spec), phase=7)
+    elif args.netlist:
+        snapshots = from_netlists(spec, args.netlist)
+        print("独立网表无法核实工程身份、图页和 DRC，请核对文件与板卡的对应关系。")
     else:
+        if args.snapshots.resolve().suffix.lower() in {".eprj", ".eprj2", ".eprj3"}:
+            raise ValueError("请使用 --from-eda 采集工程，--snapshots 仅接收快照 JSON")
         snapshots = read_json(args.snapshots)
     folder, graph = export_draft(spec, snapshots)
     for board in graph["boards"]:
@@ -127,10 +132,12 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
     source.add_argument("--snapshots", type=Path)
+    source.add_argument("--netlist", action="append", default=[], metavar="ID=FILE",
+                        help="JLCEDA 2.0.0 JSON netlist for prepare (one per project)")
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
-    if args.mode != "prepare" and (args.project or args.connector):
-        parser.error("--project and --connector require prepare")
+    if args.mode != "prepare" and (args.project or args.connector or args.netlist):
+        parser.error("--project, --connector and --netlist require prepare")
     # Pure offline commands also run under a stripped Windows launcher environment.
     if args.config is None and (args.from_eda or args.mode in {"live", "check", "ui"}):
         try:
@@ -159,9 +166,9 @@ def main():
     if args.port is not None or args.no_browser:
         parser.error("--port and --no-browser require ui mode")
     if args.mode == "prepare":
-        if (not args.project or not (args.from_eda or args.snapshots) or
+        if (not args.project or not (args.from_eda or args.snapshots or args.netlist) or
                 args.system or args.constraints or args.strict):
-            parser.error("prepare requires --project ID=PROJECT and --from-eda or --snapshots")
+            parser.error("prepare requires --project ID=PROJECT and --from-eda, --netlist or --snapshots")
         try:
             return prepare(args)
         except (ValueError, OSError, RuntimeError) as exc:
