@@ -24,3 +24,19 @@ python -X utf8 tools/demo/render.py
 
 3. 检查 `artifacts/demo` 中的预览与遮挡，尤其是系统显示比例、字体或路径长度改变后的导出弹窗。确认未意外展示本机目录和账号。回到工作台终端按 Ctrl+C 停止。
 4. 成片、封面和 SRT 输出至 `dist/P5.4`。可用 `ffmpeg -v error -xerror -i dist/P5.4/EEMind.mp4 -f null -` 全片解码检查。评审版本保存在 [docs/demo](../../docs/demo)，构建过程不会自动覆盖评审文件。
+
+## 整理与检查离线评审包
+
+用最新提交的源码和本地便携包生成 ZIP。构建器使用 Git 归档，不包含未提交文件。校验便携包摘要，并逐项对比包内应用代码、网页和示例是否与所选提交一致。压缩包中附有 REVISION.txt，指向对应的 GitHub 提交。
+
+```powershell
+python -X utf8 -m tools.contest_bundle
+```
+
+默认使用 `dist/P5.3/EEMind-Windows-x64.zip` 及同目录下的摘要文件。用 `--portable` 指定其他路径，或用 `--out` 选择新的输出目录。输出至 `dist/P5.4`，包括 ZIP 和 SHA-256。用全新目录解压后，在含评审入口的目录执行以下验证。最后一项需要开发者具备上述 Playwright 环境，评委可直接用浏览器打开 HTML。
+
+```powershell
+python -X utf8 -m tools.judge
+python -X utf8 -m tools.judge --exe EEMind-Windows-x64/EEMind.exe
+node tools/demo/player_test.cjs
+```
