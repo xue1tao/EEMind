@@ -43,6 +43,8 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw '压缩包
 
 ## 开发者构建与复验
 
+推荐用[候选包构建与验收](release.md)一次完成打包和解压复验。以下是分步操作，适用于单独排查构建或验证问题。
+
 在 Windows x64 上准备 Git、Python 3.12 和 .NET Framework 自带的 Framework64/v4.0.30319/csc.exe。从仓库根目录执行。首次构建下载 [CPython 3.14.11 官方 Windows x64 嵌入包](https://www.python.org/downloads/release/python-31411/)。离线构建可先放置 `build/python-3.14.11-embed-amd64.zip`。下载与缓存均需通过内置的官方 SHA-256 校验，校验不符时停止。
 
 ```powershell

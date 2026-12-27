@@ -96,6 +96,7 @@ def candidate(out):
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
         stage.rename(out)
     print("PASS", out, result)
+    print("验收报告", next((out / "verification").glob("judge-*/index.html")))
 
 
 if __name__ == "__main__":

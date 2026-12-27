@@ -1,5 +1,7 @@
 # EEMind——多板电气审查与智能线束生成平台
 
+[![EEMind CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
+
 嘉立创 AI 驱动硬件开发工具生态热身赛
 
 工具生态赛道。面向机器人多板联调，先从嘉立创 EDA 专业版读取各板端子的实际连接，再结合用户确认的接口约束和线束关系检查跨板冲突。支持脱敏网表离线复现，无需模型密钥。
