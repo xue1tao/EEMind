@@ -7,6 +7,9 @@ Windows x64 便携版
 4. 对比改版时，先审查「原版主控」并固定基线，再审查「主控改版」并对比。
 5. 导出需要的文件。结束时等采集完成，在控制台按 Ctrl+C。关闭网页不会停止服务。
 
+接入自己的板卡时，点「接入新工程」选择至少两个工程，勾选接口并添加实际导线。
+点击「下载清单」和「下载快照」保留两个 JSON 文件。后续可通过「导入工程」补充电气声明。
+
 离线运行无需额外安装 Python、Node.js 或嘉立创客户端。需要 Windows 10/11 x64、.NET Framework 4.5+ 和浏览器。
 在解压目录的 PowerShell 执行 .\EEMind.exe check 检查资源和输出目录。
 默认离线报告位于 %LOCALAPPDATA%\EEMind\artifacts，可用 EEMIND_OUTPUT_DIR 指定目录。

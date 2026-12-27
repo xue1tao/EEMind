@@ -67,7 +67,11 @@ python -m eemind ui
 
 ## 第一次接入自己的板卡
 
-**main 分支新增 `prepare`，v1.0.1 发布包尚未包含此命令。** 不用先手写整份系统清单。可以从本机工程、独立 JLCEDA 网表或已有快照提取连接器。先用仓库里的两块板离线试跑。
+**main 分支已提供[工程接入向导](docs/workbench.md#工程接入向导)与 `prepare` 命令，v1.0.1 发布包尚未包含这两项功能。**
+
+在工作台点「接入新工程」，选择「内置样板」中的 EEMind-Main 和 EEMind-Comm，分别勾选 J1。核对两端针号后，点「按同针号添加」→「运行审查」。向导可下载清单和快照。未提供电气声明的信号会保留待确认。
+
+命令行也可以从本机工程、独立 JLCEDA 网表或已有快照提取连接器。用仓库内的两块板离线试跑即可。
 
 ```powershell
 python -m eemind prepare --project main=EEMind-Main --project comm=EEMind-Comm --snapshots examples/phase2/boards.json
