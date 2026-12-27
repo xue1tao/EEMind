@@ -51,15 +51,18 @@ def _input(text, name):
     return data
 
 
+def _example(name):
+    if name not in [c[0] for c in CASES]:
+        raise ValueError("未知示例")
+    return EXAMPLES / (name + ".json")
+
+
 def manifest(request):
     if "case" in request:
-        name = request["case"]
-        if name not in [c[0] for c in CASES] or "system" in request:
-            raise ValueError("未知示例或输入有歧义")
-        spec = read_json(EXAMPLES / (name + ".json"))
-    else:
-        spec = _input(request.get("system"), "系统清单")
-    return spec
+        if "system" in request:
+            raise ValueError("输入有歧义")
+        return read_json(_example(request["case"]))
+    return _input(request.get("system"), "系统清单")
 
 
 def _constraints(request):
@@ -68,6 +71,21 @@ def _constraints(request):
         value = _input(value, "求解约束")
     constraint_parts(value)
     return value
+
+
+def _inputs(request):
+    spec = manifest(request)
+    names = projects(spec)
+    cfg = _constraints(request) if "constraints" in request else None
+    return spec, names, cfg
+
+
+def _graph(spec, snapshots, cfg):
+    graph = build(spec, snapshots)
+    if cfg is not None:
+        pins = {(p["board"], p["ref"], p["number"]) for p in graph["pins"]}
+        validate_scope(cfg, pins, graph["wires"])
+    return graph
 
 
 @dataclass
@@ -115,10 +133,21 @@ class Workbench:
             raise ValueError("产物不存在")
         return path
 
+    def template(self, request):
+        return {"system": _example(request.get("case")).read_text(encoding="utf-8-sig"),
+                "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
+
+    def preflight(self, request):
+        """Check the draft only. Never capture, save a session or write a report."""
+        spec, names, cfg = _inputs(request)
+        if "snapshots" in request:
+            _graph(spec, _input(request["snapshots"], "网表快照"), cfg)
+        return dict(projects=names, wires=len(spec.get("wires", [])),
+                    devices=len(spec.get("i2c_devices", [])),
+                    declarations=len(spec.get("declarations", [])))
+
     def review(self, request):
-        spec = manifest(request)
-        names = projects(spec)
-        cfg = _constraints(request) if "constraints" in request else None
+        spec, names, cfg = _inputs(request)
         source = request.get("source")
         if source == "eda":
             if request.get("confirmed") != names:
@@ -130,10 +159,7 @@ class Workbench:
             folder = self.artifacts / datetime.now().strftime("ui-%Y%m%d-%H%M%S-%f")
         else:
             raise ValueError("请选择离线快照或嘉立创客户端")
-        graph = build(spec, snapshots)
-        if cfg is not None:
-            pins = {(p["board"], p["ref"], p["number"]) for p in graph["pins"]}
-            validate_scope(cfg, pins, graph["wires"])
+        graph = _graph(spec, snapshots, cfg)
         if source == "offline":
             folder.mkdir(parents=True)
         graph["review"] = review(graph)

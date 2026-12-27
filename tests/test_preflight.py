@@ -70,3 +70,19 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JSON 对象"):
             self.work.compare(dict(request, constraints=None))
         self.assertEqual(self.work.compare(request)["eco"]["plan"]["status"], "solved")
+
+    @patch("eemind.workbench.capture")
+    def test_draft_check_has_no_session_capture_or_files(self, capture):
+        with self.assertRaises(ValueError):
+            self.work.template({"case": "boards"})
+        sample = self.work.template({"case": "i2c-addr-conflict"})
+        result = self.work.preflight({**sample, "source": "eda"})
+        self.assertEqual((result["devices"], result["wires"]), (2, 4))
+        for text in ('{"boards":[],"boards":[]}', sample["system"].replace("i2c_devices", "i2c_device")):
+            with self.assertRaises(ValueError):
+                self.work.preflight({"system": text})
+        with self.assertRaises(ValueError):
+            self.work.preflight({**sample, "constraints": json.dumps(self.config)})
+        capture.assert_not_called()
+        self.assertFalse(self.work.sessions)
+        self.assertEqual(list(self.path.iterdir()), [])

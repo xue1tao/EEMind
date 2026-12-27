@@ -1,6 +1,7 @@
 import {diagram, scopes, key, esc, label, rowPins} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
+import {openImport} from './importer.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -84,7 +85,8 @@ function dialog(title,html,action,submit) {
     $('confirm').onclick=async()=>{
       $('confirm').disabled=true;
       try {await submit();}
-      catch(e) {$('formError').hidden=false;$('formError').textContent=e.message;}
+      catch(e) {$('formError').hidden=false;$('formError').textContent=e.message;
+        $('formError').scrollIntoView({block:'center'});}
       finally {if($('confirm')) $('confirm').disabled=false;}
     };
   }
@@ -121,7 +123,9 @@ function select(item, source=item.source || 'offline') {
 function review(item, source) {
   return task(source==='eda'?'正在采集嘉立创工程，请保持客户端运行…':'正在审查跨板连接…',async()=>{
     const data=item.custom ? {system:item.system, snapshots:source==='offline'?item.snapshots:undefined} : {case:item.id};
-    const value=await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined});
+    const chosen=item===current && source===original.source?constraints:item.constraints;
+    const value=await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined,
+      constraints:chosen??undefined});
     if(item.custom && !cases.includes(item)) {cases.unshift(item);$('search').value='';}
     item.source=source;
     const same = item===current && source===original.source &&
@@ -131,7 +135,7 @@ function review(item, source) {
     original=value;
     current=item;
     pair=0; zoom=1; solution=null; after=false; filter='all'; focus=-1;
-    if (!same) constraints=item.constraints || null;
+    if (!same) constraints=chosen || null;
     resetLocks();
     $('empty').hidden=true;
     $('comparison').hidden=true;
@@ -173,22 +177,7 @@ async function readFile(id,required=true) {
 }
 $('open').onclick=()=>{
   document.body.classList.remove('menu');
-  dialog('导入工程',`<p>选择 EEMind 系统清单。工程文件由嘉立创客户端读取，无需上传 .eprj3。</p>
-    <label>系统清单 · JSON<input type="file" accept=".json" id="system"></label>
-    <label>数据来源<select id="mode"><option value="offline">离线网表快照</option><option value="eda">嘉立创客户端</option></select></label>
-    <label id="snapField">网表快照 · boards.json<input type="file" accept=".json" id="snap"></label>
-    <label>求解约束 · 可选<input type="file" accept=".json" id="config"></label>
-    <small>所选内容只在本机处理。系统清单应包含 boards、wires 和端子声明。</small>`,'导入并审查',async()=>{
-    const system=await readFile('system'), source=$('mode').value;
-    const spec=JSON.parse(system);
-    if(!Array.isArray(spec?.boards)||!spec.boards.length||spec.boards.some(b=>typeof b?.project!=='string'))throw new Error('未找到 boards 工程列表，请检查系统清单。');
-    const item={custom:true,system,name:$('system').files[0].name.replace(/\.json$/i,''),tag:'我的工程',
-      projects:spec.boards.map(b=>b.project),snapshots:source==='offline'?await readFile('snap'):null,
-      constraints:await readFile('config',false)};
-    if(item.constraints) JSON.parse(item.constraints);
-    close(); select(item,source);
-  });
-  $('mode').onchange=()=>{$('snapField').hidden=$('mode').value==='eda';};
+  openImport({api,dialog,close,readFile,select,example:current?.id||'upgrade'});
 };
 function draw() {
   $('canvas').style.width=zoom*100+'%';
@@ -261,8 +250,7 @@ $('scope').onclick=()=>{
     <small>使用 left、right 和 locked 声明端子范围和必选配对。适用于空线束与部分接线。</small></div>`,'保存约束',async()=>{
       if($('lockMode').value==='file'){
         const raw=$('jsonText').value;
-        const cfg=JSON.parse(raw);
-        if(!Array.isArray(cfg?.left)||!Array.isArray(cfg?.right))throw new Error('约束需要 left 和 right 两个端子列表。');
+        await api('preflight',{...(current.custom?{system:current.system}:{case:current.id}),constraints:raw});
         constraints=raw;
       } else {
         constraints=null;

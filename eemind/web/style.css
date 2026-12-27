@@ -136,6 +136,22 @@ textarea{resize:vertical;font-family:Consolas,monospace}
 .export code,small,.hint{color:var(--muted)}
 .dialog-actions{justify-content:end;gap:10px;padding:14px 23px 20px}
 .dialog-actions:empty{display:none}
+dialog:has(#draftPane:not([hidden])){width:min(990px,95vw)}
+#importPane:has(#draftPane:not([hidden])){display:grid;grid-template-columns:minmax(0,35%) minmax(0,1fr);gap:24px}
+.importFiles,#draftPane,#body .importFiles label{min-width:0}
+#body .importFiles label:first-child{margin-top:0}
+.draftTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.draftTools button{min-height:32px;padding:0 11px;font-size:13px;color:#274cb9}
+#draftPane .draftTools{justify-content:space-between}
+#draft{display:block;margin:8px 0;height:clamp(220px,42dvh,390px);font:14px/1.55 Consolas,monospace;tab-size:2;color:#1c3459}
+#draftStatus{margin-top:15px;background:#ebf8f3;color:#096343;padding:10px 13px;font-size:13px;border-radius:8px}
+#draftStatus.invalid{background:#fff1f2;color:#af2740}
+dialog:has(#importPane) .bar{z-index:1}
+dialog:has(#importPane) .dialog-actions{position:sticky;bottom:0;background:white;border-top:1px solid var(--line)}
+@media(max-width:760px){
+  #importPane:has(#draftPane:not([hidden])){grid-template-columns:minmax(0,1fr);gap:16px}
+  #draft{height:230px}
+}
 #busy{position:fixed;inset:0;display:grid;place-items:center;z-index:10}
 #busy div,#toast{display:flex;align-items:center;gap:12px;background:#fff;padding:16px 20px;border-radius:10px;box-shadow:0 10px 45px #0b183b26}
 .spinner{width:20px;height:20px;border:2px solid #d5ddff;border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}

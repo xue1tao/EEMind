@@ -1,0 +1,151 @@
+// Keep original JSON text intact, including duplicate keys for the Python parser.
+const $ = id => document.getElementById(id);
+
+export function openImport({api,dialog,close,readFile,select,example}) {
+  let sample=null, revision=0, timer, pending=Promise.resolve();
+  dialog('导入工程',`<div id="importPane">
+    <div class="importFiles">
+      <label>系统清单 · JSON<input type="file" accept=".json" id="system"></label>
+      <div class="draftTools">
+        <button id="editDraft">编辑或粘贴清单</button>
+        <button id="useSample">载入示例副本</button>
+      </div>
+      <label>数据来源<select id="mode"><option value="offline">离线网表快照</option><option value="eda">嘉立创客户端</option></select></label>
+      <label id="snapField">网表快照 · boards.json<input type="file" accept=".json" id="snap">
+        <small id="builtIn" hidden>已配套内置网表快照，可另选文件替换。</small></label>
+      <label>求解约束 · 可选<input type="file" accept=".json" id="config"></label>
+      <small>文件只在本机处理。编辑副本不会改写源文件。</small>
+    </div>
+    <div id="draftPane" hidden>
+      <div class="draftTools"><b>清单副本</b><button id="saveDraft">下载 JSON</button></div>
+      <textarea id="draft" aria-label="系统清单编辑器" spellcheck="false" wrap="off"
+        placeholder="在此粘贴系统清单，或载入示例副本"></textarea>
+      <small>可直接修改 JSON。导入时核对快照，电气冲突在审查表中显示。</small>
+    </div>
+  </div><div id="draftStatus" role="status" hidden></div>`,'导入并审查',async()=>{
+    clearTimeout(timer);
+    const version=revision;
+    await pending;
+    if(!live() || version!==revision)return;
+    status.hidden=true;
+    const data=await inputs(true);
+    let check;
+    try{check=await api('preflight',data);}
+    catch(e){
+      if(!live() || version!==revision)return;
+      locate(e.message);
+      throw e;
+    }
+    if(!live() || version!==revision) return;
+    const item={custom:true,...data,name:filename(),tag:'我的工程',projects:check.projects};
+    close();
+    select(item,data.source);
+  });
+
+  const pane=$('importPane'), draft=$('draft'), status=$('draftStatus');
+  const live=()=>pane.isConnected && $('modal').open;
+  const filename=()=>($('system').files[0]?.name||sample?.name||'自定义清单').replace(/\.json$/i,'');
+  function show(text,error=false){
+    $('formError').hidden=true;
+    status.hidden=false;
+    status.textContent=text;
+    status.classList.toggle('invalid',error);
+  }
+  function locate(message){
+    if($('draftPane').hidden)return;
+    const field=message.match(/字段 '([^']+)' 拼写有误/)?.[1];
+    if(!field)return;
+    const token=JSON.stringify(field);
+    const pos=draft.value.indexOf(token);
+    if(pos<0)return;
+    draft.focus();
+    draft.setSelectionRange(pos+1,pos+token.length-1);
+    const line=draft.value.slice(0,pos).split('\n').length-1;
+    draft.scrollTop=Math.max(0,line*parseFloat(getComputedStyle(draft).lineHeight)-draft.clientHeight/2);
+  }
+  async function inputs(full){
+    const system=$('draftPane').hidden?await readFile('system'):draft.value;
+    if(!system.trim())throw new Error('请先填写系统清单。');
+    const source=$('mode').value;
+    const result={system,source};
+    const cfg=await readFile('config',false);
+    if(cfg!==null)result.constraints=cfg;
+    if(full && source==='offline'){
+      const snap=await readFile('snap',false)??sample?.snapshots;
+      if(!snap)throw new Error('请选择与清单对应的网表快照 boards.json。');
+      result.snapshots=snap;
+    }
+    return result;
+  }
+  function queueCheck(){
+    clearTimeout(timer);
+    const version=++revision;
+    $('formError').hidden=true;
+    $('useSample').hidden=!!(draft.value || $('system').files.length || $('snap').files.length);
+    if(!draft.value && !$('system').files.length){status.hidden=true;return;}
+    show('正在检查清单结构…');
+    timer=setTimeout(()=>{
+      pending=pending.then(async()=>{
+        if(!live() || revision!==version)return;
+        try{
+          const data=await inputs(false);
+          const info=await api('preflight',data);
+          if(live() && revision===version)
+            show(`结构有效　${info.projects.length} 块板 · ${info.wires} 根导线 · ${info.declarations} 条端子声明 · ${info.devices} 个 I²C 设备`);
+        }catch(e){if(live() && revision===version)show(e.message,true);}
+      });
+    },300);
+  }
+  function edit(text){
+    $('draftPane').hidden=false;
+    $('editDraft').hidden=true;
+    draft.value=text;
+    draft.focus();
+    queueCheck();
+  }
+  $('editDraft').onclick=async()=>{
+    try{
+      const text=await readFile('system',false);
+      if(live())edit(text??'');
+    }catch(e){show(e.message,true);}
+  };
+  $('useSample').onclick=async()=>{
+    const version=revision;
+    try{
+      const data=await api('template',{case:example});
+      if(!live() || version!==revision)return;
+      sample={...data,name:example+'-副本'};
+      $('builtIn').hidden=false;
+      $('mode').value='offline';
+      $('snapField').hidden=false;
+      edit(sample.system);
+    }catch(e){show(e.message,true);}
+  };
+  $('system').onchange=async()=>{
+    sample=null;
+    $('builtIn').hidden=true;
+    if($('draftPane').hidden){queueCheck();return;}
+    const file=$('system').files[0];
+    try{
+      const text=await readFile('system',false);
+      if(live() && file===$('system').files[0])edit(text??'');
+    }catch(e){if(live())show(e.message,true);}
+  };
+  $('mode').onchange=()=>{$('snapField').hidden=$('mode').value==='eda';queueCheck();};
+  $('snap').onchange=$('config').onchange=draft.oninput=queueCheck;
+  $('saveDraft').onclick=async()=>{
+    const version=revision, text=draft.value;
+    clearTimeout(timer);
+    try{
+      await pending;
+      await api('preflight',{system:text});
+      if(!live() || revision!==version)return;
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      link.download=filename()+'.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+      show('已下载清单副本。快照和约束需单独保留。');
+    }catch(e){if(live() && revision===version){show(e.message,true);locate(e.message);}}
+  };
+}
