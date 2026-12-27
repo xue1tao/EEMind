@@ -246,6 +246,18 @@ async function test() {
     await click('#confirm');
     await wait('#name:has-text("副本")');
     assert.equal(await count('tr:has-text("I2C-03")'),0);
+    await wait('tr:has-text("0x49")');
+    // Reopen the actual download as a fresh import. No template data should be needed.
+    await click('#open');
+    await page.setInputFiles('#system',{name:'roundtrip.json', mimeType:'application/json',
+      buffer:fs.readFileSync(await copy.path())});
+    await page.setInputFiles('#snap',file('boards'));
+    await click('#confirm');
+    await wait('#name:text-is("roundtrip")');
+    await wait('tr:has-text("0x49")');
+    assert.equal(await count('tr:has-text("I2C-03")'),0);
+    await click('[data-case]:has-text("地址冲突")');
+    await wait('tr:has-text("I2C-03")');
     await click('#open');
     await page.setInputFiles('#system',file('upgrade'));
     await page.setInputFiles('#snap',file('boards'));

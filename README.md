@@ -51,6 +51,8 @@ GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过
 
 ## 打开可视化工作台
 
+**main 新增[清单编辑器](docs/workbench.md#编辑清单副本)**。选择「地址冲突」→「导入工程」→「载入示例副本」，即可在浏览器里修改设备地址、定位字段误拼、下载清单副本并重新审查。原示例与工程文件保持不变。
+
 **Windows x64 便携包**　完整解压 `EEMind-Windows-x64.zip`，双击 `EEMind.exe`。离线示例无需另装 Python、Node.js 或嘉立创客户端。运行 `.\EEMind.exe check` 可检查资源和报告目录。参见[便携版使用、构建与验证](docs/windows.md)。
 
 **源码**　Windows 用户可双击 [EEMind.cmd](EEMind.cmd)。也可在仓库根目录用 Python 3.12 启动，无需安装第三方运行依赖。下文命令中的 `python -m eemind` 在解压目录中可替换为 `.\EEMind.exe`。

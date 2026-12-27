@@ -122,14 +122,22 @@ export function openImport({api,dialog,close,readFile,select,example}) {
     }catch(e){show(e.message,true);}
   };
   $('system').onchange=async()=>{
+    clearTimeout(timer);
+    const version=++revision;
     sample=null;
     $('builtIn').hidden=true;
     if($('draftPane').hidden){queueCheck();return;}
     const file=$('system').files[0];
+    if(!file){queueCheck();return;}
     try{
-      const text=await readFile('system',false);
-      if(live() && file===$('system').files[0])edit(text??'');
-    }catch(e){if(live())show(e.message,true);}
+      const text=await readFile('system');
+      if(live() && version===revision)edit(text);
+    }catch(e){
+      if(live() && version===revision){
+        $('system').value='';
+        show(e.message+' 已保留原清单内容。',true);
+      }
+    }
   };
   $('mode').onchange=()=>{$('snapField').hidden=$('mode').value==='eda';queueCheck();};
   $('snap').onchange=$('config').onchange=draft.oninput=queueCheck;
