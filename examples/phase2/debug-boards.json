@@ -1,0 +1,132 @@
+{
+  "Demo-Probe": {
+    "name": "Demo-Probe",
+    "schematic": "Pinout exercise",
+    "pages": [
+      "Debug"
+    ],
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "J1": {
+          "props": {
+            "Designator": "J1",
+            "FootprintName": "DEMO-DEBUG-2x5-KEY7"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "VTREF"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SWDIO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "GND"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SWCLK"
+            },
+            "5": {
+              "number": "5",
+              "name": "5",
+              "net": "GND"
+            },
+            "6": {
+              "number": "6",
+              "name": "6",
+              "net": "SWO"
+            },
+            "8": {
+              "number": "8",
+              "name": "8",
+              "net": "TDI"
+            },
+            "9": {
+              "number": "9",
+              "name": "9",
+              "net": "GNDDETECT"
+            },
+            "10": {
+              "number": "10",
+              "name": "10",
+              "net": "nRESET"
+            }
+          }
+        }
+      }
+    }
+  },
+  "Demo-Target": {
+    "name": "Demo-Target",
+    "schematic": "Pinout exercise",
+    "pages": [
+      "Debug"
+    ],
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "J1": {
+          "props": {
+            "Designator": "J1",
+            "FootprintName": "DEMO-DEBUG-2x5-KEY7"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "VTREF"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SWDIO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "GND"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SWCLK"
+            },
+            "5": {
+              "number": "5",
+              "name": "5",
+              "net": "GND"
+            },
+            "6": {
+              "number": "6",
+              "name": "6",
+              "net": "SWO"
+            },
+            "8": {
+              "number": "8",
+              "name": "8",
+              "net": "TDI"
+            },
+            "9": {
+              "number": "9",
+              "name": "9",
+              "net": "GNDDETECT"
+            },
+            "10": {
+              "number": "10",
+              "name": "10",
+              "net": "nRESET"
+            }
+          }
+        }
+      }
+    }
+  }
+}

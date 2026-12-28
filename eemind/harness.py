@@ -6,9 +6,10 @@ They never change physical pin numbers, electrical connectivity, or review judge
 from math import isfinite
 
 from .netlist import require_text
+from .layout import check_binding, validate_layout
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires"}
+HARNESS_FIELDS = {"views", "wires", "layouts"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -88,7 +89,13 @@ def validate_harness_structure(harness):
         raise ValueError("harness 必须是 JSON 对象")
     extra = set(harness) - HARNESS_FIELDS
     if extra:
-        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 views 和 wires")
+        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 views、wires 和 layouts")
+    layouts = harness.get("layouts", {})
+    if not isinstance(layouts, dict):
+        raise ValueError("harness.layouts 必须是以连接器为键的对象")
+    for port, layout in layouts.items():
+        _port_key(port)
+        validate_layout(layout, port)
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -112,13 +119,17 @@ def validate_harness_structure(harness):
                 raise ValueError(f"harness.wires 存在重复的导线记录 {record['endpoints']}")
             seen.add(wk)
             wires.append(record)
-    return {"views": views, "wires": wires}
+    return {"views": views, "wires": wires, "layouts": layouts}
 
 
 def attach_harness(pins, links, harness):
     """Bind validated harness metadata against actual connectors and declared wires."""
     parsed = validate_harness_structure(harness)
-    ports = {(p["board"], p["ref"]) for p in pins}
+    ports = {}
+    for p in pins:
+        ports.setdefault((p["board"], p["ref"]), []).append(p)
+    for port, layout in parsed["layouts"].items():
+        check_binding(layout, port, ports.get(_port_key(port)))
     for port_name in parsed["views"]:
         if _port_key(port_name) not in ports:
             raise ValueError(f"harness.views 引用了未知连接器 {port_name!r}")
@@ -129,7 +140,10 @@ def attach_harness(pins, links, harness):
         if wk not in wire_map:
             raise ValueError(f"harness.wires 引用了未在 wires 中声明的导线 {record['endpoints']}")
         bound.append({**record, "endpoints": [list(wire_map[wk][0]), list(wire_map[wk][1])]})
-    return {"views": dict(sorted(parsed["views"].items())), "wires": bound}
+    result = {"views": dict(sorted(parsed["views"].items())), "wires": bound}
+    if parsed["layouts"]:
+        result["layouts"] = dict(sorted(parsed["layouts"].items()))
+    return result
 
 
 def clean_harness(harness):
@@ -137,6 +151,8 @@ def clean_harness(harness):
     if not harness:
         return None
     out = {}
+    if harness.get("layouts"):
+        out["layouts"] = dict(sorted(harness["layouts"].items()))
     if harness.get("views"):
         out["views"] = dict(sorted(harness["views"].items()))
     if harness.get("wires"):
@@ -152,7 +168,7 @@ def sync_harness(spec, new_wires, mapping=None, *, keep_specs=True):
     parsed = validate_harness_structure(spec["harness"])
     if not keep_specs:
         # Used during solver search or cross-revision reuse trials.
-        trimmed = clean_harness({"views": parsed["views"]})
+        trimmed = clean_harness({**parsed, "wires": []})
         if trimmed:
             updated["harness"] = trimmed
         else:
@@ -179,7 +195,7 @@ def sync_harness(spec, new_wires, mapping=None, *, keep_specs=True):
                     carried[new_wk] = {**old_by_key[old_wk], "endpoints": [list(wire[0]), list(wire[1])]}
 
     ordered = [carried[wire_key(w)] for w in new_wires if wire_key(w) in carried]
-    trimmed = clean_harness({"views": parsed["views"], "wires": ordered})
+    trimmed = clean_harness({**parsed, "wires": ordered})
     if trimmed:
         updated["harness"] = trimmed
     else:

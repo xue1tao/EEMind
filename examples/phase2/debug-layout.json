@@ -1,0 +1,79 @@
+{
+  "boards": [
+    {
+      "id": "probe",
+      "project": "Demo-Probe"
+    },
+    {
+      "id": "target",
+      "project": "Demo-Target"
+    }
+  ],
+  "wires": [
+    [
+      ["probe", "J1", "1"],
+      ["target", "J1", "1"]
+    ],
+    [
+      ["probe", "J1", "2"],
+      ["target", "J1", "2"]
+    ],
+    [
+      ["probe", "J1", "3"],
+      ["target", "J1", "3"]
+    ],
+    [
+      ["probe", "J1", "4"],
+      ["target", "J1", "4"]
+    ],
+    [
+      ["probe", "J1", "5"],
+      ["target", "J1", "5"]
+    ],
+    [
+      ["probe", "J1", "6"],
+      ["target", "J1", "6"]
+    ],
+    [
+      ["probe", "J1", "8"],
+      ["target", "J1", "8"]
+    ],
+    [
+      ["probe", "J1", "9"],
+      ["target", "J1", "9"]
+    ],
+    [
+      ["probe", "J1", "10"],
+      ["target", "J1", "10"]
+    ]
+  ],
+  "harness": {
+    "views": {
+      "target/J1": "rear"
+    },
+    "layouts": {
+      "probe/J1": {
+        "grid": [
+          ["1", "2"],
+          ["3", "4"],
+          ["5", "6"],
+          [null, "8"],
+          ["9", "10"]
+        ],
+        "source": "Keil SmartFusion, Fig. 35 · Cortex Debug 顶视针序练习（构造快照）",
+        "footprint": "DEMO-DEBUG-2x5-KEY7"
+      },
+      "target/J1": {
+        "grid": [
+          ["1", "2"],
+          ["3", "4"],
+          ["5", "6"],
+          [null, "8"],
+          ["9", "10"]
+        ],
+        "source": "Keil SmartFusion, Fig. 35 · Cortex Debug 顶视针序练习（构造快照）",
+        "footprint": "DEMO-DEBUG-2x5-KEY7"
+      }
+    }
+  }
+}
