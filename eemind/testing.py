@@ -7,6 +7,7 @@ and actual measured records. Untested items can never be marked PASS.
 """
 from html import escape
 import json
+from hashlib import sha256
 from math import isfinite
 
 from .assembly import _direct_ports
@@ -31,9 +32,24 @@ OVERALL_LABELS = {
     "incomplete": "未完成 · 未测不得判合格",
 }
 RECORD_FIELDS = {
-    "data_origin", "operator", "instrument", "timestamp",
+    "data_origin", "plan_id", "operator", "instrument", "timestamp",
     "continuity_threshold_ohm", "isolation_tested", "continuity", "shorts", "miswires", "note",
 }
+
+
+def plan_id(graph, origin):
+    """Bind records to a particular revision and ordered wire/endpoint mapping."""
+    harness = graph.get("harness") or {}
+    design = {k: v for k, v in harness.items() if k not in ("views", "test_records")}
+    pins = sorted((p["board"], p["ref"], p["number"], p.get("net")) for p in graph["pins"])
+    body = json.dumps([origin, graph["wires"], pins, design], sort_keys=True, separators=(",", ":"))
+    return sha256(body.encode()).hexdigest()
+
+
+def _flag(value, name):
+    if type(value) is not bool:
+        raise ValueError(f"{name} 必须为 JSON 布尔值")
+    return value
 
 
 def validate_test_records(cfg):
@@ -44,12 +60,12 @@ def validate_test_records(cfg):
     if extra:
         raise ValueError(f"test_records 含未知字段 {sorted(extra)}")
     out = {}
-    origin = cfg.get("data_origin", "field_measured")
-    if origin not in DATA_ORIGINS:
+    origin = cfg.get("data_origin")
+    if not isinstance(origin, str) or origin not in DATA_ORIGINS:
         raise ValueError(f"test_records.data_origin 仅允许 {sorted(DATA_ORIGINS)}")
     out["data_origin"] = origin
-    for f in ("operator", "instrument", "timestamp", "note"):
-        if f in cfg and cfg[f] is not None:
+    for f in ("plan_id", "operator", "instrument", "timestamp", "note"):
+        if f in cfg and cfg[f] not in (None, ""):
             out[f] = require_text(cfg[f], f"test_records.{f}")[:120]
     if "continuity_threshold_ohm" in cfg and cfg["continuity_threshold_ohm"] is not None:
         v = cfg["continuity_threshold_ohm"]
@@ -57,7 +73,7 @@ def validate_test_records(cfg):
             raise ValueError("continuity_threshold_ohm 需要 (0.001, 1000] 之间的正数")
         out["continuity_threshold_ohm"] = float(v)
     if "isolation_tested" in cfg:
-        out["isolation_tested"] = bool(cfg["isolation_tested"])
+        out["isolation_tested"] = _flag(cfg["isolation_tested"], "isolation_tested")
     if "continuity" in cfg and cfg["continuity"] is not None:
         raw_c = cfg["continuity"]
         if not isinstance(raw_c, dict):
@@ -73,12 +89,12 @@ def validate_test_records(cfg):
                 raise ValueError(f"continuity[{wid}].status 仅允许 'measured' 或 'untested'")
             rec["status"] = st
             if "connected" in item and item["connected"] is not None:
-                rec["connected"] = bool(item["connected"])
+                rec["connected"] = _flag(item["connected"], f"{wid}.connected")
             if "resistance_ohm" in item and item["resistance_ohm"] is not None:
                 rv = item["resistance_ohm"]
                 if type(rv) is bool or not (type(rv) is int or (type(rv) is float and isfinite(rv))) or rv < 0:
                     raise ValueError(f"continuity[{wid}].resistance_ohm 需要非负数值")
-                rec["resistance_ohm"] = round(float(rv), 4)
+                rec["resistance_ohm"] = float(rv)
             if "actual_b" in item and item["actual_b"] is not None:
                 rec["actual_b"] = require_text(item["actual_b"], f"continuity[{wid}].actual_b")
             if "shorted_to" in item and item["shorted_to"] is not None:
@@ -86,7 +102,7 @@ def validate_test_records(cfg):
                 if not isinstance(st_list, list) or not all(isinstance(x, str) and x.strip() for x in st_list):
                     raise ValueError(f"continuity[{wid}].shorted_to 需要端点字符串列表")
                 rec["shorted_to"] = [x.strip() for x in st_list]
-            if "note" in item and item["note"] is not None:
+            if item.get("note") not in (None, ""):
                 rec["note"] = require_text(item["note"], f"continuity[{wid}].note")[:160]
             clean_c[wid] = rec
         out["continuity"] = dict(sorted(clean_c.items()))
@@ -122,9 +138,8 @@ def build_test_template(graph):
     wires = graph.get("wires", [])
     return {
         "data_origin": "field_measured",
-        "operator": "待填写",
-        "instrument": "导通测试仪 / 万用表（待填写型号）",
-        "timestamp": "YYYY-MM-DD HH:MM",
+        "plan_id": plan_id(graph, "field_measured"),
+        "operator": "", "instrument": "", "timestamp": "",
         "continuity_threshold_ohm": 1.0,
         "isolation_tested": False,
         "continuity": {
@@ -143,6 +158,10 @@ def evaluate_test_plan(graph, records=None):
     raw_rec = records if records is not None else (graph.get("harness") or {}).get("test_records")
     rec = validate_test_records(raw_rec) if raw_rec else None
     data_origin = rec["data_origin"] if rec else "expected_only"
+    binding = plan_id(graph, data_origin)
+    stale = bool(rec and rec.get("plan_id") and rec["plan_id"] != binding)
+    if stale or data_origin == "expected_only":
+        rec = None
     threshold_ohm = rec.get("continuity_threshold_ohm", 1.0) if rec else 1.0
     iso_tested = bool(rec.get("isolation_tested", False)) if rec else False
     cont_map = (rec.get("continuity") or {}) if rec else {}
@@ -167,6 +186,20 @@ def evaluate_test_plan(graph, records=None):
         for ep in (ea, eb):
             if ep not in harness_eps:
                 harness_eps.append(ep)
+
+    if rec:
+        for wid, row in [*cont_map.items(), *((v["wire_id"], v) for v in rec.get("miswires", []))]:
+            if wid not in wire_by_id:
+                raise ValueError(f"未知测试线号 {wid}")
+            other = row.get("actual_b")
+            if other and other not in ep_to_wire:
+                raise ValueError(f"未知错接端点 {other}")
+            for target in row.get("shorted_to", []):
+                if target not in ep_to_wire or ep_to_wire[target] == wid:
+                    raise ValueError(f"无效短路端点 {target}")
+        for a, b in rec.get("shorts", []):
+            if a not in ep_to_wire or b not in ep_to_wire or ep_to_wire[a] == ep_to_wire[b]:
+                raise ValueError(f"无效短路端点对 {a} / {b}")
 
     # Collect reported shorts & miswires into fast lookup maps
     short_pairs = set()
@@ -232,13 +265,13 @@ def evaluate_test_plan(graph, records=None):
                 actual_desc = "断路（实测不通" + (f"，R={res_ohm} Ω > {threshold_ohm} Ω" if res_ohm is not None else "") + "）"
                 trace = f"{wid} 断路：端 A ({ea}, {net_a}) 与端 B ({eb}, {net_b}) 未导通"
                 defects.append({"type": "open", "wire_id": wid, "endpoints": [ea, eb], "detail": trace})
-            elif connected is True or (res_ohm is not None and res_ohm <= threshold_ohm):
+            elif res_ohm is not None and res_ohm <= threshold_ohm:
                 verdict = "pass"
                 actual_desc = "导通正常" + (f" (R={res_ohm} Ω ≤ {threshold_ohm} Ω)" if res_ohm is not None else "")
                 trace = "符合预期连接"
             else:
                 verdict = "untested"
-                actual_desc = "实测值缺失（未填写通断结论或阻值）"
+                actual_desc = "实测阻值缺失"
                 trace = f"{wid} ({ea} ↔ {eb}) 缺少有效实测结果，不得判合格"
 
         continuity_results.append({
@@ -315,16 +348,29 @@ def evaluate_test_plan(graph, records=None):
     )
     total_untested = cont_counts["untested"] + iso_counts["untested"]
 
+    missing_identity = data_origin == "field_measured" and not all(
+        (rec or {}).get(k) for k in ("plan_id", "operator", "instrument", "timestamp")
+    )
     if total_fails > 0:
         overall = "fail"
-    elif total_untested > 0 or not continuity_results:
+    elif total_untested > 0 or not continuity_results or missing_identity:
         overall = "incomplete"
     else:
         overall = "pass"
 
+    label = OVERALL_LABELS[overall]
+    if stale:
+        label = "记录已失效 · 工程或来源发生变化，请重新测试"
+    elif data_origin == "constructed_demo":
+        label = {"pass": "构造验证通过", "fail": "构造验证发现缺陷", "incomplete": "构造验证未完成"}[overall] + "（非实物验收）"
+    elif missing_identity and not total_fails and not total_untested:
+        label = "未完成 · 请使用当前工程的实测模板并填写人员、仪表和时间"
+
     return {
+        "plan_id": binding, "stale": stale,
+        "field_accepted": data_origin == "field_measured" and overall == "pass",
         "overall_status": overall,
-        "overall_label": OVERALL_LABELS[overall],
+        "overall_label": label,
         "data_origin": data_origin,
         "data_origin_label": DATA_ORIGINS[data_origin],
         "continuity_threshold_ohm": threshold_ohm,

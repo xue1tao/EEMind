@@ -103,6 +103,7 @@
     },
     "test_records": {
       "data_origin": "constructed_demo",
+      "plan_id": "c21d073e9202bdbb4ecad1cb2ba6a1a9ea7a97469a4f9b9474ea4f41a6665291",
       "operator": "EEMind 离线验证样例",
       "instrument": "构造通断验证数据（非实物实测）",
       "timestamp": "2026-12-28 18:00",

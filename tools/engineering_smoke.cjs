@@ -100,8 +100,16 @@ async function run() {
 
     // 8. P7.13 Testing & Acceptance (pass, untested, open, short, miswire)
     await click('[data-eng-tab="testing"]');
-    await el('#engBody:has-text("验收合格")').waitFor();
+    await el('#engBody:has-text("构造验证通过")').waitFor();
     assert.match(await el('#engBody').innerText(), /构造验证数据/);
+    await el('#tstOrigin').selectOption('field_measured');
+    await el('#engBody:has-text("未测不得判合格")').waitFor();
+    assert.equal(await el('[data-tst-res]').first().inputValue(),'');
+    assert.equal(await el('#tstIsoDone').isChecked(),false);
+    await el('[data-tst-mode]').first().selectOption('pass');
+    await click('#tstEval');
+    await el('[data-tst-mode]').first().evaluate(e => e.value);
+    await el('#tstPresetUntested').waitFor();
     await click('#tstPresetUntested');
     await el('#engBody:has-text("未测不得判合格")').waitFor();
     await click('#tstPresetOpen');

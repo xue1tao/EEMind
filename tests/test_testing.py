@@ -9,7 +9,7 @@ import unittest
 
 from eemind.contracts import read_json
 from eemind.review import review
-from eemind.testing import evaluate_test_plan, export_test_package
+from eemind.testing import build_test_template, evaluate_test_plan, export_test_package
 from eemind.topology import build
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +97,42 @@ class TestingAcceptanceTests(unittest.TestCase):
         self.assertEqual(mw_def["type"], "miswire")
         self.assertEqual(mw_def["endpoints"], ["main/J1/2", "comm/J1/3", "comm/J1/2"])
 
+    def test_template_missing_measurements_and_stale_plan(self):
+        g = _graph()
+        record = build_test_template(g)
+        self.assertEqual(evaluate_test_plan(g, record)["overall_status"], "incomplete")
+        record.update(isolation_tested=True, operator="QA", instrument="DMM", timestamp="2026-12-28 18:30")
+        for wire in record["continuity"].values():
+            wire.update(status="measured", connected=True)
+        self.assertFalse(evaluate_test_plan(g, record)["field_accepted"])
+        for wire in record["continuity"].values():
+            wire["resistance_ohm"] = 1
+        self.assertTrue(evaluate_test_plan(g, record)["field_accepted"])
+        record["continuity"]["W01"]["resistance_ohm"] = 1.00004
+        self.assertEqual(evaluate_test_plan(g, record)["overall_status"], "fail")
+        record["continuity"]["W01"]["resistance_ohm"] = 1
+        g["wires"].reverse()
+        report = evaluate_test_plan(g, record)
+        self.assertTrue(report["stale"])
+        self.assertEqual(report["overall_status"], "incomplete")
+
+    def test_source_and_invalid_references(self):
+        g = _graph()
+        base = dict(data_origin="constructed_demo", isolation_tested=True, continuity={
+            f"W{i:02d}": dict(status="measured", connected=True, resistance_ohm=0.12)
+            for i in range(1, 5)})
+        demo = evaluate_test_plan(g, base)
+        self.assertFalse(demo["field_accepted"])
+        self.assertNotIn("已实测通过", demo["overall_label"])
+        for origin in ("field_measured", "expected_only"):
+            self.assertEqual(evaluate_test_plan(g, dict(base, data_origin=origin))["overall_status"], "incomplete")
+        for patch in (dict(data_origin=None), dict(isolation_tested="false"),
+                      dict(continuity={"W01": {"connected":"false"}}),
+                      dict(shorts=[["main/J1/1", "missing"]]),
+                      dict(miswires=[dict(wire_id="W99", actual_b="main/J1/3")])):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                evaluate_test_plan(g, dict(base, **patch))
+
     def test_export_and_cli_strict_exit_codes(self):
         g = _graph()
         with tempfile.TemporaryDirectory() as tmp:
@@ -112,6 +148,8 @@ class TestingAcceptanceTests(unittest.TestCase):
             # Measured PASS -> strict exit 0 & export readback
             rec_ok = {
                 "data_origin": "field_measured",
+                **build_test_template(g),
+                "timestamp": "2026-12-28 12:00",
                 "operator": "Tester A",
                 "instrument": "Fluke 87V",
                 "isolation_tested": True,
