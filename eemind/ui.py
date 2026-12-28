@@ -21,6 +21,8 @@ ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript
           "mating.js": ("mating.js", "text/javascript"),
           "engineering.js": ("engineering.js", "text/javascript"),
           "engineering.css": ("engineering.css", "text/css"),
+          "intelligence.js": ("intelligence.js", "text/javascript"),
+          "intelligence.css": ("intelligence.css", "text/css"),
           "importer.js": ("importer.js", "text/javascript"),
           "evidence.js": ("evidence.js", "text/javascript"),
           "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),

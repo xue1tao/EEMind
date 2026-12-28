@@ -13,6 +13,10 @@ export function openImport({api,dialog,close,readFile,select,example}) {
         <button id="usePCB">PCB 实采示例</button>
         <button id="useMating">防误插示例</button>
         <button id="useP7E2E">P7 全流程示例</button>
+        <button id="useP8E2E">P8 全流程示例</button>
+        <button id="useP8Normal">P8 正常案例</button>
+        <button id="useP8Conflict">P8 冲突案例</button>
+        <button id="useP8Incomplete">P8 缺资料案例</button>
       </div>
       <label>数据来源<select id="mode"><option value="offline">离线网表快照</option><option value="eda">嘉立创客户端</option></select></label>
       <label id="snapField">网表快照 · boards.json<input type="file" accept=".json" id="snap">
@@ -90,6 +94,10 @@ export function openImport({api,dialog,close,readFile,select,example}) {
     $('usePCB').hidden=$('useLayout').hidden;
     $('useMating').hidden=$('useLayout').hidden;
     $('useP7E2E').hidden=$('useLayout').hidden;
+    $('useP8E2E').hidden=$('useLayout').hidden;
+    $('useP8Normal').hidden=$('useLayout').hidden;
+    $('useP8Conflict').hidden=$('useLayout').hidden;
+    $('useP8Incomplete').hidden=$('useLayout').hidden;
     if(!draft.value && !$('system').files.length){status.hidden=true;return;}
     show('正在检查清单结构…');
     timer=setTimeout(()=>{
@@ -122,13 +130,19 @@ export function openImport({api,dialog,close,readFile,select,example}) {
   $('usePCB').onclick=()=>loadExample('pcb-layout');
   $('useMating').onclick=()=>loadExample('mating-layout');
   $('useP7E2E').onclick=()=>loadExample('p7-e2e-harness');
+  $('useP8E2E').onclick=()=>loadExample('p8-e2e-workbench');
+  $('useP8Normal').onclick=()=>loadExample('p8-normal');
+  $('useP8Conflict').onclick=()=>loadExample('p8-conflict');
+  $('useP8Incomplete').onclick=()=>loadExample('p8-incomplete');
   async function loadExample(id){
     const version=++revision;
     try{
       const data=await api('template',{case:id});
       if(!live() || version!==revision)return;
       const titles={'debug-layout':'双排调试口 · 缺针示例','pcb-layout':'PCB 实采 · 模拟线束',
-        'mating-layout':'防误插 · 镜像错位示例','p7-e2e-harness':'P7 全流程 · 三板线束示例'};
+        'mating-layout':'防误插 · 镜像错位示例','p7-e2e-harness':'P7 全流程 · 三板线束示例',
+        'p8-e2e-workbench':'P8 全流程 · 智能审查与修复示例','p8-normal':'P8 正常路径示例',
+        'p8-conflict':'P8 冲突拦截示例','p8-incomplete':'P8 缺资料待确认示例'};
       sample={...data,name:titles[id] || id+'-副本'};
       $('builtIn').hidden=false;
       $('mode').value='offline';

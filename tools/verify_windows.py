@@ -167,6 +167,19 @@ def verify(package, temp):
     bad["harness"]["test_records"]["isolation_tested"] = "false"
     case.write_text(json.dumps(bad), encoding="utf8")
     run(1, "testplan", *bad_args)
+
+    # P8.1–P8.6 portable CLI checks (normal=0, conflict=2, incomplete=3, offline ask=0, repair=0)
+    p8 = root / "examples/p8"
+    for mode in ("recognize", "powertree", "diagnose"):
+        export(0, mode, "--system", p8 / "p8-normal.json", "--strict")
+    for mode in ("recognize", "datasheet", "powertree", "diagnose"):
+        export(2, mode, "--system", p8 / "p8-conflict.json", "--strict")
+        export(3, mode, "--system", p8 / "p8-incomplete.json", "--strict")
+    ask_dir = export(0, "ask", "--system", p8 / "p8-conflict.json", "--query", "有哪些故障？")
+    require(read(ask_dir / "assistant_reply.json")["actual_adapter"] == "offline_rule", "Expected offline_rule")
+    rep_dir = export(0, "repair", "--system", p8 / "p8-e2e-workbench.json", "--apply", "--confirm")
+    require((rep_dir / "repaired_system.json").is_file(), "Missing P8.6 repaired copy")
+    require(read(rep_dir / "repair_diff.json")["original_untouched"] is True, "Original touched flag invalid")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen()

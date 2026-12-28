@@ -7,6 +7,7 @@ import {openElectrical} from './electrical.js';
 import {createHarnessEditor} from './harness.js';
 import {renderFaces} from './layout.js';
 import {openEngineering} from './engineering.js';
+import {openIntelligence} from './intelligence.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -31,6 +32,7 @@ const paths = {
   cable:'M4 6h5v4H4zm11 8h5v4h-5zM9 8h3a3 3 0 0 1 3 3v5',
   blueprint:'M4 4h16v16H4zM8 8h8M8 12h5M8 16h8M15 12h1',
   layers:'M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5M3 18l9 5 9-5',
+  spark:'M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z',
   sun:'M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   moon:'M20 14.5A8.5 8.5 0 1 1 9.5 4a6.7 6.7 0 0 0 10.5 10.5z',
   check:'M5 12l5 5L20 6', error:'M12 7v6m0 4v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
@@ -202,6 +204,8 @@ function review(item, source, prepared=null, preparedMeta=null) {
     $('comparison').replaceChildren();
     $('engineering').hidden=true;
     $('engineering').replaceChildren();
+    $('intelligence').hidden=true;
+    $('intelligence').replaceChildren();
     $('content').hidden=false;
     nav(); render();
     window.scrollTo(0,0);
@@ -386,6 +390,51 @@ $('engineeringBtn').onclick = () => {
         name: baseName + ' · 工程副本 ' + copy
       };
       return review(item, 'offline', saved, {kind: 'harness'});
+    }
+  });
+};
+$('intelligenceBtn').onclick = () => {
+  if (!active()) return;
+  openIntelligence({
+    api, icon, say, active, getCurrent: () => current,
+    onClose: () => render(),
+    onSaved: async (saved, suffix = 'P8 副本') => {
+      const baseName = current.baseName || current.name;
+      const copy = 1 + cases.filter(c => c.baseName === baseName).length;
+      const item = {
+        custom: true,
+        system: saved.system,
+        snapshots: saved.snapshots,
+        source: 'offline',
+        projects: current.projects,
+        tag: 'P8 副本',
+        constraints,
+        wizard: current.wizard,
+        baseName,
+        name: `${baseName} · ${suffix} ${copy}`
+      };
+      await review(item, 'offline', saved, {kind: 'harness'});
+      $('content').hidden = true;
+      $('intelligence').hidden = false;
+    },
+    onUndo: async undone => {
+      const baseName = current.baseName || current.name;
+      const copy = 1 + cases.filter(c => c.baseName === baseName).length;
+      const item = {
+        custom: true,
+        system: undone.system,
+        snapshots: undone.snapshots,
+        source: 'offline',
+        projects: current.projects,
+        tag: 'P8 撤销副本',
+        constraints,
+        wizard: current.wizard,
+        baseName,
+        name: `${baseName} · 撤销恢复 ${copy}`
+      };
+      await review(item, 'offline', undone, {kind: 'harness'});
+      $('content').hidden = true;
+      $('intelligence').hidden = false;
     }
   });
 };
@@ -615,6 +664,7 @@ function render() {
   $('designMode').disabled=after || !multiBoard;
   $('assemblyBtn').disabled=designing || !data.wires.length;
   $('engineeringBtn').disabled=designing;
+  $('intelligenceBtn').disabled=designing;
   $('scope').disabled=after || designing;
   $('properties').disabled=after || designing;
   $('solve').disabled=after || designing || (!ports() && !constraints);
