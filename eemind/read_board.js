@@ -18,6 +18,7 @@ if (sheets.length !== 1 || !sheets[0].page?.length)
   throw Error("Expected one schematic with at least one page");
 const sheet = sheets[0];
 const pageRefs = Object.create(null);
+const footprints = Object.create(null);
 for (const page of sheet.page) {
   const tab = await ui.openDocument(page.uuid);
   if (!tab || !await ui.waitForDocumentReady(tab, 20000)) throw Error("Page unavailable " + page.name);
@@ -27,10 +28,14 @@ for (const page of sheet.page) {
   const refs = parts.map(p => p.getState_Designator());
   if (refs.some(ref => !ref || ref.includes("?"))) throw Error("Unassigned part on " + page.name);
   pageRefs[page.name] = refs.sort();
+  for (const part of parts) {
+    const fp = part.getState_Footprint();
+    if (fp?.uuid) footprints[part.getState_Designator()] = {uuid:fp.uuid, name:fp.name};
+  }
 }
 const netlist = JSON.parse(await eda.sch_Netlist.getNetlist("JLCEDA"));
 if (netlist.projectId !== project.uuid || !netlist.components) throw Error("Netlist mismatch");
 const drc = await eda.sch_Drc.check(true, false, true);
 if (!Array.isArray(drc)) throw Error("Missing DRC");
 return {name:project.friendlyName, schematic:sheet.name, pages:sheet.page.map(p=>p.name),
-        pageRefs, netlist, drc};
+        pageRefs, netlist, drc, footprints};

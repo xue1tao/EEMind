@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from secrets import token_hex
 
-from .capture import capture
+from .capture import capture, connector_options
 from .bridge import available_projects
 from .prepare import compact_draft, compact_snapshots
 from .electrical import revise
@@ -172,7 +172,7 @@ class Workbench:
                 raise ValueError("请核对并确认本次读取的嘉立创工程")
             if not set(names).issubset(self.catalog(request)):
                 raise ValueError("本地工程列表已变化，请重新选择工程")
-            snapshots, _ = capture(self.config, names, phase=7)
+            snapshots, _ = capture(self.config, names, phase=7, **connector_options(spec))
         else:
             snapshots = self._wizard_data(request)
         graph, compact = compact_draft(spec, snapshots)
@@ -195,7 +195,7 @@ class Workbench:
         if source == "eda":
             if request.get("confirmed") != names:
                 raise ValueError("请先核对并确认将要读取的嘉立创工程名")
-            snapshots, folder = capture(self.config, names, phase=5)
+            snapshots, folder = capture(self.config, names, phase=5, **connector_options(spec))
         elif source == "offline":
             snapshots = (read_json(EXAMPLES / "boards.json") if "case" in request
                          else _input(request.get("snapshots"), "网表快照"))

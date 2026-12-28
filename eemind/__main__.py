@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .bridge import Bridge, locate_project
 from .netlist import pins_for, check_connections
-from .capture import capture
+from .capture import capture, connector_options
 from .topology import build, projects
 from .report import write_report
 from .contracts import read_constraints, read_json
@@ -25,7 +25,8 @@ def analyze(args):
     names = projects(spec)
     constraints = read_constraints(args.constraints) if args.mode == "solve" else None
     if args.from_eda:
-        snapshots, output = capture(args.config, names, phase=4 if args.mode == "solve" else 2)
+        snapshots, output = capture(args.config, names, phase=4 if args.mode == "solve" else 2,
+                                    **connector_options(spec))
     else:
         path = args.snapshots or args.system.with_name("boards.json")
         snapshots = read_json(path)
@@ -119,7 +120,7 @@ def prepare(args):
     from .prepare import draft, export_draft, from_netlists
     spec = draft(args.project, args.connector)
     if args.from_eda:
-        snapshots, _ = capture(args.config, projects(spec), phase=7)
+        snapshots, _ = capture(args.config, projects(spec), phase=7, **connector_options(spec))
     elif args.netlist:
         snapshots = from_netlists(spec, args.netlist)
         print("独立网表无法核实工程身份、图页和 DRC，请核对文件与板卡的对应关系。")
