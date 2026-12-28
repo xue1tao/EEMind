@@ -15,11 +15,14 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let routeData = null;
   let routeDraft = structuredClone(active().graph.harness?.routing || {});
   let routeExport = null;
+  let dwgData = null;
+  let procDraft = structuredClone(active().graph.harness?.process || {});
 
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
     {id: 'ampacity', code: 'P7.9', label: '载流与压降'},
     {id: 'routing', code: 'P7.10', label: '长度与空间规划'},
+    {id: 'drawing', code: 'P7.11', label: '专业线束工程图'},
   ];
 
   function fileUrl(res, file) { return `/files/${res.id}/${file}`; }
@@ -80,6 +83,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       if (tab === 'selection') await loadSelection(false);
       else if (tab === 'ampacity') await loadAmpacity(false);
       else if (tab === 'routing') await loadRouting(false);
+      else if (tab === 'drawing') await loadDrawing();
     } catch (e) {
       $('engBody').innerHTML = `<div class="engNotice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
@@ -630,6 +634,118 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     $('rtSaveCopy').onclick = async () => {
       collectRouteDraft();
       await saveHarnessPatch({routing: routeDraft}, '已将空间规划与人工确认值写入新工程副本');
+    };
+  }
+
+  async function loadDrawing() {
+    const cleanProc = Object.keys(procDraft).length ? procDraft : null;
+    dwgData = await api('drawing', {id: active().id, process: cleanProc});
+    renderDrawing();
+  }
+
+  function renderDrawing() {
+    const m = dwgData.drawing;
+    const tb = m.title_block;
+    const noticeCls = m.drawing_status === 'confirmed' ? 'ok' : m.drawing_status === 'error' ? 'err' : 'warn';
+    const noticeText = m.drawing_status === 'confirmed'
+      ? '工程图全部工艺与审查项已核对，可直接打印或另存 PDF'
+      : m.drawing_status === 'error'
+      ? `存在 ${m.review_summary.errors} 项审查冲突，本图仅用于定位排错`
+      : `存在 ${m.unconfirmed_items.length} 项工艺或审查待确认，缺少工艺依据处已标为「待确认」`;
+
+    const brRows = m.branches.map(b => `<tr>
+      <td class="code"><strong>${esc(b.branch_id)}</strong></td>
+      <td class="code">${esc(b.port_a)} ↔ ${esc(b.port_b)}</td>
+      <td class="code">${esc(b.wire_ids.join(', '))}</td>
+      <td class="code">${b.direct_mate ? '直接对插 · 不裁线' : (b.effective_mm !== null ? b.effective_mm + ' mm' : '待确认')}</td>
+      <td>${b.waypoint_ids.length ? esc(b.waypoint_ids.join(' → ')) : '<span class="engMuted">直连</span>'}</td>
+    </tr>`).join('');
+
+    const portRows = Object.values(m.ports).map(p => `<tr>
+      <td class="code"><strong>${esc(p.port)}</strong></td>
+      <td>${esc(p.view_label)}</td>
+      <td class="code">${esc(p.housing_part)}</td>
+      <td class="code">${esc(p.terminal_part)}</td>
+      <td class="${p.strip_confirmed ? 'code' : 'engMuted'}">${esc(p.strip_mm)}</td>
+      <td>${esc(p.strip_basis)}</td>
+    </tr>`).join('');
+
+    const unconfHtml = m.unconfirmed_items.length
+      ? `<div class="engCard"><div class="bar"><b>${icon('error')}待确认工艺清单（${m.unconfirmed_items.length} 项）</b></div>
+         <div class="engPad"><ul class="engReasons" style="font-size:13px;color:var(--amber)">${m.unconfirmed_items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`
+      : '';
+
+    $('engBody').innerHTML = `
+      <div class="engNotice ${noticeCls}">
+        <strong>${esc(noticeText)}</strong>
+        <span>图号 <code>${esc(tb.drawing_no)}</code> · 版本 <code>${esc(tb.revision)}</code></span>
+      </div>
+      <div class="engCard">
+        <div class="bar">
+          <b>${icon('blueprint')}图纸标题栏与加工工艺依据</b>
+          <div class="barActions">
+            <button id="dwgRefresh">更新工程图</button>
+            <button id="dwgSaveCopy" class="primary">保存工艺副本</button>
+            <a class="primary" style="padding:0 14px;min-height:36px;border-radius:9px" target="_blank" rel="noopener"
+              href="${fileUrl(dwgData, 'drawing.html')}">${icon('external')}打开可打印工程图 (HTML / PDF)</a>
+          </div>
+        </div>
+        <div class="engPad engGrid2">
+          <label class="engField">图号<input type="text" id="prNo" value="${esc(procDraft.drawing_no || '')}" placeholder="如 DWG-EEMIND-001"></label>
+          <label class="engField">版本<input type="text" id="prRev" value="${esc(procDraft.revision || '')}" placeholder="如 Rev. A"></label>
+          <label class="engField">图名<input type="text" id="prTitle" value="${esc(procDraft.title || '')}" placeholder="如 主控-通信多分支线束工程图"></label>
+          <label class="engField">编制人<input type="text" id="prAuthor" value="${esc(procDraft.author || '')}" placeholder="留空标为待确认"></label>
+          <label class="engField">长度公差依据<input type="text" id="prTol" value="${esc(procDraft.length_tolerance || '')}" placeholder="如 ±5 mm (IPC/WHMA-A-620 Class 2)"></label>
+          <label class="engField">护套与绑扎工艺<input type="text" id="prSleeve" value="${esc(procDraft.sleeve_spec || '')}" placeholder="如 Ø6mm 阻燃波纹管 + 端头热缩管"></label>
+          <label class="engField">线号标识工艺<input type="text" id="prLabel" value="${esc(procDraft.label_spec || '')}" placeholder="如 热缩线号管，距壳体 25mm"></label>
+          <label class="engField">压接检验标准<input type="text" id="prCrimp" value="${esc(procDraft.crimp_standard || '')}" placeholder="如 IPC/WHMA-A-620 压接拉力抽检"></label>
+        </div>
+        <div class="engDownloads">
+          <span class="engMuted">已输出至 ${esc(dwgData.directory)}</span>
+          <a target="_blank" rel="noopener" href="${fileUrl(dwgData, 'drawing.html')}">${icon('external')}打开可打印工程图 <code>drawing.html</code></a>
+          <a target="_blank" rel="noopener" href="${fileUrl(dwgData, 'drawing.json')}">${icon('download')}下载结构化图纸数据 <code>drawing.json</code></a>
+        </div>
+      </div>
+      ${unconfHtml}
+      <div class="engCard">
+        <div class="bar"><b>${icon('route')}分支尺寸汇总（${m.branches.length} 个分支 · ${m.wires.length} 条连接）</b></div>
+        <div class="tablewrap">
+          <table><thead><tr><th>分支号</th><th>两端连接器</th><th>包含线号</th><th>分支裁线长度</th><th>路径点</th></tr></thead>
+          <tbody>${brRows}</tbody></table>
+        </div>
+      </div>
+      <div class="engCard">
+        <div class="bar"><b>${icon('board')}连接器视向、端子与剥线长度核对表</b></div>
+        <div class="tablewrap">
+          <table><thead><tr><th>端口</th><th>观察方向</th><th>壳体型号</th><th>压接端子</th><th>剥线长度</th><th>工艺依据</th></tr></thead>
+          <tbody>${portRows}</tbody></table>
+        </div>
+      </div>
+    `;
+
+    function collectProcDraft() {
+      const fields = [
+        ['prNo', 'drawing_no'], ['prRev', 'revision'], ['prTitle', 'title'], ['prAuthor', 'author'],
+        ['prTol', 'length_tolerance'], ['prSleeve', 'sleeve_spec'], ['prLabel', 'label_spec'], ['prCrimp', 'crimp_standard'],
+      ];
+      const next = {};
+      if (procDraft.strip_overrides) next.strip_overrides = procDraft.strip_overrides;
+      if (procDraft.notes) next.notes = procDraft.notes;
+      for (const [id, key] of fields) {
+        const v = $(id).value.trim();
+        if (v) next[key] = v;
+      }
+      procDraft = next;
+    }
+
+    $('dwgRefresh').onclick = async () => {
+      collectProcDraft();
+      await loadDrawing();
+      say('已按最新工艺说明重新生成可打印线束工程图');
+    };
+    $('dwgSaveCopy').onclick = async () => {
+      collectProcDraft();
+      await saveHarnessPatch({process: procDraft}, '已将图纸与工艺说明写入新工程副本');
     };
   }
 

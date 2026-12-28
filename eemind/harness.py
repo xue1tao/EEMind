@@ -10,7 +10,7 @@ from .layout import check_binding, validate_layout
 from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity", "routing"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity", "routing", "process"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -110,6 +110,10 @@ def validate_harness_structure(harness):
     if "routing" in harness and harness["routing"] is not None:
         from .routing import validate_routing
         routing = validate_routing(harness["routing"], _port_key)
+    process = None
+    if "process" in harness and harness["process"] is not None:
+        from .drawing import validate_process
+        process = validate_process(harness["process"], _port_key)
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -140,6 +144,8 @@ def validate_harness_structure(harness):
         out["ampacity"] = ampacity
     if routing:
         out["routing"] = routing
+    if process:
+        out["process"] = process
     return out
 
 
@@ -183,6 +189,11 @@ def attach_harness(pins, links, harness):
             if _port_key(port_name) not in ports:
                 raise ValueError(f"harness.routing.ports 引用了未知连接器 {port_name!r}")
         result["routing"] = parsed["routing"]
+    if parsed.get("process"):
+        for port_name in parsed["process"].get("strip_overrides", {}):
+            if _port_key(port_name) not in ports:
+                raise ValueError(f"harness.process.strip_overrides 引用了未知连接器 {port_name!r}")
+        result["process"] = parsed["process"]
     return result
 
 
@@ -205,6 +216,8 @@ def clean_harness(harness):
         out["ampacity"] = harness["ampacity"]
     if harness.get("routing"):
         out["routing"] = harness["routing"]
+    if harness.get("process"):
+        out["process"] = harness["process"]
     return out or None
 
 

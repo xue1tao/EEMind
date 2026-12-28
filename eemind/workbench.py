@@ -16,6 +16,7 @@ from .catalog import catalog_summary
 from .selection import analyze_selection, export_selection
 from .ampacity import analyze_ampacity, export_ampacity
 from .routing import analyze_routing, export_routing
+from .drawing import export_drawing
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -48,7 +49,7 @@ CASES = [
 FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
          "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
          "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv",
-         "routing.json", "routing.csv")
+         "routing.json", "routing.csv", "drawing.html", "drawing.json")
 
 
 def _input(text, name):
@@ -355,6 +356,28 @@ class Workbench:
             report = export_routing(folder, graph)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), routing=report)
         return {"routing": analyze_routing(graph)}
+
+    def drawing(self, request):
+        """Generate P7.11 printable multi-branch harness engineering drawing."""
+        base = self._get(request.get("id"))
+        spec = dict(base.spec)
+        if "process" in request:
+            harness = dict(spec.get("harness") or {})
+            if request["process"] is None:
+                harness.pop("process", None)
+            else:
+                harness["process"] = request["process"]
+            if harness:
+                spec["harness"] = harness
+            else:
+                spec.pop("harness", None)
+        views = request.get("views")
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        folder = base.directory / datetime.now().strftime("drawing-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        model = export_drawing(folder, graph, views)
+        return dict(self._save(Session(spec, base.snapshots, folder, base.source)), drawing=model)
 
     def solve(self, request):
         original = self._get(request.get("id"))
