@@ -23,6 +23,7 @@ from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions
 from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
 from .diagnose import diagnose as run_diagnose, export_diagnosis
+from .assistant import ask_assistant, export_assistant_reply, list_adapters
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -63,7 +64,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "recognition.json", "recognition.csv", "recognition.html",
          "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
          "power_tree.json", "power_tree.csv", "power_tree.html",
-         "diagnosis.json", "diagnosis.csv", "diagnosis.html")
+         "diagnosis.json", "diagnosis.csv", "diagnosis.html",
+         "assistant_reply.json", "assistant_reply.html")
 
 
 def _input(text, name):
@@ -496,6 +498,35 @@ class Workbench:
             report = export_diagnosis(folder, graph, spec, base.snapshots)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), diagnosis=report)
         return {"diagnosis": run_diagnose(graph, spec, base.snapshots)}
+
+    def assistant(self, request):
+        """Run P8.5 optional multi-model assistant (strictly read-only; secrets never stored)."""
+        base = self._get(request.get("id"))
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("action") == "adapters":
+            return {"adapters": list_adapters()}
+        reply = ask_assistant(
+            graph,
+            request.get("query") or "总结当前工程审查与诊断结果",
+            spec=base.spec,
+            snapshots=base.snapshots,
+            enabled=bool(request.get("enabled", False)),
+            adapter=request.get("adapter") or "offline_rule",
+            allow_external_upload=bool(request.get("allow_external_upload", False)),
+            api_key=request.get("api_key"),
+            endpoint=request.get("endpoint"),
+            model=request.get("model"),
+            timeout_s=float(request.get("timeout_s", 10.0)),
+            external_text=request.get("external_text"),
+        )
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("ask-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            export_assistant_reply(folder, reply)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)),
+                        reply=reply, adapters=list_adapters())
+        return {"reply": reply, "adapters": list_adapters()}
 
     def solve(self, request):
         original = self._get(request.get("id"))

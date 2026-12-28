@@ -24,6 +24,7 @@ from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets
 from .powertree import analyze_power_tree, export_power_tree
 from .diagnose import diagnose as run_diagnose, export_diagnosis
+from .assistant import ask_assistant, export_assistant_reply
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -44,10 +45,31 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose", "ask": "ask"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"):
             output.mkdir(parents=True)
+    if args.mode == "ask":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        reply = ask_assistant(
+            graph, args.query or "总结当前工程审查与诊断结果",
+            spec=spec, snapshots=snapshots,
+            enabled=args.enable_ai,
+            adapter=args.adapter,
+            allow_external_upload=args.allow_upload,
+            endpoint=args.endpoint,
+            model=args.model,
+            timeout_s=args.timeout,
+        )
+        output.mkdir(parents=True, exist_ok=True)
+        export_assistant_reply(output, reply)
+        print("Assistant:", (output / "assistant_reply.json").resolve())
+        print("Report:", (output / "assistant_reply.html").resolve())
+        print("Mode:", reply["mode"], "actual:", reply["actual_adapter"],
+              "kind:", reply["execution_kind"], "fallback:", reply["fallback_used"])
+        print("Answer:", reply["result"]["answer"])
+        return 0
     if args.mode == "diagnose":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -346,7 +368,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -360,6 +382,13 @@ def main():
     parser.add_argument("--records", type=Path, help="Measured continuity/miswire records JSON for testplan")
     parser.add_argument("--datasheet", type=Path, help="Structured datasheet excerpt JSON for datasheet mode")
     parser.add_argument("--decisions", type=Path, help="Per-candidate accept/reject decisions JSON for datasheet mode")
+    parser.add_argument("--query", type=str, help="Natural language question for ask mode")
+    parser.add_argument("--adapter", type=str, default="offline_rule", help="Adapter name for ask mode")
+    parser.add_argument("--enable-ai", action="store_true", help="Explicitly opt into model adapter for ask mode")
+    parser.add_argument("--allow-upload", action="store_true", help="Explicitly authorize uploading sanitized summary to external API")
+    parser.add_argument("--endpoint", type=str, help="Optional custom endpoint URL for ask mode")
+    parser.add_argument("--model", type=str, help="Optional model identifier for ask mode")
+    parser.add_argument("--timeout", type=float, default=10.0, help="HTTP timeout in seconds for ask mode")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -417,7 +446,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)
