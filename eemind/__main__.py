@@ -14,6 +14,7 @@ from .review import review
 from .solver import solve
 from .solution import export_solution
 from .assembly import export_assembly
+from .selection import analyze_selection, export_selection
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -33,10 +34,30 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode != "assembly":
+        if args.mode not in ("assembly", "select"):
             output.mkdir(parents=True)
+    if args.mode == "select":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        report = analyze_selection(graph)
+        if args.strict:
+            if report["counts"]["incompatible"]:
+                print(f"严格模式拒绝：存在 {report['counts']['incompatible']} 个不兼容连接器选型。")
+                return 2
+            if report["counts"]["insufficient"] or report["counts"]["candidate"] or not report["ports"]:
+                print(
+                    f"严格模式拒绝：存在 {report['counts']['insufficient']} 个资料不足、"
+                    f"{report['counts']['candidate']} 个候选未核实项。"
+                )
+                return 3
+        output.mkdir(parents=True, exist_ok=True)
+        export_selection(output, graph)
+        print("Selection:", (output / "selection.json").resolve())
+        print("BOM:", (output / "bom_draft.csv").resolve())
+        print("Status:", report["status"], "ports:", len(report["ports"]), "bom_items:", len(report["bom"]))
+        return 0
     if args.mode == "assembly":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -148,7 +169,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -216,7 +237,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly"):
+    if args.mode in ("topology", "solve", "assembly", "select"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)

@@ -19,6 +19,8 @@ ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript
           "harness.css": ("harness.css", "text/css"),
           "layout.js": ("layout.js", "text/javascript"), "layout.css": ("layout.css", "text/css"),
           "mating.js": ("mating.js", "text/javascript"),
+          "engineering.js": ("engineering.js", "text/javascript"),
+          "engineering.css": ("engineering.css", "text/css"),
           "importer.js": ("importer.js", "text/javascript"),
           "evidence.js": ("evidence.js", "text/javascript"),
           "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),
@@ -97,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/electrical": self.server.workspace.electrical,
                   "/api/harness": self.server.workspace.harness,
                   "/api/assembly": self.server.workspace.assembly,
+                  "/api/select": self.server.workspace.select,
                   "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}

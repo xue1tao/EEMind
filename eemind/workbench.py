@@ -12,6 +12,8 @@ from .prepare import compact_draft, compact_snapshots
 from .electrical import revise
 from .harness import revise_harness
 from .assembly import export_assembly, render_assembly
+from .catalog import catalog_summary
+from .selection import analyze_selection, export_selection
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -43,7 +45,7 @@ CASES = [
 ]
 FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
          "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
-         "before.html", "before.json")
+         "before.html", "before.json", "selection.json", "bom_draft.csv")
 
 
 def _input(text, name):
@@ -280,6 +282,30 @@ class Workbench:
         folder.mkdir()
         summary = export_assembly(folder, graph, views)
         return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), summary=summary)
+
+    def select(self, request):
+        """Run P7.8 connector & wire selection and optional draft BOM export."""
+        base = self._get(request.get("id"))
+        spec = dict(base.spec)
+        if "selection" in request:
+            harness = dict(spec.get("harness") or {})
+            if request["selection"] is None:
+                harness.pop("selection", None)
+            else:
+                harness["selection"] = request["selection"]
+            if harness:
+                spec["harness"] = harness
+            else:
+                spec.pop("harness", None)
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("select-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_selection(folder, graph)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)),
+                        selection=report, catalog=catalog_summary())
+        return {"selection": analyze_selection(graph), "catalog": catalog_summary()}
 
     def solve(self, request):
         original = self._get(request.get("id"))

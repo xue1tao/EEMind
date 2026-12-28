@@ -10,7 +10,7 @@ from .layout import check_binding, validate_layout
 from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts", "mates"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -90,7 +90,7 @@ def validate_harness_structure(harness):
         raise ValueError("harness 必须是 JSON 对象")
     extra = set(harness) - HARNESS_FIELDS
     if extra:
-        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 views、wires、layouts 和 mates")
+        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 {sorted(HARNESS_FIELDS)}")
     mates = validate_mates(harness.get("mates", []), _port_key)
     layouts = harness.get("layouts", {})
     if not isinstance(layouts, dict):
@@ -98,6 +98,10 @@ def validate_harness_structure(harness):
     for port, layout in layouts.items():
         _port_key(port)
         validate_layout(layout, port)
+    selection = None
+    if "selection" in harness and harness["selection"] is not None:
+        from .selection import validate_selection
+        selection = validate_selection(harness["selection"], _port_key)
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -121,7 +125,10 @@ def validate_harness_structure(harness):
                 raise ValueError(f"harness.wires 存在重复的导线记录 {record['endpoints']}")
             seen.add(wk)
             wires.append(record)
-    return {"views": views, "wires": wires, "layouts": layouts, "mates": mates}
+    out = {"views": views, "wires": wires, "layouts": layouts, "mates": mates}
+    if selection:
+        out["selection"] = selection
+    return out
 
 
 def attach_harness(pins, links, harness):
@@ -139,6 +146,10 @@ def attach_harness(pins, links, harness):
     for port_name in parsed["views"]:
         if _port_key(port_name) not in ports:
             raise ValueError(f"harness.views 引用了未知连接器 {port_name!r}")
+    if parsed.get("selection"):
+        for port_name in parsed["selection"].get("ports", {}):
+            if _port_key(port_name) not in ports:
+                raise ValueError(f"harness.selection 引用了未知连接器 {port_name!r}")
     wire_map = {wire_key(w): w for w in links}
     bound = []
     for record in parsed["wires"]:
@@ -151,6 +162,8 @@ def attach_harness(pins, links, harness):
         result["mates"] = parsed["mates"]
     if parsed["layouts"]:
         result["layouts"] = dict(sorted(parsed["layouts"].items()))
+    if parsed.get("selection"):
+        result["selection"] = parsed["selection"]
     return result
 
 
@@ -167,6 +180,8 @@ def clean_harness(harness):
         out["views"] = dict(sorted(harness["views"].items()))
     if harness.get("wires"):
         out["wires"] = harness["wires"]
+    if harness.get("selection"):
+        out["selection"] = harness["selection"]
     return out or None
 
 

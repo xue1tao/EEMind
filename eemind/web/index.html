@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/electrical.css">
 <link rel="stylesheet" href="/harness.css">
 <link rel="stylesheet" href="/layout.css">
+<link rel="stylesheet" href="/engineering.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -38,6 +39,7 @@
     <div id="notice" role="alert" hidden></div>
     <div id="empty">正在载入工程…</div>
     <div id="comparison" hidden></div>
+    <div id="engineering" hidden></div>
     <div id="content" hidden>
       <div class="heading">
         <div><div class="title"><h1 id="name"></h1><span id="tag"></span><button id="editHarness" hidden>编辑线束</button></div><div class="metaRow"><div id="meta"></div><div id="healthStrip"></div></div></div>
@@ -55,6 +57,7 @@
           <div id="pairs"></div><div class="grow"></div>
           <button id="designMode" class="plain" data-icon="cable">线束设计</button>
           <button id="assemblyBtn" class="plain" data-icon="blueprint">装配图</button>
+          <button id="engineeringBtn" class="plain" data-icon="layers">工程套件</button>
           <button id="properties" class="plain" data-icon="bolt">电气属性</button>
           <button id="scope" class="plain" data-icon="settings">求解约束</button>
           <div id="tools">
