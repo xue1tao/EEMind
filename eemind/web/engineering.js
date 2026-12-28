@@ -669,7 +669,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       <td class="code"><strong>${esc(b.branch_id)}</strong></td>
       <td class="code">${esc(b.port_a)} ↔ ${esc(b.port_b)}</td>
       <td class="code">${esc(b.wire_ids.join(', '))}</td>
-      <td class="code">${b.direct_mate ? '直接对插 · 不裁线' : (b.effective_mm !== null ? b.effective_mm + ' mm' : '待确认')}</td>
+      <td class="code">${esc(b.length_label)}</td>
       <td>${b.waypoint_ids.length ? esc(b.waypoint_ids.join(' → ')) : '<span class="engMuted">直连</span>'}</td>
     </tr>`).join('');
 

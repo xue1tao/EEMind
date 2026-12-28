@@ -93,6 +93,15 @@ class DrawingTests(unittest.TestCase):
             self.assertIn("背视 · 进线面", html)
             self.assertIn("SXH-001T-P0.6", html)
 
+    def test_mixed_manual_lengths_have_no_shared_dimension(self):
+        spec = read_json(EXAMPLES / "p7-e2e-harness.json")
+        html, model = render_drawing(_make_graph(spec, read_json(EXAMPLES / "p7-e2e-boards.json")))
+        br = model["branches"][0]
+        self.assertIsNone(br["effective_mm"])
+        self.assertEqual(br["wire_lengths_mm"]["W02"], 420)
+        self.assertIn("W02 420.0 mm", html.split("</svg>")[0])
+        self.assertIn("W04 354.5 mm", br["length_label"])
+
     def test_cli_strict_blocks_conflict_and_unconfirmed(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)

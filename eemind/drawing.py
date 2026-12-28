@@ -220,6 +220,7 @@ def build_drawing_model(graph, views_override=None):
             "port_b": bkey[1],
             "direct_mate": is_direct,
             "wire_ids": [],
+            "wire_lengths_mm": {},
             "path_mm": rinfo.get("path_mm"),
             "margin_mm": rinfo.get("margin_mm"),
             "cut_mm": rinfo.get("cut_mm"),
@@ -227,8 +228,24 @@ def build_drawing_model(graph, views_override=None):
             "waypoint_ids": rinfo.get("waypoint_ids") or [],
         })
         br["wire_ids"].append(wid)
-        if br["effective_mm"] is None and cut_mm is not None:
-            br["effective_mm"] = cut_mm
+        br["wire_lengths_mm"][wid] = cut_mm
+
+    for br in branches_map.values():
+        lengths = br["wire_lengths_mm"]
+        br["mixed_lengths"] = len(set(lengths.values())) > 1
+        if br["mixed_lengths"]:
+            br["effective_mm"] = None
+            br["length_label"] = " · ".join(
+                f"{wid} {mm} mm" if mm is not None else f"{wid} 待确认" for wid, mm in lengths.items()
+            )
+        elif br["direct_mate"]:
+            br["length_label"] = "直接对插 · 不裁线"
+        elif br["effective_mm"] is None:
+            br["length_label"] = "L = 待确认"
+        else:
+            br["length_label"] = f"L = {br['effective_mm']} mm"
+            if br["path_mm"] is not None and br["effective_mm"] == br["cut_mm"]:
+                br["length_label"] += f" (路径 {br['path_mm']} + 预留 {br['margin_mm']})"
 
     # Deduplicate unconfirmed items while preserving order
     dedup_unconfirmed = list(dict.fromkeys(unconfirmed))
@@ -263,6 +280,9 @@ def build_drawing_model(graph, views_override=None):
 def _branch_schematic_svg(model):
     """Draw a clean multi-branch engineering harness diagram with trunk, breakouts, dimensions, and wrapped labels."""
     branches = model["branches"]
+    if len(branches) > 4:
+        return "\n".join(_branch_schematic_svg(dict(model, branches=branches[i:i+4]))
+                         for i in range(0, len(branches), 4))
     ports = model["ports"]
     # Pick hub port (highest branch degree) on the left; all connected branches fan out cleanly on the right!
     degree = defaultdict(int)
@@ -295,16 +315,16 @@ def _branch_schematic_svg(model):
         out.append(f'<line x1="{junc_x}" y1="{branch_ys[0]:.1f}" x2="{junc_x}" y2="{branch_ys[-1]:.1f}" '
                    f'stroke="#17314a" stroke-width="6" stroke-linecap="round"/>')
         out.append(f'<circle cx="{junc_x}" cy="{trunk_y:.1f}" r="8" fill="#1d4ed8" stroke="#ffffff" stroke-width="2"/>')
-        out.append(f'<text x="{junc_x}" y="{branch_ys[0] - 18:.1f}" text-anchor="middle" fill="#17314a" '
-                   f'font-size="11.5" font-weight="700" font-family="Consolas,monospace">主干分支点 JNC-01</text>')
+        out.append(f'<text x="{junc_x}" y="{branch_ys[0] - 63:.1f}" text-anchor="middle" fill="#17314a" '
+                   f'font-size="11.5" font-weight="700" font-family="Consolas,monospace">主干分支点 JNC-01 · 束线示意，非电气短接</text>')
 
     # Draw each branch leg + dimension line + right connector callout
-    left_ports_seen = set()
+    left_ports_seen = {}
     for i, br in enumerate(branches):
         y = branch_ys[i]
         pa, pb = br["port_a"], br["port_b"]
         left_p, right_p = (pa, pb) if pa == hub_port else ((pb, pa) if pb == hub_port else (pa, pb))
-        left_ports_seen.add(left_p)
+        left_ports_seen.setdefault(left_p, []).append(y)
         rp = ports[right_p]
         is_direct = br["direct_mate"]
 
@@ -320,14 +340,23 @@ def _branch_schematic_svg(model):
         dim_y = y - 22
         out.append(f'<line x1="{junc_x + 14}" y1="{dim_y:.1f}" x2="{right_x - 14}" y2="{dim_y:.1f}" '
                    f'stroke="#1d4ed8" stroke-width="1.2" marker-start="url(#arr)" marker-end="url(#arr)"/>')
-        len_lbl = "直接对插 · 不裁线" if is_direct else (
-            f"L = {br['effective_mm']} mm" + (f" (路径 {br['path_mm']} + 预留 {br['margin_mm']})" if br.get("path_mm") is not None else "")
-            if br.get("effective_mm") is not None else "L = 待确认"
-        )
+        len_lbl = br["length_label"]
+        if len(len_lbl) > 80:
+            len_lbl = "多种裁线长度 · 详见逐线明细表"
         mid_x = (junc_x + right_x) / 2
-        out.append(f'<rect x="{mid_x - 125:.1f}" y="{dim_y - 11:.1f}" width="250" height="20" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>')
-        out.append(f'<text x="{mid_x:.1f}" y="{dim_y + 3:.1f}" text-anchor="middle" fill="#1e40af" '
-                   f'font-size="11" font-weight="700" font-family="Consolas,monospace">{escape(len_lbl[:38])}</text>')
+        if br["mixed_lengths"] and " · " in len_lbl and len(len_lbl) > 41:
+            parts = len_lbl.split(" · ")
+            split = (len(parts) + 1) // 2
+            lines = [" · ".join(parts[:split]), " · ".join(parts[split:])]
+            if any(len(line) > 42 for line in lines):
+                lines = ["多种裁线长度 · 详见逐线明细表"]
+        else:
+            lines = _wrap_text(len_lbl, width=41, max_lines=2)
+        out.append(f'<rect x="{mid_x - 142:.1f}" y="{dim_y - 11:.1f}" width="284" height="20" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>')
+        for li, line in enumerate(lines):
+            ly = dim_y + 3 + (li + 1 - len(lines)) * 16
+            out.append(f'<text x="{mid_x:.1f}" y="{ly:.1f}" text-anchor="middle" fill="#1e40af" '
+                       f'font-size="11" font-weight="700" font-family="Consolas,monospace">{escape(line)}</text>')
 
         # Wire IDs + branch label below branch leg
         wids = ", ".join(br["wire_ids"])
@@ -341,7 +370,7 @@ def _branch_schematic_svg(model):
         out.append(f'<rect x="{right_x}" y="{box_y:.1f}" width="{right_w}" height="84" rx="8" fill="#f8fafc" stroke="#1e3a5f" stroke-width="1.5"/>')
         out.append(f'<rect x="{right_x}" y="{box_y:.1f}" width="{right_w}" height="24" rx="8" fill="#17314a"/>')
         out.append(f'<rect x="{right_x}" y="{box_y + 16:.1f}" width="{right_w}" height="8" fill="#17314a"/>')
-        out.append(f'<text x="{right_x + 10}" y="{box_y + 16:.1f}" fill="#ffffff" font-size="12.5" font-weight="700" font-family="Consolas,monospace">{escape(right_p)}</text>')
+        out.append(f'<text x="{right_x + 10}" y="{box_y + 16:.1f}" fill="#ffffff" font-size="12.5" font-weight="700" font-family="Consolas,monospace">{escape(_wrap_text(right_p, 20, 1)[0])}</text>')
         out.append(f'<text x="{right_x + right_w - 10}" y="{box_y + 16:.1f}" text-anchor="end" fill="#93c5fd" font-size="10.5">{escape(rp["view_label"])}</text>')
         detail_lines = _wrap_text(f"壳体: {rp['housing_part']} | 端子: {rp['terminal_part']}", width=34, max_lines=2)
         for li, dl in enumerate(detail_lines):
@@ -350,16 +379,15 @@ def _branch_schematic_svg(model):
                    f'font-size="11" font-weight="600">剥线: {escape(rp["strip_mm"][:30])}</text>')
 
     # Draw left hub connector(s) connected to junction
-    left_list = sorted(left_ports_seen)
-    for idx_l, lp_id in enumerate(left_list):
+    for lp_id, positions in left_ports_seen.items():
         lp = ports[lp_id]
-        ly = trunk_y if len(left_list) == 1 else (top_pad + idx_l * row_h + 42)
+        ly = trunk_y if len(left_ports_seen) == 1 else positions[0]
         out.append(f'<line x1="{hub_x + hub_w}" y1="{ly:.1f}" x2="{junc_x}" y2="{ly:.1f}" stroke="#17314a" stroke-width="5"/>')
         box_y = ly - 44
         out.append(f'<rect x="{hub_x}" y="{box_y:.1f}" width="{hub_w}" height="88" rx="8" fill="#f8fafc" stroke="#1e3a5f" stroke-width="1.6"/>')
         out.append(f'<rect x="{hub_x}" y="{box_y:.1f}" width="{hub_w}" height="24" rx="8" fill="#17314a"/>')
         out.append(f'<rect x="{hub_x}" y="{box_y + 16:.1f}" width="{hub_w}" height="8" fill="#17314a"/>')
-        out.append(f'<text x="{hub_x + 10}" y="{box_y + 16:.1f}" fill="#ffffff" font-size="12.5" font-weight="700" font-family="Consolas,monospace">{escape(lp_id)}</text>')
+        out.append(f'<text x="{hub_x + 10}" y="{box_y + 16:.1f}" fill="#ffffff" font-size="12.5" font-weight="700" font-family="Consolas,monospace">{escape(_wrap_text(lp_id, 17, 1)[0])}</text>')
         out.append(f'<text x="{hub_x + hub_w - 10}" y="{box_y + 16:.1f}" text-anchor="end" fill="#93c5fd" font-size="10.5">{escape(lp["view_label"])}</text>')
         for li, dl in enumerate(_wrap_text(f"壳体: {lp['housing_part']} | 端子: {lp['terminal_part']}", width=29, max_lines=2)):
             out.append(f'<text x="{hub_x + 10}" y="{box_y + 42 + li * 14:.1f}" fill="#1e293b" font-size="11">{escape(dl)}</text>')
@@ -477,7 +505,14 @@ tr{{break-inside:avoid}}
 .tb-brand{{background:#16304b;color:#fff;font-weight:700;font-size:15px;letter-spacing:1px}}
 @media print{{
   body{{background:#fff}}main{{padding:0;max-width:none}}.sheet{{border:none;box-shadow:none;padding:0}}
-  .dwg-wrap{{overflow:visible}}.dwg-svg{{min-width:0}}
+  .dwg-wrap{{overflow:visible}}.dwg-svg{{min-width:0;break-inside:avoid}}
+  .port-grid{{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}}
+  .port-card,.titleblock{{overflow-wrap:anywhere}}
+  .port-head,.port-body{{font-size:11px;padding:5px 7px}}
+  .wire-title{{break-before:page}}
+  th,td{{padding:4px 6px}}table{{font-size:11.5px}}
+  .finish{{break-inside:avoid}} .finish h2,.titleblock{{margin-top:10px}}
+  .sub{{font-size:10px}}
   .swatch,.port-head,.tb-brand,.banner{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   h2{{break-after:avoid}}
 }}
@@ -489,13 +524,13 @@ tr{{break-inside:avoid}}
 {unconfirmed_html}
 <h2>2. 连接器观察方向、壳体、端子与剥线工艺</h2>
 <div class="port-grid">{''.join(port_cards)}</div>
-<h2>3. 逐根线号、端子、剥线与裁线明细表</h2>
+<h2 class="wire-title">3. 逐根线号、端子、剥线与裁线明细表</h2>
 <table><thead><tr>
   <th>线号</th><th>端 A（板/位号/针）</th><th>端 A 端子与剥线</th>
   <th>端 B（板/位号/针）</th><th>端 B 端子与剥线</th>
   <th>线色</th><th>线径</th><th>裁线长度与来源</th><th>备注</th><th>审查</th>
 </tr></thead><tbody>{''.join(wire_rows)}</tbody></table>
-<h2>4. 加工与检验说明</h2>
+<section class="finish"><h2>4. 加工与检验说明</h2>
 <ol class="notes">{''.join(f'<li>{escape(n)}</li>' for n in notes_list)}</ol>
 <div class="titleblock"><table>
   <tr><td class="tb-brand" rowspan="2">EEMind 工程图</td>
@@ -505,8 +540,8 @@ tr{{break-inside:avoid}}
       <td><b>编制</b><div>{escape(tb['author'])}</div></td></tr>
   <tr><td colspan="2"><b>图名</b><div>{escape(tb['title'])}</div></td>
       <td><b>分支 / 导线数</b><div class="mono">{len(model['branches'])} 分支 · {len(model['wires'])} 条连接</div></td>
-      <td><b>状态</b><div>{'已核对' if st == 'confirmed' else '冲突禁止生产' if st == 'error' else '待确认'}</div></td></tr>
-</table></div>
+      <td><b>状态</b><div>{'草稿' if model.get('draft') else '已核对' if st == 'confirmed' else '冲突禁止生产' if st == 'error' else '待确认'}</div></td></tr>
+</table></div></section>
 </div></main></html>"""
 
 
