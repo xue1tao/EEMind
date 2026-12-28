@@ -19,6 +19,7 @@ from .routing import analyze_routing, export_routing
 from .drawing import export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
+from .recognition import recognize_interfaces, export_recognition
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -55,7 +56,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "procurement_bom.csv", "cut_list.csv", "crimp_table.csv", "wire_labels.csv",
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
-         "test_plan.json", "test_report.html")
+         "test_plan.json", "test_report.html",
+         "recognition.json", "recognition.csv", "recognition.html")
 
 
 def _input(text, name):
@@ -401,6 +403,18 @@ class Workbench:
             report = export_test_package(folder, graph, records)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), testplan=report)
         return {"testplan": evaluate_test_plan(graph, records)}
+
+    def recognize(self, request):
+        """Run P8.1 intelligent interface recognition and optional export."""
+        base = self._get(request.get("id"))
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("recognize-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_recognition(folder, graph, base.snapshots)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), recognition=report)
+        return {"recognition": recognize_interfaces(graph, base.snapshots)}
 
     def solve(self, request):
         original = self._get(request.get("id"))
