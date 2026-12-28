@@ -231,12 +231,41 @@ def clean_harness(harness):
     return out or None
 
 
+def _reindex_engineering(parsed, previous, wires):
+    """Keep positional overrides only for the same physical endpoint pair."""
+    if not previous or previous == wires:
+        return
+    by_pair = {wire_key(w): f"W{i:02d}" for i, w in enumerate(wires, 1)}
+    ids = {f"W{i:02d}": by_pair[wire_key(w)] for i, w in enumerate(previous, 1)
+           if wire_key(w) in by_pair}
+    for section, key in (("ampacity", "wires"), ("routing", "manual_lengths")):
+        config = parsed.get(section, {})
+        if key not in config:
+            continue
+        remapped = {}
+        for old, entry in config[key].items():
+            if old not in ids:
+                continue
+            if section == "ampacity" and "return_wire" in entry:
+                # Never silently redirect a deleted return path to a new wire.
+                entry["return_wire"] = ids.get(entry["return_wire"], "UNRESOLVED")
+            remapped[ids[old]] = entry
+        if remapped:
+            config[key] = remapped
+        else:
+            config.pop(key)
+    records = parsed.get("test_records")
+    if records and not records.get("plan_id"):
+        records["plan_id"] = "unbound-before-rewire"
+
+
 def sync_harness(spec, new_wires, mapping=None, *, keep_specs=True):
     """Return a copy of spec with updated wires and harmonized harness metadata."""
     updated = dict(spec, wires=new_wires)
     if "harness" not in spec:
         return updated
     parsed = validate_harness_structure(spec["harness"])
+    _reindex_engineering(parsed, spec.get("wires"), new_wires)
     if not keep_specs:
         # Used during solver search or cross-revision reuse trials.
         trimmed = clean_harness({**parsed, "wires": []})
@@ -293,6 +322,7 @@ def revise_harness(spec, snapshots, wires, harness=None):
         draft.pop("harness", None)
     else:
         parsed = validate_harness_structure(harness)
+        _reindex_engineering(parsed, spec.get("wires"), cleaned_wires)
         trimmed = clean_harness(parsed)
         if trimmed:
             draft["harness"] = trimmed

@@ -49,6 +49,21 @@ class P7EndToEndTests(unittest.TestCase):
         self.assertEqual(w2_after["manual_mm"], 420.0)
         self.assertEqual(w2_after["status"], "manual_short")
 
+    def test_edit_preserves_settings_and_reindexes_wire_overrides(self):
+        from eemind.harness import revise_harness, sync_harness
+        spec = read_json(E2E_SPEC)
+        snapshots = read_json(EXAMPLES / "boards.json")
+        edited = json.loads(json.dumps(spec["harness"]))
+        edited["wires"][0]["gauge"] = "24 AWG"
+        saved, graph = revise_harness(spec, snapshots, spec["wires"], edited)
+        for key in ("selection", "ampacity", "routing", "process", "test_records"):
+            self.assertIn(key, saved["harness"])
+        self.assertTrue(evaluate_test_plan(graph)["stale"])
+        reverse = sync_harness(spec, spec["wires"][::-1])
+        self.assertEqual(reverse["harness"]["routing"]["manual_lengths"], {"W05":420})
+        self.assertEqual(reverse["harness"]["ampacity"]["wires"]["W03"]["return_wire"], "W06")
+        self.assertTrue(evaluate_test_plan(build(reverse, snapshots))["stale"])
+
     def test_exception_blocking_across_selection_manufacturing_and_testing(self):
         spec = read_json(E2E_SPEC)
         snaps = read_json(EXAMPLES / "boards.json")

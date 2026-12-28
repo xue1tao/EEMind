@@ -7,8 +7,9 @@ const validLength = n => Number.isFinite(n) && n >= 0.01 && n <= 100000;
 const GAUGES = ['28 AWG', '26 AWG', '24 AWG', '22 AWG', '20 AWG', '18 AWG', '0.3 mm²', '0.5 mm²', '1.0 mm²'];
 const STATUS_TEXT = {error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 
-function cloneState({wires, views, specs, layouts, mates}) {
+function cloneState({wires, views, specs, layouts, mates, engineering}) {
   return {
+    engineering, // immutable configuration shared by undo/redo snapshots
     wires: wires.map(([a, b]) => [[...a], [...b]]),
     views: {...views},
     layouts: {...layouts}, // layout records are replaced, never mutated by the editor
@@ -31,7 +32,7 @@ function serializeState(state) {
     if (rec.note) item.note = rec.note;
     if (Object.keys(item).length > 1) specList.push(item);
   }
-  const harness = {};
+  const harness = {...state.engineering};
   if (state.mates.length) harness.mates = state.mates;
   if (Object.keys(state.layouts).length) harness.layouts = Object.fromEntries(Object.entries(state.layouts).sort());
   if (Object.keys(views).length) harness.views = views;
@@ -158,7 +159,8 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
         endpoints: item.endpoints.map(ep => [...ep])
       });
     }
-    return cloneState({wires:graph.wires, views, specs, layouts:graph.harness?.layouts, mates:graph.harness?.mates});
+    const {views: originalViews, wires: originalSpecs, layouts, mates, ...engineering} = graph.harness || {};
+    return cloneState({wires:graph.wires, views, specs, layouts, mates, engineering});
   }
 
   function validateLocalSpecs() {

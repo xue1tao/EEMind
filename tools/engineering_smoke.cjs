@@ -129,6 +129,22 @@ async function run() {
     assert.ok(overflow <= 1, 'Mobile horizontal overflow: ' + overflow);
     await shot('p7-mobile-dark');
 
+    await page.setViewportSize({width:1440,height:1000});
+    await click('#engBack');
+    await click('#designMode');
+    await el('.wire-handle[data-design-wire]').first().click();
+    await el('#hdGauge').fill('24 AWG');
+    await click('#hdSave:enabled');
+    await el('#harnessBar').waitFor({state:'hidden'});
+    await el('#busy').waitFor({state:'hidden'});
+    await click('#exports');
+    const pending = page.waitForEvent('download');
+    await click('a.export[href$="/system.json"]');
+    const saved = JSON.parse(fs.readFileSync(await (await pending).path(),'utf8'));
+    for (const key of ['selection','ampacity','routing','process','test_records']) {
+      assert.ok(saved.harness[key], 'Missing ' + key + ' after gauge edit');
+    }
+    assert.equal(saved.harness.routing.manual_lengths.W02,420);
     assert.deepEqual(errors, []);
     console.log('PASS: P7.8–P7.13 engineering suite, parameter cascade, release gate, fault presets, dark theme and mobile');
   } catch (e) {
