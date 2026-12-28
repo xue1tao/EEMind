@@ -469,6 +469,10 @@ footer{{margin-top:22px;color:#5d7086;font-size:12.5px}}
 @media print{{
   body{{background:#fff}}main{{padding:0}}header{{background:#fff;color:#142d46;border:2px solid #142d46}}
   header b,header .meta{{color:#3b5268}}.card{{break-inside:avoid;overflow:visible}}.asm-svg{{min-width:0}}
+  main{{overflow-wrap:anywhere}}.port-grid{{display:block}}.svg-wrap{{overflow:visible}}
+  h2{{break-after:avoid}}tr{{break-inside:avoid}}
+  table{{font-size:12px}}th,td{{padding:6px 4px;white-space:normal}}
+  .badge{{white-space:normal}}.swatch{{print-color-adjust:exact}}
 }}
 </style>
 <main>

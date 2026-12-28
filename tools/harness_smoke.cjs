@@ -188,12 +188,18 @@ async function run() {
     assert.match(asmHtml, /22 AWG/);
     assert.match(asmHtml, /150 mm/);
     assert.match(asmHtml, /comm\/J1 · 背视 · 进线面/);
+    const asmPage = await browser.newPage({viewport: {width: 716, height: 1020}});
+    await asmPage.emulateMedia({media:'print'});
+    await asmPage.goto(asmUrl);
+    assert.ok(await asmPage.evaluate(() => document.body.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll('table')].every(t => t.scrollWidth <= t.parentNode.clientWidth + 1)),
+      'Printable cut list must fit within the page including its review status column');
     if (process.env.EEMIND_SCREENSHOTS === '1') {
-      const asmPage = await browser.newPage({viewport: {width: 1280, height: 1100}});
-      await asmPage.goto(asmUrl);
+      await asmPage.emulateMedia({media:'screen'});
+      await asmPage.setViewportSize({width:1280,height:1100});
       await asmPage.screenshot({path: path.join(__dirname, '../artifacts/harness-ui/assembly.png'), fullPage: true});
-      await asmPage.close();
     }
+    await asmPage.close();
     await click('#close');
 
     const parsed = JSON.parse(savedSystem);
