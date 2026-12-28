@@ -19,6 +19,7 @@ def capture(config, names, *, phase=2, connectors=None):
     if not targets:
         raise ValueError("No boards requested")
     bridge = Bridge(next(iter(targets.values()))[0], phase=phase)
+    print("采集不保存设计。客户端打开工程时可能更新 .eprj3 文件。")
     bridge.probe()
     results = {}
     for name, (_, project) in targets.items():

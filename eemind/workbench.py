@@ -177,7 +177,9 @@ class Workbench:
         else:
             snapshots = self._wizard_data(request)
         graph, compact = compact_draft(spec, snapshots)
-        return {"snapshots": compact, "boards": [
+        summaries = {port: {k: value[k] for k in ("status", "source", "side", "rows", "cols", "message")
+                            if k in value} for port, value in graph.get("layout_candidates", {}).items()}
+        return {"snapshots": compact, "pad_summary": summaries, "boards": [
             {field: b[field] for field in ("id", "project", "selected", "drc_count")}
             for b in graph["boards"]]}
 

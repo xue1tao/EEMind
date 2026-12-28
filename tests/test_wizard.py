@@ -58,6 +58,18 @@ class WizardTests(unittest.TestCase):
         self.assertFalse(self.app.sessions)
         capture.assert_not_called()
 
+    def test_pcb_summary_and_fallback_before_wiring(self):
+        template = self.app.template({"case": "pcb-layout"})
+        snapshots = json.loads(template["snapshots"])
+        snapshots["EEMind-PCB-Check"]["geometry"]["J2"]["rotation_deg"] = 45
+        response = self.app.inspect_boards(dict(source="offline", snapshots=json.dumps(snapshots),
+                                                boards=json.loads(template["system"])["boards"]))
+        self.assertEqual(response["pad_summary"]["A/J1"],
+                         dict(source="pcb", side="top", rows=4, cols=1, status="candidate"))
+        self.assertEqual(response["pad_summary"]["B/J2"]["status"], "manual")
+        self.assertNotIn("pads", response["pad_summary"]["B/J2"])
+        self.assertFalse(self.app.sessions)
+
     def test_invalid_snapshot_and_ids(self):
         for text in ("{}", '{"x":{},"x":{}}', '{"x":{"name":"y"}}'):
             with self.assertRaises(ValueError):

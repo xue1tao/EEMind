@@ -139,7 +139,7 @@ function select(item, source=item.source || 'offline') {
   if(source==='eda') {
     dialog('从嘉立创客户端读取',`<p>请确认以下本地工程与清单一致。工作台将通过 lceda-pro 只读采集，每个工程只打开一次。</p>
       <ul>${[...new Set(item.projects)].map(n=>`<li><code>${esc(n)}</code></li>`).join('')}</ul>
-      <p>读取可能需要几分钟。仅关闭本次创建的会话，请保持终端运行。</p>`,'确认读取',()=>{ close(); return review(item,source); });
+      <p>读取网表、焊盘和原理图 DRC，不保存设计。客户端打开工程时可能更新 .eprj3 文件。仅关闭本次创建的会话，请保持终端运行。</p>`,'确认读取',()=>{ close(); return review(item,source); });
   } else review(item,source);
 }
 function review(item, source, prepared=null, preparedMeta=null) {
@@ -222,7 +222,7 @@ $('source').onclick=()=>{
   dialog('选择数据来源',`<p>切换来源后会重新审查当前清单。</p>
     <button id="local" class="option" ${current.custom&&!current.snapshots?'disabled':''}>${icon('database')}离线网表快照</button>
     <button id="live" class="option">${icon('monitor')}嘉立创 EDA 专业版客户端</button>
-    <p class="hint">客户端模式按清单中的工程名读取本机网表，不改写工程。没有快照时，请重新导入带快照的清单。</p>`);
+    <p class="hint">客户端模式按清单中的工程名读取本机网表和焊盘。没有快照时，请重新导入带快照的清单。</p>`);
   $('local').onclick=()=>{close();select(current,'offline');};
   $('live').onclick=()=>{close();select(current,'eda');};
 };

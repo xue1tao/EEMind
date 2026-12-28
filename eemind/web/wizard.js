@@ -70,7 +70,7 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
         if(source!=='eda')return inspect();
         screen(0,`<h3>确认只读采集 · ${boards.length} 个工程</h3>
           <ul>${boards.map(b=>`<li>${esc(b.project)} · ${esc(b.id)}</li>`).join('')}</ul>
-          <p>将通过 lceda-pro 逐个读取网表、图页和 DRC。可能需要几分钟，请保持客户端和工作台运行。只关闭本次创建的会话。</p>`,
+          <p>将通过 lceda-pro 逐个读取网表、图页、焊盘和原理图 DRC，不保存设计。客户端打开工程时可能更新 .eprj3 文件。请保持客户端和工作台运行。只关闭本次创建的会话。</p>`,
           '确认读取',inspect,()=>projects(true));
       });
     pane.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
@@ -140,6 +140,10 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
           <small>${esc(board.id)} · DRC ${board.drc_count??'未知'}</small>
           ${board.selected.map((ref,j)=>{
             const part=snap.netlist.components[ref], pins=Object.values(part.pinInfoMap);
+            const pads=preview.pad_summary?.[portId([board.id,ref])];
+            const origin=pads?.source==='library'?'工程库':pads?.side==='bottom'?'PCB 底层':'PCB 顶层';
+            const summary=pads?.status==='candidate'?
+              `${origin} · ${pads.rows} 行 × ${pads.cols} 列 · 待核对`:pads?.message;
             const page=Object.entries(snap.pageRefs||{}).find(([,refs])=>refs.includes(ref))?.[0]||
               (snap.pages?.length===1?snap.pages[0]:'图页未知');
             const used=ep=>ep[0]===board.id && ep[1]===ref;
@@ -149,7 +153,8 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
             return `<label><input type="checkbox" data-port="${i}" value="${j}"
               ${spec.boards[i].connectors.includes(ref)?'checked':''} ${locked?'disabled':''}>
               <span><b>${esc(ref)}</b> · ${esc(page)} · ${pins.length} 针
-              <small>${esc(pins.slice(0,5).map(p=>p.net||'未接').join(' / '))}${pins.length>5?' …':''}</small></span></label>`;
+              <small>${esc(pins.slice(0,5).map(p=>p.net||'未接').join(' / '))}${pins.length>5?' …':''}</small>
+              ${summary?`<small>${esc(summary)}</small>`:''}</span></label>`;
           }).join('')}</section>`;
       }).join('')}</div>`,'编辑线束',async()=>{
       const missing=spec.boards.find(b=>!b.connectors.length);
