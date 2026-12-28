@@ -50,7 +50,7 @@
 .p8Downloads{display:flex;flex-wrap:wrap;gap:8px;padding:11px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
 .p8Downloads a{padding:5px 11px;border:1px solid var(--blue-border);border-radius:8px;background:var(--surface);font-size:12.5px}
 
-.p8SvgWrap{padding:12px;background:var(--canvas-bg);overflow-x:auto;border-bottom:1px solid var(--line)}
+.p8SvgWrap{padding:12px;background:var(--surface-2);overflow-x:auto;border-bottom:1px solid var(--line)}
 .p8SvgWrap svg{display:block;max-width:100%;height:auto;min-width:520px}
 
 .p8DiagCard{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm)}

@@ -745,11 +745,18 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 backfeed_evidence.append(msg)
                 add_finding("error", "PT-BACKFEED", did, msg)
 
-        # Primary source capacity budget check (converters checked above)
+        # Supply capacity budget check (single primary source or single incoming converter)
         primary_sources = [f for f in feeds if f["kind"] == "source"]
         supply_limit_ma = None
         margin_ma = None
-        if len(primary_sources) == 1 and not ev["in_cycle"]:
+        if len(feeds) == 1 and feeds[0]["kind"] == "converter" and not ev["in_cycle"]:
+            conv_feed = feeds[0]
+            supply_limit_ma = conv_feed.get("max_current_ma")
+            if supply_limit_ma is None and conv_feed.get("max_power_mw") is not None and dom["nominal_v"]:
+                supply_limit_ma = conv_feed["max_power_mw"] / dom["nominal_v"]
+            if supply_limit_ma is not None and ev["total_current_ma"] is not None:
+                margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
+        elif len(primary_sources) == 1 and not ev["in_cycle"]:
             src = primary_sources[0]
             supply_limit_ma = src.get("max_current_ma")
             if supply_limit_ma is None and src.get("max_power_mw") is not None and dom["nominal_v"]:
@@ -873,23 +880,24 @@ def render_power_tree_svg(report):
     for d in doms:
         by_col[depth[d["id"]]].append(d)
 
-    col_w, row_h = 280, 128
+    col_w, row_h = 390, 134
     max_col = max(by_col) if by_col else 0
     max_rows = max(len(v) for v in by_col.values()) if by_col else 1
-    width = max(720, (max_col + 1) * col_w + 60)
-    height = max(180, max_rows * row_h + 60)
+    width = max(760, (max_col + 1) * col_w + 40)
+    height = max(170, max_rows * row_h + 50)
 
     pos = {}
     parts = [f'<svg class="ptSvg" viewBox="0 0 {width} {height}" role="img" aria-label="跨板电源树拓扑图">']
-    parts.append('<defs><marker id="ptArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L8 5L0 9z" fill="#475569"/></marker></defs>')
+    parts.append('<defs><marker id="ptArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L8 5L0 9z" fill="#64748b"/></marker></defs>')
 
     for col, items in sorted(by_col.items()):
         for r_i, d in enumerate(items):
-            x = 30 + col * col_w
-            y = 30 + r_i * row_h
+            x = 24 + col * col_w
+            y = 26 + r_i * row_h
             pos[d["id"]] = (x, y)
 
     # Edges (converters)
+    edge_labels = []
     for c in convs:
         if c["input_domain"] not in pos or c["output_domain"] not in pos:
             continue
@@ -898,11 +906,12 @@ def render_power_tree_svg(report):
         sx, sy = x1 + 216, y1 + 46
         ex, ey = x2, y2 + 46
         mx = (sx + ex) / 2
+        my = (sy + ey) / 2
         stroke = "#dc2626" if c["issues"] else "#2563eb"
         parts.append(f'<path d="M{sx} {sy} C{mx} {sy} {mx} {ey} {ex} {ey}" fill="none" stroke="{stroke}" stroke-width="2.4" marker-end="url(#ptArr)"/>')
         eff_txt = f"η={round(c['efficiency']*100,1)}%" if c["efficiency"] is not None else "η=缺"
         lbl = f"{c['id']} ({c['topology']}) {eff_txt}"
-        parts.append(f'<text x="{mx}" y="{(sy+ey)/2 - 6}" text-anchor="middle" font-size="11" fill="{stroke}" font-family="Consolas,monospace">{escape(lbl)}</text>')
+        edge_labels.append((mx, my, stroke, lbl))
 
     # Domain boxes
     colors = {
@@ -921,6 +930,12 @@ def render_power_tree_svg(report):
         parts.append(f'<text x="{x+10}" y="{y+39}" font-size="11" fill="#1e293b">{escape(d["label"][:28])}</text>')
         parts.append(f'<text x="{x+10}" y="{y+58}" font-size="11" fill="#334155" font-family="Consolas,monospace">{escape(itxt)} / {escape(ltxt)}</text>')
         parts.append(f'<text x="{x+10}" y="{y+77}" font-size="10.5" fill="#475569">直接 {d["direct_load_ma"]} mA · 下游折算 {d["downstream_reflected_ma"]} mA</text>')
+
+    # Draw converter labels on top layer with crisp pill background for readability in both light & dark themes
+    for mx, my, stroke, lbl in edge_labels:
+        pw = max(112, len(lbl) * 6.8 + 16)
+        parts.append(f'<rect x="{mx - pw/2:.1f}" y="{my - 26:.1f}" width="{pw:.1f}" height="20" rx="6" fill="#ffffff" stroke="{stroke}" stroke-width="1.2"/>')
+        parts.append(f'<text x="{mx}" y="{my - 12:.1f}" text-anchor="middle" font-size="11" font-weight="600" fill="{stroke}" font-family="Consolas,monospace">{escape(lbl)}</text>')
 
     parts.append("</svg>")
     return "".join(parts)
