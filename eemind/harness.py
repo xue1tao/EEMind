@@ -42,9 +42,9 @@ def _endpoint(ep, path):
 
 
 def _port_key(name):
-    if not isinstance(name, str) or name.count("/") != 1:
+    if not isinstance(name, str) or "/" not in name:
         raise ValueError(f"harness.views 键 {name!r} 需要 '板卡实例/连接器位号' 格式")
-    board, ref = name.split("/")
+    board, ref = name.split("/", 1)
     if not board.strip() or not ref.strip() or board != board.strip() or ref != ref.strip():
         raise ValueError(f"harness.views 键 {name!r} 含有空白或空名称")
     return board, ref
@@ -74,8 +74,8 @@ def _wire_record(item, index):
         value = item["length_mm"]
         if type(value) is bool or not (type(value) is int or (type(value) is float and isfinite(value))):
             raise ValueError(f"harness.wires[{index}].length_mm 需要正数（单位 mm）")
-        if value <= 0 or value > 100000:
-            raise ValueError(f"harness.wires[{index}].length_mm 需在 (0, 100000] 范围内")
+        if value < 0.01 or value > 100000:
+            raise ValueError(f"harness.wires[{index}].length_mm 需在 [0.01, 100000] 范围内")
         record["length_mm"] = int(value) if type(value) is int else round(value, 2)
     if not any(field in record for field in WIRE_ATTR_FIELDS):
         raise ValueError(f"harness.wires[{index}] 至少需要填写线色、线径、长度或备注中的一项")

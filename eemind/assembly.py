@@ -26,7 +26,7 @@ STATUS_COLORS = {"no_conflict": "#0c8b78", "unknown": "#b97008", "error": "#c82d
 
 
 def _pin_sort_key(number):
-    return [(0, int(part)) if part.isdigit() else (1, part.lower())
+    return [(0, int(part)) if part.isdecimal() else (1, part.lower())
             for part in re.split(r"(\d+)", str(number))]
 
 
@@ -152,7 +152,7 @@ def _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_sta
            f'aria-label="{escape(left_port)} 与 {escape(right_port)} 线束装配图">']
 
     def draw_housing(x, port, view, pin_list, side):
-        board_id, ref = port.split("/")
+        board_id, ref = port.split("/", 1)
         board = boards_by_id[board_id]
         box_h = height - 40
         is_rear = view == "rear"
@@ -400,7 +400,7 @@ def render_assembly(graph, views_override=None):
     port_cards = []
     for port in used_ports:
         view = views.get(port, "front")
-        board_id, ref = port.split("/")
+        board_id, ref = port.split("/", 1)
         board = boards_by_id[board_id]
         items = sorted(pins_by_port[port], key=lambda p: _pin_sort_key(p["number"]))
         if view == "rear":

@@ -231,21 +231,6 @@ class Workbench:
                     power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
                     snapshots=json.dumps(compact, ensure_ascii=False))
 
-    def assembly(self, request):
-        """Generate printable assembly drawing and cut-list CSV for an active session."""
-        base = self._get(request.get("id"))
-        views = request.get("views")
-        if views is not None and not isinstance(views, dict):
-            raise ValueError("views 必须是连接器观察方向对象")
-        graph = build(base.spec, base.snapshots)
-        graph["review"] = review(graph)
-        # Validate wires and views before touching the filesystem.
-        render_assembly(graph, views)
-        folder = base.directory / datetime.now().strftime("assembly-%Y%m%d-%H%M%S-%f")
-        folder.mkdir()
-        summary = export_assembly(folder, graph, views)
-        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), summary=summary)
-
     def harness(self, request):
         """Preview wire/spec edits read-only; saving creates an isolated verified offline copy."""
         if request.get("action") not in ("preview", "save"):

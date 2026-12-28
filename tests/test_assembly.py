@@ -36,6 +36,20 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(proc.returncode, code, proc.stderr + proc.stdout)
         return proc.stdout
 
+    def test_explicit_connector_with_slash_survives_assembly_export(self):
+        def rename(data):
+            return json.loads(json.dumps(data).replace('"J1"', '"J/A"'))
+
+        spec = rename(self.upgrade)
+        for board in spec["boards"]:
+            board["connectors"] = ["J/A"]
+        spec["harness"] = {"views": {"comm/J/A": "rear"}}
+        graph = build(spec, rename(self.boards))
+        graph["review"] = review(graph)
+        export_assembly(self.root, graph)
+        self.assertIn("J/A", (self.root / "assembly.html").read_text("utf8"))
+        self.assertIn("J/A", (self.root / "harness.csv").read_text("utf-8-sig"))
+
     def test_clean_assembly_with_views_and_wire_specs(self):
         spec = deepcopy(self.rewired)
         spec["harness"] = {

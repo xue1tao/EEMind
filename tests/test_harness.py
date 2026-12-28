@@ -25,6 +25,19 @@ class HarnessTests(unittest.TestCase):
         self.rewired = read_json(EXAMPLES / "rewired.json")
         self.base = self.app.review(dict(source="offline", case="upgrade"))
 
+    def test_length_stays_positive_when_saved_and_replayed(self):
+        record = {"endpoints": self.upgrade["wires"][0], "length_mm": 0.001}
+        request = dict(id=self.base["id"], action="save", wires=self.upgrade["wires"],
+                       harness={"wires": [record]})
+        before = list(self.root.iterdir())
+        with self.assertRaisesRegex(ValueError, "length_mm"):
+            self.app.harness(request)
+        self.assertEqual(before, list(self.root.iterdir()))
+        record["length_mm"] = 0.01
+        saved = self.app.harness(request)
+        replay = build(json.loads(saved["system"]), json.loads(saved["snapshots"]))
+        self.assertEqual(0.01, replay["harness"]["wires"][0]["length_mm"])
+
     def test_preview_rewire_clears_uart_conflicts_without_side_effects(self):
         before_dirs = list(self.root.iterdir())
         self.assertEqual(sum(r["status"] == "error" for r in self.base["graph"]["review"]), 2)
