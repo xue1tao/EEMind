@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .contracts import read_json
 from .paths import output_root
+from .pad_geometry import clean_geometry
 from .solution import _json, write_csv
 from .topology import build, projects
 
@@ -81,6 +82,10 @@ def _compact_snapshot(snapshot, record, selected):
     out = {"name": record["project"], "schematic": record["schematic"],
            "pages": record["pages"], "drc_count": record["drc_count"],
            "netlist": {"version": "2.0.0", "components": parts}}
+    if "geometry" in snapshot:
+        geometry = {ref: clean_geometry(data) for ref, data in snapshot["geometry"].items() if ref in selected}
+        if geometry:
+            out["geometry"] = geometry
     if snapshot.get("pageRefs") is not None:
         out["pageRefs"] = {page: [r for r in refs if r in selected]
                            for page, refs in snapshot["pageRefs"].items()}
@@ -128,5 +133,9 @@ def export_draft(spec, snapshots):
     replay = build(read_json(system), read_json(boards))
     if replay["pins"] != original["pins"] or replay["groups"] != original["groups"]:
         raise OSError("Connector replay differs from capture")
+    if replay.get("layout_candidates") != original.get("layout_candidates"):
+        raise OSError("Pad geometry replay differs from capture")
+    if replay.get("layout_candidates"):
+        _json(folder / "layout-candidates.json", replay["layout_candidates"])
     write_csv(folder / "connectors.csv", _inventory(replay))
     return folder, replay

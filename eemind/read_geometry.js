@@ -13,6 +13,7 @@ if (!Array.isArray(pcbs)) throw Error("Missing PCB list");
 for (const pcb of pcbs) {
   const tab = await ui.openDocument(pcb.uuid);
   if (!tab || !await ui.waitForDocumentReady(tab,20000)) throw Error("PCB not ready");
+  if (!await ui.activateDocument(tab)) throw Error("Cannot activate target PCB");
   const parts = await eda.pcb_PrimitiveComponent.getAll();
   if (!Array.isArray(parts)) throw Error("Missing PCB components");
   for (const part of parts) {

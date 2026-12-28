@@ -7,6 +7,7 @@ from .netlist import pins_for, require_text
 from .interfaces import annotate
 from .contracts import attach, attach_i2c_devices
 from .harness import attach_harness, validate_harness_structure
+from .pad_geometry import recognize_board
 
 def _normalize_manifest_key(key):
     return re.sub(r"[\s_-]+", "", key.replace("²", "2").lower())
@@ -235,4 +236,8 @@ def build(spec, snapshots):
         result["i2c_devices"] = i2c_devices
     if "harness" in spec:
         result["harness"] = attach_harness(pins, links, spec["harness"])
+    for board in records:
+        candidates = recognize_board(snapshots[board["project"]], pins, board["id"])
+        if candidates:
+            result.setdefault("layout_candidates", {}).update(candidates)
     return result

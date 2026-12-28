@@ -33,10 +33,12 @@ def validate_layout(layout, port):
             raise ValueError(f"{path}.key_edge 仅支持 top、bottom、left、right")
     if "pitch_mm" in layout:
         pitch = layout["pitch_mm"]
-        if (not isinstance(pitch, list) or len(pitch) != 2 or
-                not all(type(n) in (int, float) and 0 < n <= 1000 and isfinite(n)
-                        and round(n, 6) == n for n in pitch)):
-            raise ValueError(f"{path}.pitch_mm 需要两个正数 [列距, 行距]，单位 mm，最多六位小数")
+        sizes = [len(grid[0]), len(grid)]
+        if (not isinstance(pitch, list) or len(pitch) != 2 or pitch == [None, None] or
+                not all((n is None and size == 1) or
+                        (type(n) in (int, float) and 0 < n <= 1000 and isfinite(n) and round(n, 6) == n)
+                        for n, size in zip(pitch, sizes))):
+            raise ValueError(f"{path}.pitch_mm 需要正数 [列距, 行距]，仅单列或单行对应的间距可留空")
     for field in ("source", "footprint", "supplier_part"):
         if field in layout:
             text = layout[field]
@@ -73,6 +75,6 @@ def face(layout, view):
             if number is not None:
                 pos = {"row": y + 1, "col": x + 1}
                 if pitch:
-                    pos.update(x_mm=round(x * pitch[0], 6), y_mm=round(y * pitch[1], 6))
+                    pos.update(x_mm=round(x * (pitch[0] or 0), 6), y_mm=round(y * (pitch[1] or 0), 6))
                 positions[number] = pos
     return {"grid": grid, "edge": edge, "positions": positions}

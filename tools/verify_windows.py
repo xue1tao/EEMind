@@ -63,6 +63,12 @@ def verify(package, temp):
     draft = export(0, "prepare", "--project", "main=主控 板", "--netlist",
                    f"main={root / 'examples/phase1/netlist.json'}", "--connector", "main=J1")
     require((draft / "connectors.csv").is_file(), "Missing connector inventory")
+    pcb = export(0, "prepare", "--project", "check=EEMind-PCB-Check",
+                 "--snapshots", data / "pcb-boards.json")
+    candidates = read(pcb / "layout-candidates.json")
+    require(candidates["check/J1"]["layout"]["grid"] == [["4"], ["3"], ["2"], ["1"]]
+            and candidates["check/J2"]["layout"]["grid"] == [["4", "3", "2", "1"]]
+            and "harness" not in read(pcb / "system.json"), "Incorrect PCB pad recognition")
     empty = export(3, "topology", "--system", draft / "system.json", "--strict")
     graph = read(empty / "topology.json")
     require(len(graph["pins"]) == 4 and not graph["wires"] and graph["boards"][0]["drc_count"] is None,

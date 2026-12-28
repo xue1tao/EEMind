@@ -1,0 +1,139 @@
+{
+  "EEMind-PCB-Check": {
+    "name": "EEMind-PCB-Check",
+    "schematic": "Schematic1",
+    "pages": [
+      "P1"
+    ],
+    "drc_count": 0,
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "J1": {
+          "props": {
+            "Designator": "J1",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M",
+            "Supplier Part": "C124378"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "TEST1"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "TEST2"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "TEST3"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "TEST4"
+            }
+          }
+        },
+        "J2": {
+          "props": {
+            "Designator": "J2",
+            "FootprintName": "HDR-TH_4P-P2.54-V-M",
+            "Supplier Part": "C124378"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "TEST1"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "TEST2"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "TEST3"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "TEST4"
+            }
+          }
+        }
+      }
+    },
+    "geometry": {
+      "J1": {
+        "source": "pcb",
+        "footprint": "HDR-TH_4P-P2.54-V-M",
+        "supplier_part": "C124378",
+        "side": "top",
+        "rotation_deg": 90,
+        "pads": [
+          {
+            "number": "1",
+            "x_mil": 1500,
+            "y_mil": 1450
+          },
+          {
+            "number": "2",
+            "x_mil": 1500,
+            "y_mil": 1550
+          },
+          {
+            "number": "3",
+            "x_mil": 1500,
+            "y_mil": 1650
+          },
+          {
+            "number": "4",
+            "x_mil": 1500,
+            "y_mil": 1750
+          }
+        ]
+      },
+      "J2": {
+        "source": "pcb",
+        "footprint": "HDR-TH_4P-P2.54-V-M",
+        "supplier_part": "C124378",
+        "side": "bottom",
+        "rotation_deg": 0,
+        "pads": [
+          {
+            "number": "1",
+            "x_mil": 2550,
+            "y_mil": 1600
+          },
+          {
+            "number": "2",
+            "x_mil": 2650,
+            "y_mil": 1600
+          },
+          {
+            "number": "3",
+            "x_mil": 2750,
+            "y_mil": 1600
+          },
+          {
+            "number": "4",
+            "x_mil": 2850,
+            "y_mil": 1600
+          }
+        ]
+      }
+    },
+    "pageRefs": {
+      "P1": [
+        "J1",
+        "J2"
+      ]
+    }
+  }
+}

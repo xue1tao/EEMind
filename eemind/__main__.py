@@ -135,6 +135,12 @@ def prepare(args):
           "unresolved:", len(graph["unresolved"]))
     for filename in ("system.json", "boards.json", "connectors.csv"):
         print((folder / filename).resolve())
+    if graph.get("layout_candidates"):
+        for port, entry in graph["layout_candidates"].items():
+            print(port, entry["source"], entry["status"], entry.get("message") or
+                  f"{entry['rows']} × {entry['cols']}，缺位 {entry['gaps']}")
+        print((folder / "layout-candidates.json").resolve())
+        print("识别结果需核对插接面和键位，尚未写入装配布局。")
     print("仅生成草稿。请核实候选连接器，按实际线束填写 wires 后再审查。")
     return 0
 

@@ -147,7 +147,7 @@ def _face_card(port, view, layout, geometry, wire_numbers):
     summary = [f"{len(grid)} 行 × {len(grid[0])} 列", f"键位 {edge}"]
     if "pitch_mm" in layout:
         dx, dy = layout["pitch_mm"]
-        summary.append(f"列距 {dx} / 行距 {dy} mm")
+        summary.append(f"列距 {dx or '—'} / 行距 {dy or '—'} mm")
     if layout.get("source"):
         summary.append(escape(layout["source"]))
     out = [f'<div class="card face-card"><div class="card-head"><strong>{escape(port)} · '
