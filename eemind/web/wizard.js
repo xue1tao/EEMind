@@ -149,6 +149,7 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
             const used=ep=>ep[0]===board.id && ep[1]===ref;
             const locked=spec.wires.some(w=>w.some(used)) || spec.declarations?.some(d=>used(d.endpoint))
               || !!spec.harness?.views?.[portId([board.id,ref])]
+              || spec.harness?.mates?.some(m=>m.ports.includes(portId([board.id,ref])))
               || !!spec.harness?.layouts?.[portId([board.id,ref])];
             return `<label><input type="checkbox" data-port="${i}" value="${j}"
               ${spec.boards[i].connectors.includes(ref)?'checked':''} ${locked?'disabled':''}>

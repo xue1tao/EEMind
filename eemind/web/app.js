@@ -292,7 +292,7 @@ async function openAssembly() {
     const res = await api('assembly', {id: active().id, views});
     const st = res.summary.status;
     const banner = st === 'error'
-      ? `<div class="asmStatus error"><strong>存在电气冲突（${res.summary.errors} 项）· 禁止按此图直接装配</strong>装配图已标红警示，仅用于定位与排错。</div>`
+      ? `<div class="asmStatus error"><strong>存在审查冲突（${res.summary.errors} 项）· 禁止按此图直接装配</strong>装配图已标红警示，仅用于定位与排错。</div>`
       : st === 'unknown'
       ? `<div class="asmStatus unknown"><strong>审查待确认（${res.summary.unknown} 项）· 信息不足</strong>装配前请补全端子电气声明并核对实物朝向。</div>`
       : `<div class="asmStatus ok"><strong>已实现规则未见冲突（${res.summary.no_conflict} 项已核对）</strong>仅覆盖已声明参数，实际压接与上电前请核对实物朝向和额定值。</div>`;
@@ -308,7 +308,8 @@ async function openAssembly() {
 function renderHealth() {
   const data = graph();
   const wireCount = designer?.designProps()?.wires.length ?? data.wires.length;
-  $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${wireCount} 根导线`;
+  const hasMates=(designer?.designProps()?.mates || data.harness?.mates || []).length;
+  $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${wireCount} ${hasMates?'条连接':'根导线'}`;
   if (designer?.isPending()) {
     $('healthStrip').textContent = '草稿尚未通过复查';
     return;
@@ -526,7 +527,7 @@ function rows() {
   $('rows').innerHTML=review.map((row,i)=>({...row,i})).sort((a,b)=>statuses.indexOf(a.status)-statuses.indexOf(b.status))
     .filter(r=>filter==='all'||r.status===filter).map(row=>{
       const codes=[...new Set(row.findings.map(f=>f.code))];
-      const names=row.kind==='i2c_bus'?row.devices:row.endpoints.map(label);
+      const names=row.kind==='mating'?row.ports:row.kind==='i2c_bus'?row.devices:row.endpoints.map(label);
       const why=row.findings.map(f=>esc(f.reason)).join('<br>') || '已核对端子声明，未见冲突';
       const details='<button class="inspect" type="button">'+(row.levels?'查看裕量':'查看依据')+'</button>';
       return `<tr data-index="${row.i}" class="${row.i===focus?'chosen':''}">

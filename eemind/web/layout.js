@@ -1,5 +1,6 @@
 // Only confirmed layouts describe a mating face. Raw pad candidates are read-only.
 import {allPorts, esc, key, portId, viewedGrid, wireKey} from './diagram.js';
+import {matePanel} from './mating.js';
 
 const $ = id => document.getElementById(id);
 const edges = {top:'上', right:'右', bottom:'下', left:'左'};
@@ -52,12 +53,15 @@ export function renderFaces({graph, scope, designer, views, dialog, close, flipV
   const design = designer?.designProps();
   const layouts = design?.layouts || graph.harness?.layouts || {};
   const candidates = graph.layout_candidates || {};
+  const mates = design?.mates || graph.harness?.mates || [];
   const pair = design ? [design.leftPort, design.rightPort] : [];
-  if (!design && scope && (Object.keys(layouts).length || Object.keys(candidates).length)) {
+  if (!design && scope && (mates.length || Object.keys(layouts).length || Object.keys(candidates).length)) {
     const ports = new Map(allPorts(graph).map(p => [p.id,p]));
     pair.push(ports.get(portId(scope.left[0])), ports.get(portId(scope.right[0])));
   }
-  box.hidden = !design && !pair.some(p => layouts[p.id] || candidates[p.id]);
+  const ids=pair.map(p=>p.id);
+  const index=mates.findIndex(m=>ids.length===2 && ids.every(id=>m.ports.includes(id)));
+  box.hidden = !design && index<0 && !pair.some(p => layouts[p.id] || candidates[p.id]);
   if (box.hidden) { box.replaceChildren(); return; }
   const attached = new Map();
   (design?.wires || graph.wires).forEach(([a,b],i) => {
@@ -94,9 +98,10 @@ export function renderFaces({graph, scope, designer, views, dialog, close, flipV
   }).join('');
   box.innerHTML = content + (pair.some(p=>layouts[p.id]) ?
     `<small class="faceCaption">↑ 顶边朝上　·　× 缺位　·　橙角标记 1 号针　·　背视左右镜像，非等比　·　${design?'点针位连线或选线':after?'求解后视图':'点针位查看电气属性'}</small>` : '');
+  matePanel({box, ids, mates, index, graph, designer, design, dialog, close});
   box.onclick = e => {
     const btn=e.target.closest('button');
-    if (!btn) return;
+    if (!btn || btn.closest('.matePanel')) return;
     const {layout,turn,facePin} = btn.dataset;
     if (layout != null) {
       const p=pair[+layout];

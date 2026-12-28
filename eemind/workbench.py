@@ -141,7 +141,7 @@ class Workbench:
         return path
 
     def template(self, request):
-        for prefix in ("debug", "pcb"):
+        for prefix in ("debug", "pcb", "mating"):
             if request.get("case") == prefix + "-layout":
                 return {"system": (EXAMPLES / (prefix + "-layout.json")).read_text(encoding="utf-8-sig"),
                         "snapshots": (EXAMPLES / (prefix + "-boards.json")).read_text(encoding="utf-8-sig")}

@@ -7,11 +7,12 @@ const validLength = n => Number.isFinite(n) && n >= 0.01 && n <= 100000;
 const GAUGES = ['28 AWG', '26 AWG', '24 AWG', '22 AWG', '20 AWG', '18 AWG', '0.3 mm²', '0.5 mm²', '1.0 mm²'];
 const STATUS_TEXT = {error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 
-function cloneState({wires, views, specs, layouts}) {
+function cloneState({wires, views, specs, layouts, mates}) {
   return {
     wires: wires.map(([a, b]) => [[...a], [...b]]),
     views: {...views},
     layouts: {...layouts}, // layout records are replaced, never mutated by the editor
+    mates: [...(mates || [])],
     specs: new Map([...specs].map(([k, v]) => [k, {...v, endpoints: v.endpoints.map(ep => [...ep])}]))
   };
 }
@@ -31,6 +32,7 @@ function serializeState(state) {
     if (Object.keys(item).length > 1) specList.push(item);
   }
   const harness = {};
+  if (state.mates.length) harness.mates = state.mates;
   if (Object.keys(state.layouts).length) harness.layouts = Object.fromEntries(Object.entries(state.layouts).sort());
   if (Object.keys(views).length) harness.views = views;
   if (specList.length) harness.wires = specList;
@@ -140,6 +142,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       s.wires = fresh.wires;
       s.views = fresh.views;
       s.layouts = fresh.layouts;
+      s.mates = fresh.mates;
       s.specs = fresh.specs;
     });
     pendingPin = pendingSide = selectedWire = null;
@@ -155,7 +158,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
         endpoints: item.endpoints.map(ep => [...ep])
       });
     }
-    return cloneState({wires:graph.wires, views, specs, layouts:graph.harness?.layouts});
+    return cloneState({wires:graph.wires, views, specs, layouts:graph.harness?.layouts, mates:graph.harness?.mates});
   }
 
   function validateLocalSpecs() {
@@ -565,6 +568,11 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       </div>
       <datalist id="hdGaugeList">${GAUGES.map(g => `<option value="${g}"></option>`).join('')}</datalist>`;
 
+    if (state.mates.some(m=>wire.some(ep=>m.ports.includes(portId(ep))))) {
+      const panel=box.querySelector('.hdPanels .hdPanel:last-child');
+      panel.innerHTML='<div class="hdPanelTitle">直接对插 · 不裁线</div><p class="hdBound">此连接只记录触点对应关系。原有线材数据保留在清单中，取消对插后可继续编辑。</p>';
+      $('hdDeleteWire').textContent='删除连接';
+    }
     $('hdDeleteWire').onclick = () => deleteWire(wk);
     $('hdLeftTarget').onchange = e => rewireOrSwap(wk, 'left', JSON.parse(e.target.value));
     $('hdRightTarget').onchange = e => rewireOrSwap(wk, 'right', JSON.parse(e.target.value));
@@ -842,6 +850,10 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       if (value) s.layouts[id] = value;
       else delete s.layouts[id];
     }),
+    setMate: (index, value) => pushHistory(s => {
+      if (index < 0 && value) s.mates.push(value);
+      else if (index >= 0) s.mates.splice(index,1,...(value?[value]:[]));
+    }),
     graph: () => active ? previewGraph : null,
     views: () => active ? state.views : null,
     specs: () => active ? state.specs : null,
@@ -849,6 +861,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       leftPort: currentLeft(),
       rightPort: currentRight(),
       layouts: state.layouts,
+      mates: state.mates,
       wires: state.wires,
       pendingPin,
       pendingSide,

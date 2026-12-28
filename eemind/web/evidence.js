@@ -1,5 +1,6 @@
 // Display backend results without guessing thresholds from a board name or supply rail.
 import {key, esc, label} from './diagram.js';
+import {mateEvidence} from './mating.js';
 
 function margins(levels, pins) {
   const tx=pins.get(key(levels.driver)).declaration.logic_mv;
@@ -34,6 +35,7 @@ function terminal(pin,ep) {
 }
 
 export function evidence(graph,row) {
+  if (row.kind==='mating') return mateEvidence(row,graph.harness.mates.find(m=>m.ports[0]===row.ports[0]));
   const pins=new Map(graph.pins.map(p=>[key([p.board,p.ref,p.number]),p]));
   const endpoints=row.levels?[row.levels.driver,row.levels.receiver]:row.endpoints;
   const power=endpoints.some(ep=>pins.get(key(ep)).declaration?.protocol==='POWER');

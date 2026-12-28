@@ -52,6 +52,24 @@ dialog:has(#layoutEditor) .dialog-actions{position:sticky;bottom:0}
 .layoutPreview{align-self:start;background:var(--surface-2)}
 #layoutEditor>small{overflow-wrap:anywhere;margin-top:8px}
 .expanded #connectorFaces{max-height:32vh;overflow:auto}
+.matePanel{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:12px;color:var(--text-2);overflow-wrap:anywhere}
+.mateLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mateLine b,.mateProfiles b{color:var(--text);font-size:13px}
+.mateLine button,#removeMate{min-height:30px;padding:4px 10px;font-size:12px}
+#mateDetails{color:var(--blue);background:var(--blue-soft);border-color:var(--blue-border)}
+.mateReason{margin-top:7px;padding-top:7px;border-top:1px solid var(--line);line-height:1.55}
+.mateProfiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.mateProfiles>div{display:grid;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;font-size:13px}
+.mateProfiles label,.mateProfiles b,.mateEvidence,.mateLine{overflow-wrap:anywhere;min-width:0}
+#mateForm input,#mateForm select{display:block;width:100%;min-width:0;padding:7px 9px;border:1px solid var(--line-strong);border-radius:8px;color:var(--text);background:var(--surface);margin-top:5px}
+#mateForm small,.mateEvidence small{display:block;color:var(--muted);line-height:1.6;margin-top:10px}
+#removeMate{margin-top:14px;color:var(--red)}
+.mateScroll{overflow:auto;max-height:35vh;border:1px solid var(--line);border-radius:9px}
+.mateScroll table{width:100%;min-width:0;font-size:13px}
+.mateScroll td,.mateScroll th{padding:8px;white-space:nowrap;text-align:center}
+.mateScroll th{position:sticky;top:0;background:var(--surface-2)}
+.fitGood{color:var(--teal)}.fitBad{color:var(--red);background:var(--red-soft)}
+@media(max-width:560px){.mateProfiles{grid-template-columns:minmax(0,1fr)}.mateScroll td,.mateScroll th{font-size:12px;padding:6px 4px}}
 @media(max-width:760px){
   .layoutSplit,#connectorFaces{grid-template-columns:minmax(0,1fr);gap:8px}
   #connectorFaces,.faceCard,.layoutPreview{padding:8px}

@@ -67,6 +67,7 @@ export function scopes(graph) {
 // A device can be declared on J2 while the harness uses a J1 tap on the same net.
 export function rowPins(graph, index) {
   const row = graph.review[index];
+  if (row?.kind==='mating') return new Set(row.endpoints.map(key));
   return new Set(row ? (row.groups || [row.group]).flatMap(g => graph.groups[g-1]).map(key) : []);
 }
 

@@ -11,6 +11,7 @@ export function openImport({api,dialog,close,readFile,select,example}) {
         <button id="useSample">载入示例副本</button>
         <button id="useLayout">双排缺针示例</button>
         <button id="usePCB">PCB 实采示例</button>
+        <button id="useMating">防误插示例</button>
       </div>
       <label>数据来源<select id="mode"><option value="offline">离线网表快照</option><option value="eda">嘉立创客户端</option></select></label>
       <label id="snapField">网表快照 · boards.json<input type="file" accept=".json" id="snap">
@@ -86,6 +87,7 @@ export function openImport({api,dialog,close,readFile,select,example}) {
     $('useSample').hidden=!!(draft.value || $('system').files.length || $('snap').files.length);
     $('useLayout').hidden=$('useSample').hidden || !!$('config').files.length;
     $('usePCB').hidden=$('useLayout').hidden;
+    $('useMating').hidden=$('useLayout').hidden;
     if(!draft.value && !$('system').files.length){status.hidden=true;return;}
     show('正在检查清单结构…');
     timer=setTimeout(()=>{
@@ -116,12 +118,14 @@ export function openImport({api,dialog,close,readFile,select,example}) {
   $('useSample').onclick=()=>loadExample(example);
   $('useLayout').onclick=()=>loadExample('debug-layout');
   $('usePCB').onclick=()=>loadExample('pcb-layout');
+  $('useMating').onclick=()=>loadExample('mating-layout');
   async function loadExample(id){
     const version=++revision;
     try{
       const data=await api('template',{case:id});
       if(!live() || version!==revision)return;
-      const titles={'debug-layout':'双排调试口 · 缺针示例','pcb-layout':'PCB 实采 · 模拟线束'};
+      const titles={'debug-layout':'双排调试口 · 缺针示例','pcb-layout':'PCB 实采 · 模拟线束',
+        'mating-layout':'防误插 · 镜像错位示例'};
       sample={...data,name:titles[id] || id+'-副本'};
       $('builtIn').hidden=false;
       $('mode').value='offline';
