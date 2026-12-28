@@ -100,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/harness": self.server.workspace.harness,
                   "/api/assembly": self.server.workspace.assembly,
                   "/api/select": self.server.workspace.select,
+                  "/api/ampacity": self.server.workspace.ampacity,
                   "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}

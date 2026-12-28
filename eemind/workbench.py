@@ -14,6 +14,7 @@ from .harness import revise_harness
 from .assembly import export_assembly, render_assembly
 from .catalog import catalog_summary
 from .selection import analyze_selection, export_selection
+from .ampacity import analyze_ampacity, export_ampacity
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -45,7 +46,7 @@ CASES = [
 ]
 FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
          "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
-         "before.html", "before.json", "selection.json", "bom_draft.csv")
+         "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv")
 
 
 def _input(text, name):
@@ -306,6 +307,29 @@ class Workbench:
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)),
                         selection=report, catalog=catalog_summary())
         return {"selection": analyze_selection(graph), "catalog": catalog_summary()}
+
+    def ampacity(self, request):
+        """Run P7.9 wire ampacity & voltage drop analysis and optional export."""
+        base = self._get(request.get("id"))
+        spec = dict(base.spec)
+        if "ampacity" in request:
+            harness = dict(spec.get("harness") or {})
+            if request["ampacity"] is None:
+                harness.pop("ampacity", None)
+            else:
+                harness["ampacity"] = request["ampacity"]
+            if harness:
+                spec["harness"] = harness
+            else:
+                spec.pop("harness", None)
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("ampacity-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_ampacity(folder, graph)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)), ampacity=report)
+        return {"ampacity": analyze_ampacity(graph)}
 
     def solve(self, request):
         original = self._get(request.get("id"))

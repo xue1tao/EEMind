@@ -10,7 +10,7 @@ from .layout import check_binding, validate_layout
 from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -102,6 +102,10 @@ def validate_harness_structure(harness):
     if "selection" in harness and harness["selection"] is not None:
         from .selection import validate_selection
         selection = validate_selection(harness["selection"], _port_key)
+    ampacity = None
+    if "ampacity" in harness and harness["ampacity"] is not None:
+        from .ampacity import validate_ampacity
+        ampacity = validate_ampacity(harness["ampacity"])
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -128,6 +132,8 @@ def validate_harness_structure(harness):
     out = {"views": views, "wires": wires, "layouts": layouts, "mates": mates}
     if selection:
         out["selection"] = selection
+    if ampacity:
+        out["ampacity"] = ampacity
     return out
 
 
@@ -164,6 +170,8 @@ def attach_harness(pins, links, harness):
         result["layouts"] = dict(sorted(parsed["layouts"].items()))
     if parsed.get("selection"):
         result["selection"] = parsed["selection"]
+    if parsed.get("ampacity"):
+        result["ampacity"] = parsed["ampacity"]
     return result
 
 
@@ -182,6 +190,8 @@ def clean_harness(harness):
         out["wires"] = harness["wires"]
     if harness.get("selection"):
         out["selection"] = harness["selection"]
+    if harness.get("ampacity"):
+        out["ampacity"] = harness["ampacity"]
     return out or None
 
 

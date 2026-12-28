@@ -9,9 +9,13 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let selData = null;
   let selDraft = structuredClone(active().graph.harness?.selection || {});
   let selExport = null;
+  let ampData = null;
+  let ampDraft = structuredClone(active().graph.harness?.ampacity || {});
+  let ampExport = null;
 
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
+    {id: 'ampacity', code: 'P7.9', label: '载流与压降'},
   ];
 
   function fileUrl(res, file) { return `/files/${res.id}/${file}`; }
@@ -70,6 +74,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   async function loadTab() {
     try {
       if (tab === 'selection') await loadSelection(false);
+      else if (tab === 'ampacity') await loadAmpacity(false);
     } catch (e) {
       $('engBody').innerHTML = `<div class="engNotice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
@@ -226,6 +231,140 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     $('selSaveCopy').onclick = async () => {
       collectSelectionDraft();
       await saveHarnessPatch({selection: selDraft}, '已将连接器选型写入新工程副本');
+    };
+  }
+
+  async function loadAmpacity(doExport) {
+    const cleanDraft = Object.keys(ampDraft).length ? ampDraft : null;
+    const res = await api('ampacity', {id: active().id, ampacity: cleanDraft, export: doExport});
+    ampData = res;
+    if (doExport) ampExport = res;
+    renderAmpacity();
+  }
+
+  function renderAmpacity() {
+    const rep = ampData.ampacity;
+    const cond = rep.conditions;
+    const noticeCls = rep.status === 'normal' ? 'ok' : rep.status === 'over_limit' ? 'err' : 'warn';
+    const wRows = rep.wires.map(w => {
+      const ov = (ampDraft.wires && ampDraft.wires[w.wire_id]) || {};
+      const loadInput = w.status === 'direct_mate' ? '—'
+        : `<input type="number" min="0" max="200000" step="10" style="width:92px" data-amp-wid="${esc(w.wire_id)}" data-amp-field="load_ma"
+            value="${ov.load_ma ?? (w.current_a !== null ? Math.round(w.current_a * 1000) : '')}" placeholder="mA" aria-label="${esc(w.wire_id)} 负载电流">`;
+      const voltInput = w.status === 'direct_mate' ? '—'
+        : `<input type="number" min="0.1" max="1000" step="0.1" style="width:76px" data-amp-wid="${esc(w.wire_id)}" data-amp-field="voltage_v"
+            value="${ov.voltage_v ?? (w.voltage_v ?? '')}" placeholder="V" aria-label="${esc(w.wire_id)} 标称电压">`;
+      return `<tr>
+        <td class="code"><strong>${esc(w.wire_id)}</strong><div class="engMuted">${esc(w.endpoints[0].join('/'))} ↔ ${esc(w.endpoints[1].join('/'))}</div></td>
+        <td class="code">${esc(w.gauge)}${w.area_mm2 ? `<div class="engMuted">${w.area_mm2} mm²</div>` : ''}</td>
+        <td><div class="code">${w.one_way_mm !== null ? w.one_way_mm + ' mm' : '—'} / ${w.effective_length_mm !== null ? w.effective_length_mm + ' mm' : '—'}</div>
+          <div class="engMuted">${esc(w.path_mode_label)} · ${esc(w.length_source)}</div></td>
+        <td>${loadInput}</td>
+        <td>${voltInput}</td>
+        <td class="code">${w.ampacity_limit_a !== null ? w.ampacity_limit_a + ' A' : '—'}</td>
+        <td class="code">${w.voltage_drop_mv !== null ? w.voltage_drop_mv + ' mV' + (w.voltage_drop_pct !== null ? ' (' + w.voltage_drop_pct + '%)' : '') : '—'}
+          <div class="engMuted">${w.power_loss_mw !== null ? '损耗 ' + w.power_loss_mw + ' mW · R=' + w.resistance_ohm + ' Ω' : ''}</div></td>
+        <td><span class="engBadge ${w.status}">${esc(w.status_label)}</span></td>
+        <td><div class="engMuted">${esc(w.ampacity_source)}</div>
+          <ul class="engReasons">${w.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></td>
+      </tr>`;
+    }).join('');
+
+    const downloads = ampExport ? `<div class="engDownloads">
+      <span class="engMuted">已导出至 ${esc(ampExport.directory)}</span>
+      <a target="_blank" rel="noopener" href="${fileUrl(ampExport, 'ampacity.csv')}">${icon('download')}下载载流与压降表 <code>ampacity.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(ampExport, 'ampacity.json')}">${icon('download')}下载计算依据 <code>ampacity.json</code></a>
+    </div>` : '';
+
+    $('engBody').innerHTML = `
+      <div class="engNotice ${noticeCls}">
+        <strong>载流与压降结论：${esc(rep.status_label)}</strong>
+        <span>${esc(cond.copper_rho_basis)} · 有效电阻率 ρ = ${cond.copper_rho_ohm_mm2_per_m} Ω·mm²/m (${cond.conductor_temp_c}°C)</span>
+      </div>
+      <div class="engKpis">
+        <div class="engKpi ok"><small>正常导线</small><strong>${rep.counts.normal}</strong></div>
+        <div class="engKpi err"><small>超限导线</small><strong>${rep.counts.over_limit}</strong></div>
+        <div class="engKpi warn"><small>缺资料（待确认）</small><strong>${rep.counts.insufficient}</strong></div>
+        <div class="engKpi"><small>载流标准表</small><strong style="font-size:14px">${esc(cond.table_id || '未指定')}</strong></div>
+      </div>
+      <div class="engCard">
+        <div class="bar">
+          <b>${icon('bolt')}计算条件与限值标准（不凭线色或线规推定安全电流）</b>
+          <div class="barActions">
+            <button id="ampCalc">重新计算</button>
+            <button id="ampSaveCopy" class="primary">保存参数副本</button>
+            <button id="ampExportBtn">${icon('download')}导出计算表</button>
+          </div>
+        </div>
+        <div class="engPad engGrid2">
+          <label class="engField">载流限值标准表
+            <select id="ampTable">
+              <option value="">不指定（保持待确认 · 不推定安全电流）</option>
+              ${rep.tables.map(t => `<option value="${esc(t.id)}" ${cond.table_id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="engField">路径计算模式（单程 vs 回路）
+            <select id="ampPathMode">
+              <option value="round_trip" ${cond.default_path_mode === 'round_trip' ? 'selected' : ''}>回路（去程 + 回流路径，默认电源线）</option>
+              <option value="one_way" ${cond.default_path_mode === 'one_way' ? 'selected' : ''}>单程（仅计算单根导线压降）</option>
+            </select>
+          </label>
+          <div class="engInline">
+            <label class="engField" style="flex:1">环境温度 (°C)<input type="number" id="ampAmbient" value="${cond.ambient_c}" min="-40" max="150" step="1"></label>
+            <label class="engField" style="flex:1">成束根数<input type="number" id="ampBundle" value="${cond.bundle_count}" min="1" max="100" step="1"></label>
+            <label class="engField" style="flex:1">压降上限 (%)<input type="number" id="ampMaxDrop" value="${cond.max_drop_pct}" min="0.1" max="50" step="0.5"></label>
+          </div>
+          <div class="engMuted" style="align-self:end">限值来源：${esc(cond.table_source)}</div>
+        </div>
+      </div>
+      <div class="engCard">
+        <div class="bar"><b>${icon('list')}逐根导线载流、压降与损耗明细</b></div>
+        <div class="tablewrap">
+          <table><thead><tr>
+            <th>线号与端点</th><th>线径与截面积</th><th>单程 / 计算长度</th><th>负载 (mA)</th>
+            <th>电压 (V)</th><th>载流限值</th><th>压降与损耗</th><th>状态</th><th>限值来源与说明</th>
+          </tr></thead><tbody>${wRows}</tbody></table>
+        </div>
+        ${downloads}
+      </div>
+    `;
+
+    function collectAmpDraft() {
+      const next = {
+        ambient_c: parseFloat($('ampAmbient').value),
+        bundle_count: parseInt($('ampBundle').value, 10),
+        path_mode: $('ampPathMode').value,
+        max_drop_pct: parseFloat($('ampMaxDrop').value),
+      };
+      const tid = $('ampTable').value;
+      if (tid) next.table = tid;
+      const wMap = {};
+      host.querySelectorAll('[data-amp-wid]').forEach(inp => {
+        const wid = inp.dataset.ampWid;
+        const raw = inp.value.trim();
+        if (raw !== '') {
+          const num = parseFloat(raw);
+          if (Number.isFinite(num)) wMap[wid] = {...(wMap[wid] || {}), [inp.dataset.ampField]: num};
+        }
+      });
+      if (Object.keys(wMap).length) next.wires = wMap;
+      ampDraft = next;
+    }
+
+    $('ampCalc').onclick = async () => {
+      collectAmpDraft();
+      ampExport = null;
+      await loadAmpacity(false);
+      say('已按当前计算条件更新载流与压降结果');
+    };
+    $('ampExportBtn').onclick = async () => {
+      collectAmpDraft();
+      await loadAmpacity(true);
+      say('已导出 ampacity.csv 与 ampacity.json');
+    };
+    $('ampSaveCopy').onclick = async () => {
+      collectAmpDraft();
+      await saveHarnessPatch({ampacity: ampDraft}, '已将载流与压降条件写入新工程副本');
     };
   }
 
