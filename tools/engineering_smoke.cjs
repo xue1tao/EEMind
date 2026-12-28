@@ -75,6 +75,11 @@ async function run() {
     await el('#engBody:has-text("人工值短于路径长度")').waitFor();
     assert.equal(await el('[data-rt-manual="W02"]').inputValue(), '420');
     await shot('p710-routing');
+    await click('[data-eng-tab="manufacturing"]');
+    await el('#mfgConfirmed[disabled]').waitFor();
+    assert.match(await el('#engBody').innerText(), /人工确认长度短于空间路径长度/);
+    await click('[data-eng-tab="routing"]');
+    await el('.engMapSvg').waitFor();
     // Restore X=220
     await el('[data-rt-board="comm"][data-rt-field="x_mm"]').fill('220');
     await click('#rtCalc');
@@ -107,9 +112,20 @@ async function run() {
     assert.equal(await el('[data-tst-res]').first().inputValue(),'');
     assert.equal(await el('#tstIsoDone').isChecked(),false);
     await el('[data-tst-mode]').first().selectOption('pass');
+    const result = page.waitForResponse(r=>r.url().endsWith('/api/testplan'));
     await click('#tstEval');
-    await el('[data-tst-mode]').first().evaluate(e => e.value);
-    await el('#tstPresetUntested').waitFor();
+    const response = await result;
+    assert.equal(response.status(),200);
+    await el('#engBody:has-text("未测不得判合格")').waitFor();
+    assert.equal(await el('[data-tst-res]').first().inputValue(),'');
+    assert.equal(await el('[data-tst-mode]').first().inputValue(),'untested');
+    await el('[data-tst-mode]').first().selectOption('miswire');
+    const target = el('[data-target="W01"]');
+    assert.equal(await target.inputValue(),'');
+    await target.selectOption('comm/J1/2');
+    await click('#tstEval');
+    await el('#engBody:has-text("验收不合格")').waitFor();
+    assert.equal(await target.inputValue(),'comm/J1/2');
     await click('#tstPresetUntested');
     await el('#engBody:has-text("未测不得判合格")').waitFor();
     await click('#tstPresetOpen');

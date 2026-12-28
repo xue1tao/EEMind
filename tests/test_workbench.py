@@ -26,6 +26,20 @@ class WorkbenchTests(unittest.TestCase):
                 self.assertEqual(read_json(file), data["graph"])
                 self.assertIn("topology.html", data["files"])
 
+    def test_engineering_drafts_cannot_bypass_release_or_reuse_results(self):
+        source = self.work.template({"case": "p7-e2e-harness"})
+        data = self.work.review(dict(**source, source="offline"))
+        params = {"id":data["id"]}
+        self.assertTrue(self.work.manufacture(params)["manufacturing"]["confirmed_ready"])
+        routing = json.loads(source["system"])["harness"]["routing"]
+        routing["boards"]["comm"]["x_mm"] = 720
+        changed = dict(params, routing=routing)
+        with self.assertRaisesRegex(ValueError, "短于空间路径"):
+            self.work.manufacture(dict(changed, mode="confirmed"))
+        self.assertTrue(self.work.testplan(changed)["testplan"]["stale"])
+        self.assertFalse(self.work.manufacture(dict(params, mode="draft"))["manufacturing"]["confirmed_ready"])
+        self.assertTrue(self.work.manufacture(params)["manufacturing"]["confirmed_ready"])
+
     def test_import_solve_and_blocked(self):
         data = self.work.review(dict(system=(EXAMPLES / "upgrade.json").read_text(encoding="utf8"),
                                      snapshots=(EXAMPLES / "boards.json").read_text(encoding="utf8"),

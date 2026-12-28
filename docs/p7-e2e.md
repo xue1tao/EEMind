@@ -1,6 +1,6 @@
 # P7.8–P7.13 全流程离线复现指南
 
-本指南使用同一离线三板多分支案例 [`examples/phase2/p7-e2e-harness.json`](../examples/phase2/p7-e2e-harness.json)（配套脱敏网表快照 `examples/phase2/boards.json`），依次走通连接器选型与 BOM（P7.8）、载流与压降（P7.9）、长度与空间规划（P7.10）、专业线束工程图（P7.11）、生产文件包（P7.12）及通断测试验收（P7.13），并演示参数联动与异常拦截。
+本指南使用同一离线三板多分支案例 [`examples/phase2/p7-e2e-harness.json`](../examples/phase2/p7-e2e-harness.json)（配套合成快照 `examples/phase2/p7-e2e-boards.json`，针距 2.50 mm），依次走通连接器选型与 BOM（P7.8）、载流与压降（P7.9）、长度与空间规划（P7.10）、专业线束工程图（P7.11）、生产文件包（P7.12）及通断测试验收（P7.13），并演示参数联动与异常拦截。
 
 ## 1. 一键命令行全流程复验（严格模式预期全部返回 0）
 
@@ -13,6 +13,8 @@ python -X utf8 -m eemind drawing     --system examples/phase2/p7-e2e-harness.jso
 python -X utf8 -m eemind manufacture --system examples/phase2/p7-e2e-harness.json --strict
 python -X utf8 -m eemind testplan    --system examples/phase2/p7-e2e-harness.json --strict
 ```
+
+在仓库原路径运行时，CLI 自动选择这份合成快照。把样例复制到其他目录后，请显式传入 `--snapshots examples/phase2/p7-e2e-boards.json`。用原始 `boards.json` 的 2.54 mm 封装执行同一选型或生产命令，应返回 2 并拒绝确认导出。示例用于验证软件行为，不能证明实际板卡的连接器配套或线束实测合格。
 
 ## 2. 工作台交互复现（含参数变化联动与异常拦截）
 

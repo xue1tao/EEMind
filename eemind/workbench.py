@@ -296,20 +296,28 @@ class Workbench:
         summary = export_assembly(folder, graph, views)
         return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), summary=summary)
 
+    @staticmethod
+    def _engineering_spec(base, request):
+        """Build an isolated working copy shared by all engineering tabs."""
+        spec = dict(base.spec)
+        harness = dict(spec.get("harness") or {})
+        for key in ("selection", "ampacity", "routing", "process"):
+            if key not in request:
+                continue
+            if request[key] is None:
+                harness.pop(key, None)
+            else:
+                harness[key] = request[key]
+        if harness:
+            spec["harness"] = harness
+        else:
+            spec.pop("harness", None)
+        return spec
+
     def select(self, request):
         """Run P7.8 connector & wire selection and optional draft BOM export."""
         base = self._get(request.get("id"))
-        spec = dict(base.spec)
-        if "selection" in request:
-            harness = dict(spec.get("harness") or {})
-            if request["selection"] is None:
-                harness.pop("selection", None)
-            else:
-                harness["selection"] = request["selection"]
-            if harness:
-                spec["harness"] = harness
-            else:
-                spec.pop("harness", None)
+        spec = self._engineering_spec(base, request)
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
@@ -323,17 +331,7 @@ class Workbench:
     def ampacity(self, request):
         """Run P7.9 wire ampacity & voltage drop analysis and optional export."""
         base = self._get(request.get("id"))
-        spec = dict(base.spec)
-        if "ampacity" in request:
-            harness = dict(spec.get("harness") or {})
-            if request["ampacity"] is None:
-                harness.pop("ampacity", None)
-            else:
-                harness["ampacity"] = request["ampacity"]
-            if harness:
-                spec["harness"] = harness
-            else:
-                spec.pop("harness", None)
+        spec = self._engineering_spec(base, request)
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
@@ -346,17 +344,7 @@ class Workbench:
     def route(self, request):
         """Run P7.10 spatial routing & length estimation with linked P7.9 voltage drop."""
         base = self._get(request.get("id"))
-        spec = dict(base.spec)
-        if "routing" in request:
-            harness = dict(spec.get("harness") or {})
-            if request["routing"] is None:
-                harness.pop("routing", None)
-            else:
-                harness["routing"] = request["routing"]
-            if harness:
-                spec["harness"] = harness
-            else:
-                spec.pop("harness", None)
+        spec = self._engineering_spec(base, request)
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
@@ -369,17 +357,7 @@ class Workbench:
     def drawing(self, request):
         """Generate P7.11 printable multi-branch harness engineering drawing."""
         base = self._get(request.get("id"))
-        spec = dict(base.spec)
-        if "process" in request:
-            harness = dict(spec.get("harness") or {})
-            if request["process"] is None:
-                harness.pop("process", None)
-            else:
-                harness["process"] = request["process"]
-            if harness:
-                spec["harness"] = harness
-            else:
-                spec.pop("harness", None)
+        spec = self._engineering_spec(base, request)
         views = request.get("views")
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
@@ -392,7 +370,8 @@ class Workbench:
         """Evaluate P7.12 manufacturing readiness and export verified production files."""
         base = self._get(request.get("id"))
         views = request.get("views")
-        graph = build(base.spec, base.snapshots)
+        spec = self._engineering_spec(base, request)
+        graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         mode = request.get("mode", "preview")
         if mode == "preview":
@@ -407,19 +386,20 @@ class Workbench:
         folder = base.directory / datetime.now().strftime("mfg-%Y%m%d-%H%M%S-%f")
         folder.mkdir()
         exported = export_manufacturing(folder, graph, views, confirmed_only=confirmed_only, force_draft=mode == "draft")
-        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), manufacturing=exported)
+        return dict(self._save(Session(spec, base.snapshots, folder, base.source)), manufacturing=exported)
 
     def testplan(self, request):
         """Generate P7.13 continuity & miswire test plan and evaluate actual/fixture records."""
         base = self._get(request.get("id"))
         records = request.get("records")
-        graph = build(base.spec, base.snapshots)
+        spec = self._engineering_spec(base, request)
+        graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
             folder = base.directory / datetime.now().strftime("testplan-%Y%m%d-%H%M%S-%f")
             folder.mkdir()
             report = export_test_package(folder, graph, records)
-            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), testplan=report)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)), testplan=report)
         return {"testplan": evaluate_test_plan(graph, records)}
 
     def solve(self, request):

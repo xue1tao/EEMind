@@ -23,6 +23,12 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let tstDraft = structuredClone(active().graph.harness?.test_records || null);
   let tstExport = null;
 
+  function engineeringDrafts() {
+    const input = {selection:selDraft, ampacity:ampDraft, routing:routeDraft, process:procDraft};
+    return Object.fromEntries(Object.entries(input).map(([key,value]) =>
+      [key, Object.keys(value).length ? value : null]));
+  }
+
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
     {id: 'ampacity', code: 'P7.9', label: '载流与压降'},
@@ -37,7 +43,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   async function saveHarnessPatch(patch, noticeText) {
     const g = active().graph;
     const nextHarness = structuredClone(g.harness || {});
-    for (const [k, v] of Object.entries(patch)) {
+    for (const [k, v] of Object.entries({...engineeringDrafts(), ...patch})) {
       if (v === null || v === undefined || (typeof v === 'object' && !Object.keys(v).length)) {
         delete nextHarness[k];
       } else {
@@ -62,7 +68,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       <div class="engHead">
         <div>
           <h1>${esc(current.name)} · 线束工程套件</h1>
-          <div class="engSub">沿用当前工程的网表、线号与端点标识 · 选型、计算、图纸、生产与验收一体化核对</div>
+          <div class="engSub">重算后的工程参数在各页签同步生效。保存副本可保留这些参数，退出前请先保存。</div>
         </div>
         <div class="engInline">
           <button id="engBack">${icon('chevron')}返回拓扑审查</button>
@@ -99,8 +105,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadSelection(doExport) {
-    const cleanDraft = Object.keys(selDraft).length ? selDraft : null;
-    const res = await api('select', {id: active().id, selection: cleanDraft, export: doExport});
+    const res = await api('select', {id: active().id, ...engineeringDrafts(), export: doExport});
     selData = res;
     if (doExport) selExport = res;
     renderSelection();
@@ -225,10 +230,11 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       const next = {};
       const sp = parseInt($('selDefaultSpare').value, 10);
       if (Number.isInteger(sp) && sp > 0) next.default_spare_terminals = sp;
-      const ports = {};
+      const ports = structuredClone(selDraft.ports || {});
       host.querySelectorAll('[data-sel-port]').forEach(inp => {
         const port = inp.dataset.selPort;
         const val = inp.value.trim();
+        if (!val && ports[port]) delete ports[port][inp.dataset.selField];
         if (val) ports[port] = {...(ports[port] || {}), [inp.dataset.selField]: val};
       });
       if (Object.keys(ports).length) next.ports = ports;
@@ -253,8 +259,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadAmpacity(doExport) {
-    const cleanDraft = Object.keys(ampDraft).length ? ampDraft : null;
-    const res = await api('ampacity', {id: active().id, ampacity: cleanDraft, export: doExport});
+    const res = await api('ampacity', {id: active().id, ...engineeringDrafts(), export: doExport});
     ampData = res;
     if (doExport) ampExport = res;
     renderAmpacity();
@@ -354,11 +359,15 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
         path_mode: $('ampPathMode').value,
         max_drop_pct: parseFloat($('ampMaxDrop').value),
       };
+      for (const field of ['conductor_temp_c', 'max_drop_v']) {
+        if (ampDraft[field] != null) next[field] = ampDraft[field];
+      }
       const tid = $('ampTable').value;
       if (tid) next.table = tid;
-      const wMap = {};
+      const wMap = structuredClone(ampDraft.wires || {});
       host.querySelectorAll('[data-amp-wid]').forEach(inp => {
         const wid = inp.dataset.ampWid;
+        if (wMap[wid]) delete wMap[wid][inp.dataset.ampField];
         const raw = inp.value.trim();
         if (raw !== '') {
           const num = parseFloat(raw);
@@ -445,8 +454,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadRouting(doExport) {
-    const cleanDraft = Object.keys(routeDraft).length ? routeDraft : null;
-    const res = await api('route', {id: active().id, routing: cleanDraft, export: doExport});
+    const res = await api('route', {id: active().id, ...engineeringDrafts(), export: doExport});
     routeData = res;
     if (doExport) routeExport = res;
     renderRouting();
@@ -580,6 +588,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
         const xs = get('x_mm'), ys = get('y_mm');
         if (xs !== '' && ys !== '') {
           boards[bid] = {
+            flipped: routeDraft.boards?.[bid]?.flipped ?? false,
             x_mm: parseFloat(xs),
             y_mm: parseFloat(ys),
             z_mm: parseFloat(get('z_mm')) || 0,
@@ -650,8 +659,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadDrawing() {
-    const cleanProc = Object.keys(procDraft).length ? procDraft : null;
-    dwgData = await api('drawing', {id: active().id, process: cleanProc});
+    dwgData = await api('drawing', {id: active().id, ...engineeringDrafts()});
     renderDrawing();
   }
 
@@ -762,7 +770,8 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadManufacturing(mode) {
-    const res = await api('manufacture', {id: active().id, mode});
+    const res = await api('manufacture', {id: active().id, ...engineeringDrafts(), mode});
+    if (mode === 'preview') mfgExport = null;
     if (mode !== 'draft' || !mfgData) mfgData = res;
     if (mode !== 'preview') mfgExport = res;
     renderManufacturing();
@@ -847,7 +856,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   }
 
   async function loadTesting(doExport) {
-    const res = await api('testplan', {id: active().id, records: tstDraft, export: doExport});
+    const res = await api('testplan', {id: active().id, ...engineeringDrafts(), records: tstDraft, export: doExport});
     tstData = res;
     if (doExport) tstExport = res;
     renderTesting();
@@ -856,6 +865,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   function renderTesting() {
     const rep = tstData.testplan;
     const noticeCls = rep.overall_status === 'pass' ? 'ok' : rep.overall_status === 'fail' ? 'err' : 'warn';
+    if (tstDraft && !rep.stale && rep.data_origin === 'constructed_demo') tstDraft.plan_id = rep.plan_id;
     if (rep.stale || rep.data_origin === 'expected_only') tstDraft = {data_origin:rep.data_origin, continuity:{}, isolation_tested:false};
     const cont = rep.continuity;
     const allEps = [...new Set(cont.flatMap(r => [r.endpoint_a, r.endpoint_b]))];
@@ -959,7 +969,13 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
 
     let dirty = false;
     const form = $('tstOrigin').closest('.engCard');
-    form.oninput = () => { dirty = true; };
+    form.oninput = () => {
+      dirty = true;
+      const banner = $('engBody').querySelector('.engNotice');
+      banner.className = 'engNotice warn';
+      banner.textContent = '记录已修改，请重新判定。';
+      $('engBody').querySelector('.engDownloads')?.remove();
+    };
     for (const mode of form.querySelectorAll('[data-tst-mode]')) {
       mode.onchange = () => {
         const target = form.querySelector(`[data-target="${mode.dataset.tstWid}"]`);

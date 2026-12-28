@@ -151,7 +151,22 @@ def verify(package, temp):
     require(set(output.iterdir()) == before_mfg, "Conflicted harness exported by strict manufacture")
     tst = export(0, "testplan", *p7)
     require(read(tst / "test_plan.json")["overall_status"] == "pass", "P7.13 testplan failed")
+    require(read(tst / "test_plan.json")["field_accepted"] is False, "Demo counted as measurement")
     run(3, "testplan", "--system", data / "rewired.json", "--strict")
+    run(3, "testplan", *p7, "--records", tst / "test_record_template.json")
+    before = set(output.iterdir())
+    run(2, "manufacture", *p7, "--snapshots", data / "boards.json")
+    bad = read(data / "p7-e2e-harness.json")
+    bad["harness"]["ampacity"]["wires"]["W04"]["return_wire"] = "W99"
+    case = cwd / "invalid-return.json"
+    case.write_text(json.dumps(bad), encoding="utf8")
+    bad_args = ["--system", case, "--snapshots", data / "p7-e2e-boards.json", "--strict"]
+    run(3, "manufacture", *bad_args)
+    require(set(output.iterdir()) == before, "Invalid geometry or return published production artifacts")
+    run(3, "testplan", *bad_args)
+    bad["harness"]["test_records"]["isolation_tested"] = "false"
+    case.write_text(json.dumps(bad), encoding="utf8")
+    run(1, "testplan", *bad_args)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen()
