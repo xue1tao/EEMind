@@ -12,10 +12,14 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let ampData = null;
   let ampDraft = structuredClone(active().graph.harness?.ampacity || {});
   let ampExport = null;
+  let routeData = null;
+  let routeDraft = structuredClone(active().graph.harness?.routing || {});
+  let routeExport = null;
 
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
     {id: 'ampacity', code: 'P7.9', label: '载流与压降'},
+    {id: 'routing', code: 'P7.10', label: '长度与空间规划'},
   ];
 
   function fileUrl(res, file) { return `/files/${res.id}/${file}`; }
@@ -75,6 +79,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     try {
       if (tab === 'selection') await loadSelection(false);
       else if (tab === 'ampacity') await loadAmpacity(false);
+      else if (tab === 'routing') await loadRouting(false);
     } catch (e) {
       $('engBody').innerHTML = `<div class="engNotice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
@@ -365,6 +370,266 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     $('ampSaveCopy').onclick = async () => {
       collectAmpDraft();
       await saveHarnessPatch({ampacity: ampDraft}, '已将载流与压降条件写入新工程副本');
+    };
+  }
+
+  function routingSvg(rep) {
+    const placedPorts = Object.values(rep.ports).filter(p => p.placed);
+    const pts = [];
+    for (const p of placedPorts) pts.push(p.global_xyz_mm);
+    for (const wp of rep.waypoints || []) pts.push([wp.x_mm, wp.y_mm, wp.z_mm || 0]);
+    for (const b of Object.values(rep.boards)) {
+      if (b.placed) pts.push([b.pose.x_mm, b.pose.y_mm, b.pose.z_mm || 0]);
+    }
+    if (!pts.length) {
+      return '<div class="noview">尚未配置板卡共同坐标系安装位置。请在下方录入各板卡 X / Y / Z 坐标后重算空间路径。</div>';
+    }
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs) - 40, maxX = Math.max(...xs) + 40;
+    const minY = Math.min(...ys) - 40, maxY = Math.max(...ys) + 40;
+    const spanX = Math.max(maxX - minX, 120), spanY = Math.max(maxY - minY, 100);
+    const W = 880, H = 320, pad = 42;
+    const scale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+    const sx = x => (pad + (x - minX) * scale).toFixed(1);
+    const sy = y => (H - pad - (y - minY) * scale).toFixed(1);
+
+    const out = [`<svg class="engMapSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="共同坐标系板卡与线束路径俯视图">`];
+    // Branches
+    for (const br of rep.branches || []) {
+      const d = br.polyline_mm.map((p, i) => `${i ? 'L' : 'M'}${sx(p[0])} ${sy(p[1])}`).join(' ');
+      out.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      const mid = br.polyline_mm[Math.floor(br.polyline_mm.length / 2)];
+      const prev = br.polyline_mm[Math.max(0, Math.floor(br.polyline_mm.length / 2) - 1)];
+      const mx = ((parseFloat(sx(mid[0])) + parseFloat(sx(prev[0]))) / 2).toFixed(1);
+      const my = ((parseFloat(sy(mid[1])) + parseFloat(sy(prev[1]))) / 2 - 8).toFixed(1);
+      out.push(`<text x="${mx}" y="${my}" text-anchor="middle" fill="#a5f3fc" font-size="11.5" font-family="Consolas,monospace">路径 ${br.path_mm}mm · 裁线 ${br.cut_mm}mm</text>`);
+    }
+    // Boards
+    for (const b of Object.values(rep.boards)) {
+      if (!b.placed) continue;
+      const bx = parseFloat(sx(b.pose.x_mm)), by = parseFloat(sy(b.pose.y_mm));
+      out.push(`<rect x="${(bx - 36).toFixed(1)}" y="${(by - 20).toFixed(1)}" width="72" height="40" rx="7" fill="rgba(41,82,232,.28)" stroke="#60a5fa" stroke-width="1.6"/>`);
+      out.push(`<text x="${bx.toFixed(1)}" y="${(by - 2).toFixed(1)}" text-anchor="middle" fill="#e8f1ff" font-size="12" font-weight="700">${esc(b.id)}</text>`);
+      out.push(`<text x="${bx.toFixed(1)}" y="${(by + 13).toFixed(1)}" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="Consolas,monospace">(${b.pose.x_mm},${b.pose.y_mm})</text>`);
+    }
+    // Ports
+    for (const p of placedPorts) {
+      const px = sx(p.global_xyz_mm[0]), py = sy(p.global_xyz_mm[1]);
+      out.push(`<circle cx="${px}" cy="${py}" r="5.5" fill="#10b981" stroke="#fff" stroke-width="1.5"/>`);
+      out.push(`<text x="${px}" y="${(parseFloat(py) - 10).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="11" font-family="Consolas,monospace">${esc(p.port)}</text>`);
+    }
+    // Waypoints
+    for (const wp of rep.waypoints || []) {
+      const wx = sx(wp.x_mm), wy = sy(wp.y_mm);
+      out.push(`<polygon points="${wx},${(parseFloat(wy) - 6).toFixed(1)} ${(parseFloat(wx) + 6).toFixed(1)},${wy} ${wx},${(parseFloat(wy) + 6).toFixed(1)} ${(parseFloat(wx) - 6).toFixed(1)},${wy}" fill="#f59e0b" stroke="#fff" stroke-width="1.2"/>`);
+      out.push(`<text x="${wx}" y="${(parseFloat(wy) + 18).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="11" font-family="Consolas,monospace">${esc(wp.id)} (${wp.x_mm},${wp.y_mm})</text>`);
+    }
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  async function loadRouting(doExport) {
+    const cleanDraft = Object.keys(routeDraft).length ? routeDraft : null;
+    const res = await api('route', {id: active().id, routing: cleanDraft, export: doExport});
+    routeData = res;
+    if (doExport) routeExport = res;
+    renderRouting();
+  }
+
+  function renderRouting() {
+    const rep = routeData.routing;
+    const noticeCls = rep.status === 'manual_short' ? 'err' : rep.status === 'missing_placement' ? 'warn' : 'ok';
+    const boardRows = Object.values(rep.boards).map(b => {
+      const pose = (routeDraft.boards && routeDraft.boards[b.id]) || b.pose || {};
+      return `<tr>
+        <td class="code"><strong>${esc(b.id)}</strong></td>
+        <td><span class="engBadge ${b.placed ? 'ok' : 'insufficient'}">${b.placed ? '已定位' : '缺少安装位置'}</span></td>
+        <td><input type="number" step="1" style="width:82px" data-rt-board="${esc(b.id)}" data-rt-field="x_mm" value="${pose.x_mm ?? ''}" placeholder="X (mm)"></td>
+        <td><input type="number" step="1" style="width:82px" data-rt-board="${esc(b.id)}" data-rt-field="y_mm" value="${pose.y_mm ?? ''}" placeholder="Y (mm)"></td>
+        <td><input type="number" step="1" style="width:76px" data-rt-board="${esc(b.id)}" data-rt-field="z_mm" value="${pose.z_mm ?? 0}" placeholder="Z"></td>
+        <td><input type="number" step="15" style="width:76px" data-rt-board="${esc(b.id)}" data-rt-field="rotation_deg" value="${pose.rotation_deg ?? 0}" placeholder="0°"></td>
+        <td><input type="text" style="width:160px" data-rt-board="${esc(b.id)}" data-rt-field="origin_note" value="${esc(pose.origin_note || '')}" placeholder="如 机箱底板基准"></td>
+      </tr>`;
+    }).join('');
+
+    const wpList = routeDraft.waypoints || rep.waypoints || [];
+    const wpRows = wpList.map((wp, i) => `<tr>
+      <td class="code"><input type="text" style="width:74px" data-wp-idx="${i}" data-wp-field="id" value="${esc(wp.id)}"></td>
+      <td><input type="number" step="1" style="width:82px" data-wp-idx="${i}" data-wp-field="x_mm" value="${wp.x_mm}"></td>
+      <td><input type="number" step="1" style="width:82px" data-wp-idx="${i}" data-wp-field="y_mm" value="${wp.y_mm}"></td>
+      <td><input type="number" step="1" style="width:74px" data-wp-idx="${i}" data-wp-field="z_mm" value="${wp.z_mm ?? 0}"></td>
+      <td><input type="text" style="width:160px" data-wp-idx="${i}" data-wp-field="label" value="${esc(wp.label || '')}" placeholder="扎带卡扣/过线孔"></td>
+      <td><button type="button" class="plain" data-wp-del="${i}">移除</button></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="empty">暂无路径点（将按两端点直接计算折线/直线路径）</td></tr>';
+
+    const wireRows = rep.wires.map(w => {
+      const mVal = (routeDraft.manual_lengths && routeDraft.manual_lengths[w.wire_id]) ?? (w.manual_mm ?? '');
+      const manualInput = w.status === 'direct_mate' ? '—'
+        : `<input type="number" step="1" min="0.01" max="100000" style="width:92px" data-rt-manual="${esc(w.wire_id)}" value="${mVal}" placeholder="留空按估算">`;
+      const dropTxt = w.linked_voltage_drop_mv !== null && w.linked_voltage_drop_mv !== undefined
+        ? `${w.linked_voltage_drop_mv} mV${w.linked_voltage_drop_pct !== null ? ' (' + w.linked_voltage_drop_pct + '%)' : ''}`
+        : '—';
+      const estDrop = w.estimated_cut_drop_mv !== null && w.estimated_cut_drop_mv !== undefined && w.manual_mm !== null
+        ? `<div class="engMuted">若按重算裁线长: ${w.estimated_cut_drop_mv} mV</div>` : '';
+      return `<tr>
+        <td class="code"><strong>${esc(w.wire_id)}</strong><div class="engMuted">${esc(w.pair)}</div></td>
+        <td class="code">${w.path_mm !== null ? w.path_mm + ' mm' : '—'}</td>
+        <td class="code">${w.margin_mm !== null ? w.margin_mm + ' mm' : '—'}</td>
+        <td class="code"><strong>${w.cut_mm !== null ? w.cut_mm + ' mm' : '—'}</strong></td>
+        <td>${manualInput}</td>
+        <td class="code">${w.effective_mm !== null ? w.effective_mm + ' mm' : '—'}<div class="engMuted">${esc(w.effective_source)}</div></td>
+        <td class="code">${esc(dropTxt)}${estDrop}</td>
+        <td><span class="engBadge ${w.status === 'manual_short' ? 'error' : w.status === 'missing_placement' ? 'insufficient' : 'ok'}">${esc(w.status_label)}</span></td>
+      </tr>`;
+    }).join('');
+
+    const downloads = routeExport ? `<div class="engDownloads">
+      <span class="engMuted">已导出至 ${esc(routeExport.directory)}</span>
+      <a target="_blank" rel="noopener" href="${fileUrl(routeExport, 'routing.csv')}">${icon('download')}下载线长与空间规划表 <code>routing.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(routeExport, 'routing.json')}">${icon('download')}下载空间坐标明细 <code>routing.json</code></a>
+    </div>` : '';
+
+    $('engBody').innerHTML = `
+      <div class="engNotice ${noticeCls}">
+        <strong>空间规划状态：${esc(rep.status_label)}</strong>
+        <span>${esc(rep.coordinate_system)} · ${esc(rep.metric_label)} · 联动压降结论：${esc(rep.linked_ampacity.status_label)}</span>
+      </div>
+      <div class="engKpis">
+        <div class="engKpi ok"><small>已估算导线</small><strong>${rep.counts.estimated}</strong></div>
+        <div class="engKpi"><small>保留人工确认值</small><strong>${rep.counts.manual_confirmed}</strong></div>
+        <div class="engKpi warn"><small>缺少安装位置</small><strong>${rep.counts.missing_placement}</strong></div>
+        <div class="engKpi err"><small>人工值偏短风险</small><strong>${rep.counts.manual_short}</strong></div>
+      </div>
+      <div class="engCard">
+        <div class="bar">
+          <b>${icon('route')}共同坐标系俯视路径图（改变板位或路径点将重算线长并联动压降，保留人工确认值）</b>
+          <div class="barActions">
+            <select id="rtMetric">
+              <option value="manhattan" ${rep.metric === 'manhattan' ? 'selected' : ''}>折线直角 (Manhattan)</option>
+              <option value="euclidean" ${rep.metric === 'euclidean' ? 'selected' : ''}>欧氏直线 (Euclidean)</option>
+            </select>
+            <label class="engInline"><span class="engMuted">固定预留(mm)</span><input type="number" id="rtFixed" style="width:68px" value="${rep.reserve_fixed_mm}" min="0" max="5000" step="5"></label>
+            <label class="engInline"><span class="engMuted">比例(%)</span><input type="number" id="rtPct" style="width:64px" value="${rep.reserve_pct}" min="0" max="100" step="1"></label>
+            <button id="rtCalc">重算并联动压降</button>
+            <button id="rtSaveCopy" class="primary">保存空间规划副本</button>
+            <button id="rtExportBtn">${icon('download')}导出线长表</button>
+          </div>
+        </div>
+        <div class="engMapWrap">${routingSvg(rep)}</div>
+      </div>
+      <div class="engGrid2">
+        <div class="engCard">
+          <div class="bar"><b>${icon('board')}板卡共同坐标系安装位置（mm）</b></div>
+          <div class="tablewrap">
+            <table><thead><tr><th>板卡</th><th>状态</th><th>X</th><th>Y</th><th>Z</th><th>旋转°</th><th>基准说明</th></tr></thead>
+            <tbody>${boardRows}</tbody></table>
+          </div>
+        </div>
+        <div class="engCard">
+          <div class="bar">
+            <b>${icon('nodes')}线束路径点（卡扣 / 过线孔）</b>
+            <div class="barActions"><button id="rtAddWp" type="button">+ 添加路径点</button></div>
+          </div>
+          <div class="tablewrap">
+            <table><thead><tr><th>ID</th><th>X</th><th>Y</th><th>Z</th><th>备注</th><th></th></tr></thead>
+            <tbody>${wpRows}</tbody></table>
+          </div>
+        </div>
+      </div>
+      <div class="engCard">
+        <div class="bar"><b>${icon('list')}路径长度 · 预留量 · 裁线长度 · 人工确认值与联动压降</b></div>
+        <div class="tablewrap">
+          <table><thead><tr>
+            <th>线号</th><th>路径长度</th><th>预留量</th><th>估算裁线长</th><th>人工确认值 (mm)</th>
+            <th>生效长度</th><th>联动压降 (P7.9)</th><th>状态</th>
+          </tr></thead><tbody>${wireRows}</tbody></table>
+        </div>
+        ${downloads}
+      </div>
+    `;
+
+    function collectRouteDraft() {
+      const next = {
+        metric: $('rtMetric').value,
+        reserve_fixed_mm: parseFloat($('rtFixed').value) || 0,
+        reserve_pct: parseFloat($('rtPct').value) || 0,
+      };
+      if (routeDraft.coordinate_system) next.coordinate_system = routeDraft.coordinate_system;
+      if (routeDraft.ports) next.ports = routeDraft.ports;
+      if (routeDraft.pair_waypoints) next.pair_waypoints = routeDraft.pair_waypoints;
+      const boards = {};
+      const boardIds = new Set([...host.querySelectorAll('[data-rt-board]')].map(el => el.dataset.rtBoard));
+      for (const bid of boardIds) {
+        const get = f => host.querySelector(`[data-rt-board="${bid}"][data-rt-field="${f}"]`)?.value.trim() ?? '';
+        const xs = get('x_mm'), ys = get('y_mm');
+        if (xs !== '' && ys !== '') {
+          boards[bid] = {
+            x_mm: parseFloat(xs),
+            y_mm: parseFloat(ys),
+            z_mm: parseFloat(get('z_mm')) || 0,
+            rotation_deg: parseFloat(get('rotation_deg')) || 0,
+          };
+          const note = get('origin_note');
+          if (note) boards[bid].origin_note = note;
+        }
+      }
+      if (Object.keys(boards).length) next.boards = boards;
+      const wps = [];
+      const wpIdxs = new Set([...host.querySelectorAll('[data-wp-idx]')].map(el => el.dataset.wpIdx));
+      for (const idx of wpIdxs) {
+        const get = f => host.querySelector(`[data-wp-idx="${idx}"][data-wp-field="${f}"]`)?.value.trim() ?? '';
+        const id = get('id') || `WP${Number(idx) + 1}`;
+        const x = parseFloat(get('x_mm')), y = parseFloat(get('y_mm')), z = parseFloat(get('z_mm')) || 0;
+        if (Number.isFinite(x) && Number.isFinite(y)) {
+          const rec = {id, x_mm: x, y_mm: y, z_mm: z};
+          const lbl = get('label');
+          if (lbl) rec.label = lbl;
+          wps.push(rec);
+        }
+      }
+      if (wps.length) next.waypoints = wps;
+      const manuals = {};
+      host.querySelectorAll('[data-rt-manual]').forEach(inp => {
+        const raw = inp.value.trim();
+        if (raw !== '') {
+          const v = parseFloat(raw);
+          if (Number.isFinite(v) && v > 0) manuals[inp.dataset.rtManual] = v;
+        }
+      });
+      if (Object.keys(manuals).length) next.manual_lengths = manuals;
+      routeDraft = next;
+    }
+
+    $('rtAddWp').onclick = () => {
+      collectRouteDraft();
+      const list = routeDraft.waypoints || [];
+      list.push({id: `WP${list.length + 1}`, x_mm: 100, y_mm: 60, z_mm: 0, label: '过线卡扣'});
+      routeDraft.waypoints = list;
+      loadRouting(false);
+    };
+    host.querySelectorAll('[data-wp-del]').forEach(btn => {
+      btn.onclick = () => {
+        collectRouteDraft();
+        const idx = parseInt(btn.dataset.wpDel, 10);
+        if (routeDraft.waypoints) routeDraft.waypoints.splice(idx, 1);
+        if (routeDraft.waypoints && !routeDraft.waypoints.length) delete routeDraft.waypoints;
+        loadRouting(false);
+      };
+    });
+    $('rtCalc').onclick = async () => {
+      collectRouteDraft();
+      routeExport = null;
+      await loadRouting(false);
+      say('已按共同坐标系重算路径长度并联动更新压降，人工确认值已保留');
+    };
+    $('rtExportBtn').onclick = async () => {
+      collectRouteDraft();
+      await loadRouting(true);
+      say('已导出 routing.csv 与 routing.json');
+    };
+    $('rtSaveCopy').onclick = async () => {
+      collectRouteDraft();
+      await saveHarnessPatch({routing: routeDraft}, '已将空间规划与人工确认值写入新工程副本');
     };
   }
 

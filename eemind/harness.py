@@ -10,7 +10,7 @@ from .layout import check_binding, validate_layout
 from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity", "routing"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -106,6 +106,10 @@ def validate_harness_structure(harness):
     if "ampacity" in harness and harness["ampacity"] is not None:
         from .ampacity import validate_ampacity
         ampacity = validate_ampacity(harness["ampacity"])
+    routing = None
+    if "routing" in harness and harness["routing"] is not None:
+        from .routing import validate_routing
+        routing = validate_routing(harness["routing"], _port_key)
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -134,6 +138,8 @@ def validate_harness_structure(harness):
         out["selection"] = selection
     if ampacity:
         out["ampacity"] = ampacity
+    if routing:
+        out["routing"] = routing
     return out
 
 
@@ -172,6 +178,11 @@ def attach_harness(pins, links, harness):
         result["selection"] = parsed["selection"]
     if parsed.get("ampacity"):
         result["ampacity"] = parsed["ampacity"]
+    if parsed.get("routing"):
+        for port_name in parsed["routing"].get("ports", {}):
+            if _port_key(port_name) not in ports:
+                raise ValueError(f"harness.routing.ports 引用了未知连接器 {port_name!r}")
+        result["routing"] = parsed["routing"]
     return result
 
 
@@ -192,6 +203,8 @@ def clean_harness(harness):
         out["selection"] = harness["selection"]
     if harness.get("ampacity"):
         out["ampacity"] = harness["ampacity"]
+    if harness.get("routing"):
+        out["routing"] = harness["routing"]
     return out or None
 
 

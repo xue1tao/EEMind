@@ -15,6 +15,7 @@ from .assembly import export_assembly, render_assembly
 from .catalog import catalog_summary
 from .selection import analyze_selection, export_selection
 from .ampacity import analyze_ampacity, export_ampacity
+from .routing import analyze_routing, export_routing
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -46,7 +47,8 @@ CASES = [
 ]
 FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
          "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
-         "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv")
+         "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv",
+         "routing.json", "routing.csv")
 
 
 def _input(text, name):
@@ -330,6 +332,29 @@ class Workbench:
             report = export_ampacity(folder, graph)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), ampacity=report)
         return {"ampacity": analyze_ampacity(graph)}
+
+    def route(self, request):
+        """Run P7.10 spatial routing & length estimation with linked P7.9 voltage drop."""
+        base = self._get(request.get("id"))
+        spec = dict(base.spec)
+        if "routing" in request:
+            harness = dict(spec.get("harness") or {})
+            if request["routing"] is None:
+                harness.pop("routing", None)
+            else:
+                harness["routing"] = request["routing"]
+            if harness:
+                spec["harness"] = harness
+            else:
+                spec.pop("harness", None)
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("route-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_routing(folder, graph)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)), routing=report)
+        return {"routing": analyze_routing(graph)}
 
     def solve(self, request):
         original = self._get(request.get("id"))

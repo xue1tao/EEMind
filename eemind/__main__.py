@@ -16,6 +16,7 @@ from .solution import export_solution
 from .assembly import export_assembly
 from .selection import analyze_selection, export_selection
 from .ampacity import analyze_ampacity, export_ampacity
+from .routing import analyze_routing, export_routing
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -35,10 +36,29 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity"):
+        if args.mode not in ("assembly", "select", "ampacity", "route"):
             output.mkdir(parents=True)
+    if args.mode == "route":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        report = analyze_routing(graph)
+        if args.strict:
+            if report["counts"]["manual_short"] or report["linked_ampacity"]["counts"]["over_limit"]:
+                print("严格模式拒绝：存在人工确认线长短于路径长度，或联动压降/载流超限。")
+                return 2
+            if report["counts"]["missing_placement"] or not report["wires"]:
+                print(f"严格模式拒绝：缺少 {len(report['missing_boards'])} 块板卡的共同坐标系安装位置。")
+                return 3
+        output.mkdir(parents=True, exist_ok=True)
+        export_routing(output, graph)
+        print("Routing:", (output / "routing.json").resolve())
+        print("CSV:", (output / "routing.csv").resolve())
+        print("Status:", report["status"], "wires:", len(report["wires"]),
+              "missing_boards:", len(report["missing_boards"]),
+              "linked_ampacity:", report["linked_ampacity"]["status"])
+        return 0
     if args.mode == "ampacity":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -188,7 +208,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -256,7 +276,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)
