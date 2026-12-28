@@ -93,7 +93,15 @@ def verify(package, temp):
             and (change / "changes.csv").is_file(), "Unexpected ECO")
     asm = export(0, "assembly", "--system", data / "rewired.json", "--strict")
     require({p.name for p in asm.iterdir()} == {"assembly.html", "harness.csv"}, "Missing assembly exports")
+    debug = ["--system", data / "debug-layout.json", "--snapshots", data / "debug-boards.json"]
+    layout = export(0, "assembly", *debug)
+    drawing = (layout / "assembly.html").read_text(encoding="utf8")
+    require(drawing.count("× 缺位") == 2 and 'data-slot="R4C1"><b>8</b>' in drawing
+            and 'data-slot="R4C2"><b>8</b>' in drawing, "Incorrect multi-row view")
+    require("端 B 列" in (layout / "harness.csv").read_text(encoding="utf-8-sig"), "Missing coordinates")
     before_asm = set(output.iterdir())
+    run(3, "assembly", *debug, "--strict")
+    require(set(output.iterdir()) == before_asm, "Unconfirmed layout example was exported in strict mode")
     run(2, "assembly", *system, "--strict")
     require(set(output.iterdir()) == before_asm, "Strict assembly should not export conflicted harness")
     with socket.socket() as sock:

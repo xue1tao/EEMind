@@ -101,6 +101,54 @@ function parseGrid(raw, numbers) {
   return grid;
 }
 
+function readPitch() {
+  const fields=[$('pitchX'),$('pitchY')];
+  if (!fields.some(el=>el.value || el.validity.badInput)) return null;
+  const values=fields.map(el=>el.valueAsNumber);
+  if (values.some(n=>!Number.isFinite(n)||n<=0||n>1000||mm(n)!==n))
+    throw Error('列距与行距请同时填写或同时留空，范围为大于 0 至 1000 mm，最多六位小数。');
+  return values;
+}
+
+// Use integer millionths of a millimetre. Never snap a misplaced or duplicate pad.
+function coordinates(text, numbers, pitch, yUp) {
+  if (!pitch) throw Error('请先按图纸填写列距与行距。');
+  const [dx,dy]=pitch.map(n=>Math.round(n*1e6));
+  const lines=text.trim().split(/\r?\n/);
+  if (/^(pin|针号)[,\t ]+x[,\t ]+y$/i.test(lines[0])) lines.shift();
+  if (lines.length!==numbers.length) throw Error('请为每个实际针号填写一行坐标，共 '+numbers.length+' 行。');
+  const seen=new Set();
+  const pads=lines.map(line=>{
+    const parts=line.trim().split(/\s*[,\t]\s*| +/);
+    const n=parts[0];
+    if (parts.length!==3 || !numbers.includes(n) || seen.has(n))
+      throw Error('针号重复、未知或列数错误，检查 '+line);
+    seen.add(n);
+    const [x,y]=parts.slice(1).map(s=>{
+      if (!/^[+-]?\d{1,7}(\.\d{1,6})?$/.test(s)) throw Error('坐标应为毫米数，最多六位小数。');
+      return Math.round(Number(s)*1e6);
+    });
+    return {n,x,y:yUp?-y:y};
+  });
+  const left=Math.min(...pads.map(p=>p.x)), top=Math.min(...pads.map(p=>p.y));
+  let rows=1, cols=1;
+  for (const pad of pads) {
+    pad.col=(pad.x-left)/dx;
+    pad.row=(pad.y-top)/dy;
+    if (!Number.isInteger(pad.col)||!Number.isInteger(pad.row))
+      throw Error('针号 '+pad.n+' 偏离所填间距，未自动吸附。');
+    rows=Math.max(rows,pad.row+1);
+    cols=Math.max(cols,pad.col+1);
+  }
+  if (rows>64 || cols>64 || rows*cols>512) throw Error('坐标范围超限，请核对单位和间距。');
+  const grid=Array.from({length:rows},()=>Array(cols).fill(null));
+  for (const {n,row,col} of pads) {
+    if (grid[row][col]!==null) throw Error('坐标重合，检查针号 '+n+' 与 '+grid[row][col]);
+    grid[row][col]=n;
+  }
+  return grid;
+}
+
 function editLayout(port, pin, current, dialog, close, apply) {
   const numbers=port.pins.map(ep=>ep[2]);
   const layout=current || {};
@@ -117,6 +165,13 @@ function editLayout(port, pin, current, dialog, close, apply) {
         ${Object.entries(edges).map(([value,text])=>`<option value="${value}">${text}</option>`).join('')}</select></label>
         <label>列距 mm<input id="pitchX" type="number" step="any" min="0" max="1000" value="${pitch[0]??''}"></label>
         <label>行距 mm<input id="pitchY" type="number" step="any" min="0" max="1000" value="${pitch[1]??''}"></label></div>
+      <details id="coordBox"><summary>从坐标表生成针位</summary>
+        <small>先填列距与行距。粘贴插接面坐标，X 向右，单位 mm。以最外侧针脚为边界，空位置保留为缺位。</small>
+        <label>针号、X、Y（逗号或制表符分隔）<textarea rows="4" maxlength="65536" id="coordText" placeholder="pin,x,y&#10;1,0,0&#10;2,2.54,0"></textarea></label>
+        <div class="layoutTools"><label>Y 轴方向<select id="coordAxis"><option value="up">向上为正</option><option value="down">向下为正</option></select></label>
+        <button id="coordRead">生成正视矩阵</button><button id="coordDiscard">放弃坐标</button></div>
+        <small id="coordError" role="alert"></small>
+      </details>
       <label>核对依据（可选）<input id="layoutSource" maxlength="256" placeholder="器件手册页码或图纸编号" value="${esc(layout.source || '')}"></label>
     </div><div class="layoutPreview"><div class="faceHead"><b id="layoutView"></b>
       <button id="layoutFlip">翻面预览</button><button id="layoutRotate">顺时针 90°</button></div>
@@ -134,13 +189,9 @@ function editLayout(port, pin, current, dialog, close, apply) {
   function read() {
     const out={grid:parseGrid(raw.value,numbers)};
     if (edge.value) out.key_edge=edge.value;
-    const fields=[$('pitchX'),$('pitchY')];
-    if (fields.some(el=>el.value || el.validity.badInput)) {
-      const values=fields.map(el=>el.valueAsNumber);
-      if (values.some(n=>!Number.isFinite(n)||n<=0||n>1000||mm(n)!==n))
-        throw Error('列距与行距请同时填写或同时留空，范围为大于 0 至 1000 mm，最多六位小数。');
-      out.pitch_mm=values;
-    }
+    const values=readPitch();
+    if (values) out.pitch_mm=values;
+    if ($('coordText').value.trim()) throw Error('请先生成正视矩阵或放弃未处理的坐标表。');
     const source=$('layoutSource').value.trim();
     if (source) out.source=source;
     for (const field of ['footprint','supplier_part']) if (pin[field]) out[field]=pin[field];
@@ -180,7 +231,24 @@ function editLayout(port, pin, current, dialog, close, apply) {
     set(Array.from({length:rows},(_,y)=>Array.from({length:cols},(_,x)=>
       numbers[column ? x*rows+y : y*cols+x]??null)));
   }
-  $('layoutEditor').oninput=e=>{if(e.target.id!=='layoutCols'){pick=null;paint();}};
+  $('layoutEditor').oninput=e=>{
+    $('coordError').textContent='';
+    if(e.target.id!=='layoutCols'){pick=null;paint();}
+  };
+  function clearCoordinates() {
+    $('coordText').value='';
+    $('coordError').textContent='';
+    $('coordBox').open=false;
+  }
+  $('coordDiscard').onclick=()=>{clearCoordinates();paint();};
+  $('coordRead').onclick=()=>{
+    try {
+      const grid=coordinates($('coordText').value,numbers,readPitch(),$('coordAxis').value==='up');
+      clearCoordinates();
+      rear=false;
+      set(grid);
+    } catch(e) { $('coordError').textContent=e.message; }
+  };
   $('byRow').onclick=()=>fill(false);
   $('byCol').onclick=()=>fill(true);
   $('layoutFlip').onclick=()=>{rear=!rear;pick=null;paint();};

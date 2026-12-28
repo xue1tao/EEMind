@@ -32,6 +32,10 @@ dialog:has(#layoutEditor) .dialog-actions{position:sticky;bottom:0}
 #layoutEditor .layoutTools label{margin:0;flex:1;min-width:68px}
 #layoutEditor .layoutTools:first-child label{display:flex;align-items:center;justify-content:end}
 #layoutCols{max-width:60px}#layoutGrid{font:15px/1.45 Consolas,monospace}
+#coordBox{margin-top:12px;font-size:13px;padding:9px 11px;border:1px solid var(--line);border-radius:8px}
+#coordBox summary{color:var(--blue);cursor:pointer;font-weight:600}
+#coordBox small{display:block;line-height:1.6;margin-top:6px}
+#coordError{color:var(--red)}
 #layoutHint{margin-top:12px;color:var(--teal)}#layoutHint.invalid,#clearLayout{color:var(--red)}
 .layoutPreview{align-self:start;background:var(--surface-2)}
 #layoutEditor>small{overflow-wrap:anywhere;margin-top:8px}

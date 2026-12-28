@@ -65,6 +65,20 @@ async function run() {
     await el('#pitchX').fill('1.27');
     assert.ok(await el('#confirm').isDisabled());
     await el('#pitchY').fill('2.54');
+    await click('#coordBox summary');
+    const coords=['pin,x,y','1,-1,5','2,0.27,5','3,-1,2.46','4,0.27,2.46','5,-1,-0.08',
+      '6,0.27,-0.08','8,0.27,-2.62','9,-1,-5.16','10,0.27,-5.16'].join('\n');
+    await el('#coordText').fill(coords.replace('2,0.27','2,-1'));
+    await click('#coordRead');
+    assert.match(await el('#coordError').innerText(),/重合/);
+    assert.ok(await el('#confirm').isDisabled());
+    await el('#coordText').fill(coords.replace('3,-1','3,-0.9'));
+    await click('#coordRead');
+    assert.match(await el('#coordError').innerText(),/偏离/);
+    await el('#coordText').fill(coords.replaceAll(',','\t'));
+    await click('#coordRead');
+    assert.equal(await el('#layoutGrid').inputValue(),initial);
+    assert.ok(await el('#confirm').isEnabled());
     await el('#layoutEdge').selectOption('left');
     await el('#layoutSource').fill('布局验证 · 构造键位和间距');
     await click('#layoutRotate');
@@ -137,6 +151,49 @@ async function run() {
     await ready();
     assert.equal(await physical(2,'R4C1'),'8');
     assert.equal(await el('.facePlate').last().getAttribute('data-edge'),'right');
+    if (process.env.EEMIND_BOARD_FIXTURE) {
+      // Real four-pin schematic snapshots, with a deliberately explicit test orientation.
+      const snapshots=fs.readFileSync(process.env.EEMIND_BOARD_FIXTURE);
+      const projects=['Main-V2','Comm','Power','Motor','Main','Sensor'];
+      const boards=projects.map((name,i)=>({id:'b'+i,project:'EEMind-'+name,connectors:['J1']}));
+      const layouts=Object.fromEntries(boards.map(({id})=>[id+'/J1',{
+        grid:[['1','2','3','4']],footprint:'HDR-TH_4P-P2.54-V-M',supplier_part:'C124378',
+        source:'单排针序回放假设'
+      }]));
+      const wires=[0,2,4].flatMap(i=>['1','2','3','4'].map(n=>[['b'+i,'J1',n],['b'+(i+1),'J1',n]]));
+      const input=Buffer.from(JSON.stringify({boards,wires,harness:{layouts}}));
+      await click('#open');
+      await page.setInputFiles('#system',{name:'six-rows.json',mimeType:'application/json',buffer:input});
+      await page.setInputFiles('#snap',{name:'boards.json',mimeType:'application/json',buffer:snapshots});
+      await click('#confirm');
+      await el('#name:text-is("six-rows")').waitFor();
+      await ready();
+      assert.equal(await el('#pair option').count(),3);
+      await el('#pair').selectOption('2');
+      await click('#designMode');
+      await click('[data-layout="1"]');
+      assert.match(await el('.partInfo').innerText(),/C124378/);
+      await click('#coordBox summary');
+      await el('#pitchX').fill('2.54');
+      await el('#pitchY').fill('2.54');
+      await el('#coordText').fill('1,0,0\n2,2.54,0\n3,5.08,0\n4,7.62,0');
+      await click('#coordRead');
+      await click('#confirm');
+      await click('[data-turn="1"]');
+      await save();
+      assert.equal(await physical(2,'R1C1'),'4');
+      await click('#exports');
+      const saved=JSON.parse(await download('system.json'));
+      assert.deepEqual(saved.wires,wires);
+      assert.equal(Object.keys(saved.harness.layouts).length,6);
+      assert.equal(saved.harness.layouts['b5/J1'].supplier_part,'C124378');
+      const table=(await download('harness.csv')).toString('utf8');
+      const row=table.split(/\r?\n/).find(line=>line.startsWith('W09,'));
+      assert.match(row,/b5\/J1\/1/);
+      assert.deepEqual(row.split(',').slice(-5,-1).map(Number),[1,4,7.62,0]);
+      await click('#close');
+      console.log('PASS: 6 captured boards, 24 pins, 3 pairs, footprint and part binding, W09 rear X');
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS: dual row, missing cavity, front/rear, rotate, swap, undo, rewire, mobile, print, CSV and replay');
   } catch(e) {
