@@ -196,7 +196,16 @@ function lockIcon(locked) {
     <rect x="-6" y="-1" width="12" height="9" rx="2"/><path d="M0 2v3"/>`;
 }
 
-function orderedPins(list, view) {
+export function viewedGrid(layout, view) {
+  return layout.grid.map(row => view === 'rear' ? [...row].reverse() : [...row]);
+}
+
+function orderedPins(list, view, layouts) {
+  const layout = layouts?.[portId(list[0])];
+  if (layout) {
+    const pins = new Map(list.map(ep => [ep[2], ep]));
+    return viewedGrid(layout, view).flat().filter(n => pins.has(n)).map(n => pins.get(n));
+  }
   return view === 'rear' ? [...list].reverse() : list;
 }
 
@@ -281,8 +290,8 @@ export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) 
   const rightPort = portId(scope.right[0]);
   const leftView = views[leftPort] || 'front';
   const rightView = views[rightPort] || 'front';
-  const leftList = orderedPins(scope.left, leftView);
-  const rightList = orderedPins(scope.right, rightView);
+  const leftList = orderedPins(scope.left, leftView, graph.harness?.layouts);
+  const rightList = orderedPins(scope.right, rightView, graph.harness?.layouts);
   const selected = rowPins(graph, focus);
 
   if (compact) {
@@ -443,8 +452,8 @@ function desktopDesignDiagram(graph, design, views, specs) {
   const {pins, byPin, peer, pairWires, pinState} = designContext(graph, design);
   const leftView = views[leftPort.id] || 'front';
   const rightView = views[rightPort.id] || 'front';
-  const leftList = orderedPins(leftPort.pins, leftView);
-  const rightList = orderedPins(rightPort.pins, rightView);
+  const leftList = orderedPins(leftPort.pins, leftView, design.layouts);
+  const rightList = orderedPins(rightPort.pins, rightView, design.layouts);
   const rowCount = Math.max(leftList.length, rightList.length, 1);
   const rowH = 46;
   const height = 158 + rowH * rowCount;
@@ -511,7 +520,8 @@ function desktopDesignDiagram(graph, design, views, specs) {
 
   const pillItems = [];
   const handles = [];
-  const wiresSvg = pairWires.map(([a, b], i) => {
+  const wireIds = new Map(design.wires.map(([a,b],i) => [wireKey(a,b),'W'+String(i+1).padStart(2,'0')]));
+  const wiresSvg = pairWires.map(([a, b]) => {
     const y1 = y(leftList.findIndex(p => key(p) === key(a)));
     const y2 = y(rightList.findIndex(p => key(p) === key(b)));
     const wk = wireKey(a, b);
@@ -529,13 +539,13 @@ function desktopDesignDiagram(graph, design, views, specs) {
       <text text-anchor="middle" y="5" font-size="14.5" font-weight="bold" fill="${color}">${status === 'error' ? '!' : '?'}</text></g>` : '';
     const swatch = spec?.color ? COLOR_SWATCHES[spec.color]?.hex : null;
     handles.push(`<g class="wire-handle ${active ? 'selected' : ''}" data-design-wire="${esc(wk)}" role="button" tabindex="0"
-      aria-label="选中导线 W${i+1} ${esc(label(a) + ' 到 ' + label(b))}" aria-pressed="${active}">
-      <title>${esc(`W${i+1} · ${label(a)} ↔ ${label(b)}${specTitle(spec)}`)} · 点击改接、互换、删除或编辑规格</title>
+      aria-label="选中导线 ${wireIds.get(wk)} ${esc(label(a) + ' 到 ' + label(b))}" aria-pressed="${active}">
+      <title>${esc(`${wireIds.get(wk)} · ${label(a)} ↔ ${label(b)}${specTitle(spec)}`)} · 点击改接、互换、删除或编辑规格</title>
       <rect x="358" y="${y1 - 12}" width="44" height="24" rx="12" fill="${active ? '#2952e8' : '#122236'}"
         stroke="${active ? '#9db8ff' : color}" stroke-width="${active ? 1.8 : 1.3}"/>
       ${swatch ? `<circle cx="368" cy="${y1}" r="3.6" fill="${swatch}" stroke="#94a3b8" stroke-width=".7"/>` : ''}
       <text x="${swatch ? 384 : 380}" y="${y1 + 4}" text-anchor="middle" fill="${active ? '#ffffff' : '#dce8f8'}"
-        font-size="11" font-weight="650" font-family="Consolas,monospace">W${i+1}</text>
+        font-size="11" font-weight="650" font-family="Consolas,monospace">${wireIds.get(wk)}</text>
     </g>`);
     return `<g class="wire design-wire ${active ? 'selected focused' : ''} ${warning ? 'warn-wire' : ''}" data-design-wire="${esc(wk)}" style="color:${color}">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))} · 点击编辑规格、改接或删除</title>
@@ -559,8 +569,8 @@ function compactDesignDiagram(graph, design, views, specs) {
   const {pins, byPin, peer, pairWires, pinState} = designContext(graph, design);
   const leftView = views[leftPort.id] || 'front';
   const rightView = views[rightPort.id] || 'front';
-  const leftList = orderedPins(leftPort.pins, leftView);
-  const rightList = orderedPins(rightPort.pins, rightView);
+  const leftList = orderedPins(leftPort.pins, leftView, design.layouts);
+  const rightList = orderedPins(rightPort.pins, rightView, design.layouts);
   const y = i => 104 + i * 48;
   const h = 92 + Math.max(leftList.length, rightList.length, 1) * 48;
   const short = s => s.length > 13 ? s.slice(0, 12) + '…' : s;

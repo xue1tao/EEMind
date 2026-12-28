@@ -297,6 +297,7 @@ async function run() {
     await dpin(['sensor', 'J1', '1']).click();
     await el('#hdStatus:has-text("5 根线")').waitFor();
     assert.match(await el('#meta').innerText(), /5 根导线/);
+    assert.equal(await el('.wire-handle text').textContent(), 'W05');
 
     // Keyboard Delete removes the newly selected wire; Ctrl+Z restores it.
     await page.keyboard.press('Delete');

@@ -5,6 +5,7 @@ import {openImport} from './importer.js';
 import {openWizard, download} from './wizard.js';
 import {openElectrical} from './electrical.js';
 import {createHarnessEditor} from './harness.js';
+import {renderFaces} from './layout.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -244,6 +245,8 @@ $('open').onclick=()=>{
 };
 function draw() {
   $('canvas').style.width=zoom*100+'%';
+  renderFaces({graph:graph(), scope:designer?.isActive()?null:ports(), designer, views,
+    dialog, close, flipView, editProperties, after});
   if (designer?.isActive()) {
     $('canvas').innerHTML=diagram(graph(), null, locks, -1, false, narrow.matches, {
       views: designer.views(),

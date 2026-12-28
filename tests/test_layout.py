@@ -100,8 +100,9 @@ class LayoutTests(unittest.TestCase):
     def test_roundtrip_with_unconnected_pins_and_preflight(self):
         with tempfile.TemporaryDirectory() as folder:
             app = Workbench(None, Path(folder))
-            base = app.review(dict(source="offline", system=json.dumps(self.spec),
-                                   snapshots=json.dumps(self.snap)))
+            template = app.template({"case": "debug-layout"})
+            base = app.review(dict(source="offline", **template))
+            self.assertEqual(len(base["graph"]["pins"]), 18)
             req = dict(id=base["id"], action="save", wires=self.spec["wires"][:1],
                        harness=self.spec["harness"])
             saved = app.harness(req)

@@ -144,7 +144,8 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
               (snap.pages?.length===1?snap.pages[0]:'图页未知');
             const used=ep=>ep[0]===board.id && ep[1]===ref;
             const locked=spec.wires.some(w=>w.some(used)) || spec.declarations?.some(d=>used(d.endpoint))
-              || !!spec.harness?.views?.[portId([board.id,ref])];
+              || !!spec.harness?.views?.[portId([board.id,ref])]
+              || !!spec.harness?.layouts?.[portId([board.id,ref])];
             return `<label><input type="checkbox" data-port="${i}" value="${j}"
               ${spec.boards[i].connectors.includes(ref)?'checked':''} ${locked?'disabled':''}>
               <span><b>${esc(ref)}</b> · ${esc(page)} · ${pins.length} 针

@@ -82,7 +82,7 @@ class WorkbenchTests(unittest.TestCase):
         payload = {"case": "upgrade", "source": "offline"}
         headers = {"X-EEMind": server.token}
         for path in ("/", "/app.js", "/diagram.js", "/style.css", "/compare.js", "/compare.css",
-                     "/harness.js", "/harness.css"):
+                     "/harness.js", "/harness.css", "/layout.js", "/layout.css"):
             status, raw = call(path)
             self.assertEqual(status, 200)
             if path == "/":

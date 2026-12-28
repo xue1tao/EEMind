@@ -9,6 +9,7 @@ export function openImport({api,dialog,close,readFile,select,example}) {
       <div class="draftTools">
         <button id="editDraft">编辑或粘贴清单</button>
         <button id="useSample">载入示例副本</button>
+        <button id="useLayout">双排缺针示例</button>
       </div>
       <label>数据来源<select id="mode"><option value="offline">离线网表快照</option><option value="eda">嘉立创客户端</option></select></label>
       <label id="snapField">网表快照 · boards.json<input type="file" accept=".json" id="snap">
@@ -82,6 +83,7 @@ export function openImport({api,dialog,close,readFile,select,example}) {
     const version=++revision;
     $('formError').hidden=true;
     $('useSample').hidden=!!(draft.value || $('system').files.length || $('snap').files.length);
+    $('useLayout').hidden=$('useSample').hidden || !!$('config').files.length;
     if(!draft.value && !$('system').files.length){status.hidden=true;return;}
     show('正在检查清单结构…');
     timer=setTimeout(()=>{
@@ -109,18 +111,20 @@ export function openImport({api,dialog,close,readFile,select,example}) {
       if(live())edit(text??'');
     }catch(e){show(e.message,true);}
   };
-  $('useSample').onclick=async()=>{
-    const version=revision;
+  $('useSample').onclick=()=>loadExample(example);
+  $('useLayout').onclick=()=>loadExample('debug-layout');
+  async function loadExample(id){
+    const version=++revision;
     try{
-      const data=await api('template',{case:example});
+      const data=await api('template',{case:id});
       if(!live() || version!==revision)return;
-      sample={...data,name:example+'-副本'};
+      sample={...data,name:id==='debug-layout'?'双排调试口 · 缺针示例':id+'-副本'};
       $('builtIn').hidden=false;
       $('mode').value='offline';
       $('snapField').hidden=false;
       edit(sample.system);
     }catch(e){show(e.message,true);}
-  };
+  }
   $('system').onchange=async()=>{
     clearTimeout(timer);
     const version=++revision;

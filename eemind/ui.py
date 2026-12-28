@@ -17,6 +17,7 @@ ASSETS = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript
           "electrical.css": ("electrical.css", "text/css"),
           "harness.js": ("harness.js", "text/javascript"),
           "harness.css": ("harness.css", "text/css"),
+          "layout.js": ("layout.js", "text/javascript"), "layout.css": ("layout.css", "text/css"),
           "importer.js": ("importer.js", "text/javascript"),
           "evidence.js": ("evidence.js", "text/javascript"),
           "compare.js": ("compare.js", "text/javascript"), "compare.css": ("compare.css", "text/css"),

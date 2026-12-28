@@ -147,6 +147,7 @@ class HarnessTests(unittest.TestCase):
     def test_solver_and_compare_harmonize_harness_metadata(self):
         spec = deepcopy(self.upgrade)
         spec["harness"] = {
+            "layouts": {"main/J1": {"grid": [["1", "2", "3", "4"]]}},
             "views": {"main/J1": "front", "comm/J1": "rear"},
             "wires": [
                 {"endpoints": [["main", "J1", "1"], ["comm", "J1", "1"]], "color": "BK", "gauge": "22 AWG"},
@@ -164,6 +165,7 @@ class HarnessTests(unittest.TestCase):
         solved = read_json(out / "solved.json")
         self.assertEqual(solved["wires"], self.rewired["wires"])
         self.assertEqual(solved["harness"]["views"], {"comm/J1": "rear", "main/J1": "front"})
+        self.assertEqual(solved["harness"]["layouts"], spec["harness"]["layouts"])
         by_left = {tuple(w["endpoints"][0]): w for w in solved["harness"]["wires"]}
         # Pin 2's yellow wire moved to comm/J1/3; pin 3's green wire moved to comm/J1/2.
         self.assertEqual(by_left[("main", "J1", "2")]["endpoints"][1], ["comm", "J1", "3"])

@@ -141,6 +141,9 @@ class Workbench:
         return path
 
     def template(self, request):
+        if request.get("case") == "debug-layout":
+            return {"system": (EXAMPLES / "debug-layout.json").read_text(encoding="utf-8-sig"),
+                    "snapshots": (EXAMPLES / "debug-boards.json").read_text(encoding="utf-8-sig")}
         return {"system": _example(request.get("case")).read_text(encoding="utf-8-sig"),
                 "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
 

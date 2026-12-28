@@ -7,10 +7,11 @@ const validLength = n => Number.isFinite(n) && n >= 0.01 && n <= 100000;
 const GAUGES = ['28 AWG', '26 AWG', '24 AWG', '22 AWG', '20 AWG', '18 AWG', '0.3 mm²', '0.5 mm²', '1.0 mm²'];
 const STATUS_TEXT = {error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 
-function cloneState(wires, views, specs) {
+function cloneState({wires, views, specs, layouts}) {
   return {
     wires: wires.map(([a, b]) => [[...a], [...b]]),
     views: {...views},
+    layouts: {...layouts}, // layout records are replaced, never mutated by the editor
     specs: new Map([...specs].map(([k, v]) => [k, {...v, endpoints: v.endpoints.map(ep => [...ep])}]))
   };
 }
@@ -30,6 +31,7 @@ function serializeState(state) {
     if (Object.keys(item).length > 1) specList.push(item);
   }
   const harness = {};
+  if (Object.keys(state.layouts).length) harness.layouts = Object.fromEntries(Object.entries(state.layouts).sort());
   if (Object.keys(views).length) harness.views = views;
   if (specList.length) harness.wires = specList;
   return {wires, harness: Object.keys(harness).length ? harness : null};
@@ -85,7 +87,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
 
   function pushHistory(mutate, {coalesce = false, tag = '', keepInspector = false} = {}) {
     if (saving) return false;
-    const before = cloneState(state.wires, state.views, state.specs);
+    const before = cloneState(state);
     const prevSig = draftSignature(state);
     mutate(state);
     const nextSig = draftSignature(state);
@@ -112,7 +114,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   function undo() {
     if (!active || !undoStack.length || saving) return;
     activeEditTag = '';
-    redoStack.push(cloneState(state.wires, state.views, state.specs));
+    redoStack.push(cloneState(state));
     state = undoStack.pop();
     pendingPin = pendingSide = null;
     if (selectedWire && !state.wires.some(([a, b]) => wireKey(a, b) === selectedWire)) selectedWire = null;
@@ -123,7 +125,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   function redo() {
     if (!active || !redoStack.length || saving) return;
     activeEditTag = '';
-    undoStack.push(cloneState(state.wires, state.views, state.specs));
+    undoStack.push(cloneState(state));
     state = redoStack.pop();
     pendingPin = pendingSide = null;
     if (selectedWire && !state.wires.some(([a, b]) => wireKey(a, b) === selectedWire)) selectedWire = null;
@@ -137,6 +139,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       const fresh = initState(baseGraph);
       s.wires = fresh.wires;
       s.views = fresh.views;
+      s.layouts = fresh.layouts;
       s.specs = fresh.specs;
     });
     pendingPin = pendingSide = selectedWire = null;
@@ -152,7 +155,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
         endpoints: item.endpoints.map(ep => [...ep])
       });
     }
-    return cloneState(graph.wires, views, specs);
+    return cloneState({wires:graph.wires, views, specs, layouts:graph.harness?.layouts});
   }
 
   function validateLocalSpecs() {
@@ -792,7 +795,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   }
 
   function handleKeyDown(e) {
-    if (!active) return false;
+    if (!active || $('modal').open) return false;
     const tag = document.activeElement?.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -835,12 +838,17 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     open,
     close,
     flipPort,
+    setLayout: (id, value) => pushHistory(s => {
+      if (value) s.layouts[id] = value;
+      else delete s.layouts[id];
+    }),
     graph: () => active ? previewGraph : null,
     views: () => active ? state.views : null,
     specs: () => active ? state.specs : null,
     designProps: () => active ? {
       leftPort: currentLeft(),
       rightPort: currentRight(),
+      layouts: state.layouts,
       wires: state.wires,
       pendingPin,
       pendingSide,
