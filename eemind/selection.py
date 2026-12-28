@@ -249,7 +249,7 @@ def analyze_selection(graph):
                 "references": [],
             }
             bom_acc[key] = row
-        row["quantity"] = round(row["quantity"] + qty, 2) if isinstance(qty, float) else row["quantity"] + qty
+        row["quantity"] = round(row["quantity"] + qty, 5) if isinstance(qty, float) else row["quantity"] + qty
         if trace not in row["references"]:
             row["references"].append(trace)
 
@@ -499,6 +499,13 @@ def analyze_selection(graph):
                     port,
                 )
 
+    for row in bom_acc.values():
+        if row["item_type"] == "压接端子":
+            net = sum(p["terminal"]["net_quantity"] for p in port_results if p["port"] in row["references"])
+            row["net_quantity"] = net
+            row["spare_quantity"] = row["quantity"] - net
+            row["spec"] = row["spec"].split("（净用")[0] + f"（净用 {net} + 备品 {row['spare_quantity']}）"
+
     # Aggregate wire procurement items (skip direct-mate pairs)
     for idx, (a, b) in enumerate(graph.get("wires", []), 1):
         pa, pb = f"{a[0]}/{a[1]}", f"{b[0]}/{b[1]}"
@@ -509,13 +516,12 @@ def analyze_selection(graph):
         wire_item = WIRE_BY_AWG.get(awg) if awg else None
         length_mm = spec.get("length_mm")
         if wire_item:
-            qty_m = round(length_mm / 1000.0, 3) if length_mm is not None else 0.0
-            color_tag = f" · 线色 {spec['color']}" if spec.get("color") else ""
+            qty_m = round(length_mm / 1000.0, 5) if length_mm is not None else 0.0
             add_bom(
                 wire_item["part_number"],
                 "线材",
                 wire_item["manufacturer"],
-                f"{wire_item['awg']} AWG ({wire_item['area_mm2']} mm²) · {wire_item['stranding']} · {wire_item['insulation']}{color_tag}",
+                f"{wire_item['awg']} AWG ({wire_item['area_mm2']} mm²) · {wire_item['stranding']} · {wire_item['insulation']}",
                 qty_m if length_mm is not None else 1,
                 "米" if length_mm is not None else "根（长度待填）",
                 "verified" if length_mm is not None else "candidate",

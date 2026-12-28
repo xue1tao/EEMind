@@ -397,6 +397,8 @@ class Workbench:
         mode = request.get("mode", "preview")
         if mode == "preview":
             return {"manufacturing": evaluate_manufacturing(graph, views)}
+        if mode not in ("confirmed", "draft"):
+            raise ValueError("未知生产包模式")
         confirmed_only = mode == "confirmed"
         # Validate gate before creating output directory!
         pkg = evaluate_manufacturing(graph, views)
@@ -404,7 +406,7 @@ class Workbench:
             raise ValueError(f"{pkg['release_label']}：{'；'.join(pkg['conflicts'] or pkg['incomplete'])}")
         folder = base.directory / datetime.now().strftime("mfg-%Y%m%d-%H%M%S-%f")
         folder.mkdir()
-        exported = export_manufacturing(folder, graph, views, confirmed_only=confirmed_only)
+        exported = export_manufacturing(folder, graph, views, confirmed_only=confirmed_only, force_draft=mode == "draft")
         return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), manufacturing=exported)
 
     def testplan(self, request):

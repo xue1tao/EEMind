@@ -7,14 +7,16 @@ back every written artifact. Blocks confirmed export on conflicts or missing cri
 from collections import defaultdict
 import csv
 from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import json
 
 from .catalog import UNQUERIED_COMMERCIAL, WIRE_BY_AWG, parse_awg
-from .drawing import build_drawing_model, export_drawing
+from .drawing import build_drawing_model, render_drawing_model, write_drawing_model
 from .harness import wire_key
 from .routing import analyze_routing
 from .selection import STATUS_LABELS as SEL_LABELS, analyze_selection
-from .solution import write_csv
+from .solution import csv_cell, write_csv
 
 RELEASE_LABELS = {
     "confirmed": "已确认 · 允许导出生产文件",
@@ -120,7 +122,7 @@ def evaluate_manufacturing(graph, views_override=None):
         awg, _ = parse_awg(None if w["gauge"] == "待确认" else w["gauge"])
         wcat = WIRE_BY_AWG.get(awg) if awg else None
         pn = wcat["part_number"] if wcat else f"UNSPECIFIED-WIRE ({w['gauge']})"
-        entry = wire_bom_totals[pn]
+        entry = wire_bom_totals[(pn, w["color"])]
         entry["count"] += 1
         entry["wires"].append(wid)
         entry["wire_info"] = wcat
@@ -177,16 +179,17 @@ def evaluate_manufacturing(graph, views_override=None):
         if item["item_type"] == "线材":
             continue
         bom_rows.append(dict(item))
-    for pn, info in sorted(wire_bom_totals.items()):
+    for (pn, color), info in sorted(wire_bom_totals.items()):
         wcat = info["wire_info"]
-        total_m = round(info["length_mm"] / 1000.0, 3) if info["length_mm"] > 0 else 0.0
+        total_m = round(info["length_mm"] / 1000.0, 5) if info["length_mm"] > 0 else 0.0
         bom_rows.append({
             "item_type": "线材",
+            "color": color,
             "part_number": pn,
             "manufacturer": wcat["manufacturer"] if wcat else "待确认",
             "spec": (
-                f"{wcat['awg']} AWG ({wcat['area_mm2']} mm²) · {wcat['stranding']} · 共 {info['count']} 根"
-                if wcat else f"线径 {info['gauge']} · 共 {info['count']} 根（待核实标准线材）"
+                f"{wcat['awg']} AWG ({wcat['area_mm2']} mm²) · {wcat['stranding']} · 线色 {color} · 共 {info['count']} 根"
+                if wcat else f"线径 {info['gauge']} · 线色 {color} · 共 {info['count']} 根（待核实标准线材）"
             ),
             "quantity": total_m if total_m > 0 else info["count"],
             "unit": "米" if total_m > 0 else "根（长度待填）",
@@ -311,7 +314,45 @@ def verify_manufacturing_outputs(folder, pkg):
     label_disk = _read_csv_dicts(folder / "wire_labels.csv")
     dwg_disk = json.loads((folder / "drawing.json").read_text(encoding="utf8"))
 
-    checks = []
+    # Compare with the source model, not just other files in the same export.
+    if dwg_disk != pkg["drawing"]:
+        raise OSError("drawing.json 与工程模型不一致")
+    for name, expected in (("drawing.html", render_drawing_model(pkg["drawing"])),
+                           ("assembly_sop.html", _render_sop_html(pkg, not pkg["confirmed_ready"]))):
+        if (folder / name).read_text(encoding="utf8") != expected:
+            raise OSError(f"{name} 与工程模型不一致")
+    if "verification" in pkg:
+        if json.loads((folder / "manufacturing.json").read_text(encoding="utf8")) != pkg:
+            raise OSError("manufacturing.json 回读不一致")
+    for name, rows in _production_tables(pkg).items():
+        with (folder / name).open(encoding="utf-8-sig", newline="") as handle:
+            actual = list(csv.reader(handle))
+        if len(actual) != len(rows):
+            raise OSError(f"{name} 行数不符")
+        for n, (row, expected) in enumerate(zip(actual, rows), 1):
+            if row != [csv_cell(value) for value in expected]:
+                raise OSError(f"{name} 第 {n} 行与工程模型不一致")
+
+    checks = ["按源模型核对图纸、工艺单及四表全部字段通过"]
+    cut_by_id = {row["wire_id"]: row for row in pkg["cut_list"]}
+    registered = []
+    for item in pkg["bom"]:
+        if item["item_type"] == "线材":
+            registered.extend(item["references"])
+            total = sum(float(cut_by_id[k]["cut_mm"] or 0) for k in item["references"])
+            if round(total, 2) != item["total_mm"] or any(
+                cut_by_id[k]["color"] != item["color"] for k in item["references"]
+            ):
+                raise OSError("线材分规格长度或线色与裁线表不一致")
+        elif item["item_type"] == "压接端子":
+            net = sum(1 for r in pkg["crimp_table"] if r["port"] in item["references"]
+                      and r["terminal_part"] == item["part_number"] and not r["integrated"])
+            if net != item["net_quantity"] or net + item["spare_quantity"] != item["quantity"]:
+                raise OSError("端子净用量或备品数量与压接表不一致")
+    if sorted(registered) != sorted(w["wire_id"] for w in dwg_disk["wires"] if not w["direct_mate"]):
+        raise OSError("线材 BOM 有重复或缺失线号")
+    checks.append("线材分规格、颜色、用量及压接端子净用量与备品核对通过")
+
     # 1. Wire IDs & endpoints match drawing 1:1
     dwg_wires = [(w["wire_id"], w["endpoint_a"], w["endpoint_b"]) for w in dwg_disk["wires"]]
     cut_wires = [(r["线号"], r["端 A"], r["端 B"]) for r in cut_disk]
@@ -328,9 +369,9 @@ def verify_manufacturing_outputs(folder, pkg):
 
     # 3. Cut-list total length matches BOM wire total length
     cut_total_mm = round(sum(float(r["裁线长度(mm)"]) for r in cut_disk if r["裁线长度(mm)"]), 2)
-    bom_wire_m = round(sum(float(r["数量"]) for r in bom_disk if r["类别"] == "线材" and r["单位"] == "米"), 3)
-    expected_m = round(cut_total_mm / 1000.0, 3)
-    if abs(bom_wire_m - expected_m) > 0.005:
+    bom_wire_m = round(sum(float(r["数量"]) for r in bom_disk if r["类别"] == "线材" and r["单位"] == "米"), 5)
+    expected_m = round(cut_total_mm / 1000.0, 5)
+    if bom_wire_m != expected_m:
         raise OSError(f"回读校验失败：BOM 线材总长 {bom_wire_m} m 与裁线表总长 {expected_m} m 不一致")
     checks.append(f"回读总裁线长度一致：{cut_total_mm} mm = {bom_wire_m} m")
 
@@ -348,15 +389,8 @@ def verify_manufacturing_outputs(folder, pkg):
     return {"passed": True, "cut_total_mm": cut_total_mm, "bom_wire_m": bom_wire_m, "checks": checks}
 
 
-def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=False):
-    """Export all P7.12 manufacturing files and perform read-back cross-verification."""
-    pkg = evaluate_manufacturing(graph, views_override)
-    if confirmed_only and not pkg["confirmed_ready"]:
-        raise ValueError(f"{pkg['release_label']}：{'；'.join(pkg['conflicts'] or pkg['incomplete'])}")
-
+def _production_tables(pkg):
     release_tag = "已确认生产" if pkg["confirmed_ready"] else "草稿（禁止直接投产）"
-    # Always export synced drawing.html + drawing.json alongside manufacturing files
-    export_drawing(folder, graph, views_override)
 
     # 1. procurement_bom.csv
     bom_csv = [["类别", "型号", "厂商", "规格与适用线规", "数量", "单位", "核实状态", "依据", "版本", "库存", "单价", "关联端口/线号", "发布状态"]]
@@ -366,7 +400,6 @@ def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=F
             str(b["quantity"]), b["unit"], b["status_label"], b["basis"], b["version"],
             "未查询", "未查询", " / ".join(b["references"]), release_tag,
         ])
-    write_csv(folder / "procurement_bom.csv", bom_csv)
 
     # 2. cut_list.csv
     cut_csv = [["线号", "端 A", "端 B", "线色", "线径", "路径长度(mm)", "预留量(mm)", "裁线长度(mm)", "长度来源", "端 A 剥线", "端 B 剥线", "裁线类别", "发布状态"]]
@@ -376,7 +409,6 @@ def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=F
             r["path_mm"], r["margin_mm"], r["cut_mm"], r["length_source"],
             r["strip_a"], r["strip_b"], r["cut_class"], release_tag,
         ])
-    write_csv(folder / "cut_list.csv", cut_csv)
 
     # 3. crimp_table.csv
     crimp_csv = [["线号", "端别", "端点", "连接器端口", "物理针号", "壳体型号", "压接端子型号", "线径", "剥线长度", "压接工艺依据", "发布状态"]]
@@ -385,7 +417,6 @@ def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=F
             r["wire_id"], r["side"], r["endpoint"], r["port"], r["pin"],
             r["housing_part"], r["terminal_part"], r["gauge"], r["strip_mm"], r["crimp_basis"], release_tag,
         ])
-    write_csv(folder / "crimp_table.csv", crimp_csv)
 
     # 4. wire_labels.csv
     lbl_csv = [["线号", "标签位置", "打印内容", "对端去向", "数量", "标签工艺", "发布状态"]]
@@ -393,7 +424,37 @@ def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=F
         lbl_csv.append([
             r["wire_id"], r["location"], r["text"], r["peer"], str(r["quantity"]), r["label_spec"], release_tag,
         ])
-    write_csv(folder / "wire_labels.csv", lbl_csv)
+
+    return {"procurement_bom.csv": bom_csv, "cut_list.csv": cut_csv,
+            "crimp_table.csv": crimp_csv, "wire_labels.csv": lbl_csv}
+
+
+def export_manufacturing(folder, graph, views_override=None, *, confirmed_only=False, force_draft=False):
+    """Stage and verify all artifacts before publishing. Never overwrite an older export."""
+    pkg = evaluate_manufacturing(graph, views_override)
+    if confirmed_only and (force_draft or not pkg["confirmed_ready"]):
+        raise ValueError(f"{pkg['release_label']}：{'；'.join(pkg['conflicts'] or pkg['incomplete'])}")
+    if force_draft and pkg["confirmed_ready"]:
+        pkg.update(confirmed_ready=False, release_status="draft", release_label="草稿复核版")
+    if not pkg["confirmed_ready"]:
+        pkg["drawing"]["draft"] = True
+    folder = Path(folder)
+    with TemporaryDirectory(dir=folder) as temp:
+        stage = Path(temp)
+        _write_package(stage, pkg)
+        verify_manufacturing_outputs(stage, pkg)
+        files = list(stage.iterdir())
+        if any((folder / f.name).exists() for f in files):
+            raise FileExistsError("生产文件已存在，请另选空目录")
+        for f in sorted(files, key=lambda f: f.name == "manufacturing.json"):
+            f.rename(folder / f.name)
+    return pkg
+
+
+def _write_package(folder, pkg):
+    write_drawing_model(folder, pkg["drawing"])
+    for name, rows in _production_tables(pkg).items():
+        write_csv(folder / name, rows)
 
     # 5. assembly_sop.html
     sop_html = _render_sop_html(pkg, draft_mode=not pkg["confirmed_ready"])

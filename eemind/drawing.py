@@ -373,6 +373,10 @@ def _branch_schematic_svg(model):
 def render_drawing(graph, views_override=None):
     """Render a standalone, print-paginated, professional HTML harness engineering drawing."""
     model = build_drawing_model(graph, views_override)
+    return render_drawing_model(model), model
+
+
+def render_drawing_model(model):
     tb = model["title_block"]
     st = model["drawing_status"]
 
@@ -385,6 +389,10 @@ def render_drawing(graph, views_override=None):
     else:
         b_cls = "banner ok"
         b_title = "工程图各项端点、针号、视向、分支长度与工艺依据已核对（实际试产前仍须首件检验）"
+
+    if model.get("draft"):
+        b_cls = "banner warn"
+        b_title = "草稿 · 禁止直接投产 · " + b_title
 
     wire_rows = []
     for w in model["wires"]:
@@ -499,12 +507,17 @@ tr{{break-inside:avoid}}
       <td><b>分支 / 导线数</b><div class="mono">{len(model['branches'])} 分支 · {len(model['wires'])} 条连接</div></td>
       <td><b>状态</b><div>{'已核对' if st == 'confirmed' else '冲突禁止生产' if st == 'error' else '待确认'}</div></td></tr>
 </table></div>
-</div></main></html>""", model
+</div></main></html>"""
 
 
 def export_drawing(folder, graph, views_override=None):
     """Write verified drawing.html and drawing.json into folder."""
-    html, model = render_drawing(graph, views_override)
+    model = build_drawing_model(graph, views_override)
+    return write_drawing_model(folder, model)
+
+
+def write_drawing_model(folder, model):
+    html = render_drawing_model(model)
     html_path = folder / "drawing.html"
     html_path.write_text(html, encoding="utf8")
     if html_path.read_text(encoding="utf8") != html:

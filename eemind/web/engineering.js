@@ -763,7 +763,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
 
   async function loadManufacturing(mode) {
     const res = await api('manufacture', {id: active().id, mode});
-    mfgData = res;
+    if (mode !== 'draft' || !mfgData) mfgData = res;
     if (mode !== 'preview') mfgExport = res;
     renderManufacturing();
   }

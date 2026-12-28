@@ -34,11 +34,12 @@ def _topology(output, name, spec, snapshots):
     write_report(_json(output / (name + ".json"), graph))
 
 
-def write_csv(path, rows):
-    def cell(value):
-        return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+def csv_cell(value):
+    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
-    rows = [[cell(value) for value in row] for row in rows]
+
+def write_csv(path, rows):
+    rows = [[csv_cell(value) for value in row] for row in rows]
     with path.open("w", encoding="utf-8-sig", newline="") as file:
         csv.writer(file).writerows(rows)
     with path.open(encoding="utf-8-sig", newline="") as file:

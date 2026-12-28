@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from eemind.contracts import read_json
-from eemind.manufacturing import evaluate_manufacturing, export_manufacturing
+from eemind.manufacturing import evaluate_manufacturing, export_manufacturing, verify_manufacturing_outputs
 from eemind.review import review
 from eemind.topology import build
 
@@ -97,6 +97,52 @@ class ManufacturingTests(unittest.TestCase):
             with (out / "procurement_bom.csv").open(encoding="utf-8-sig") as f:
                 bom = list(csv.DictReader(f))
             self.assertTrue(all(row["库存"] == "未查询" and row["单价"] == "未查询" for row in bom))
+
+    def test_detects_same_count_edits_and_corrupt_exports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            pkg = export_manufacturing(out, _make_graph(_ready_spec()), confirmed_only=True)
+            for name, col, replacement in [
+                ("procurement_bom", "数量", "999"), ("crimp_table", "压接端子型号", "BAD-PART"),
+                ("crimp_table", "物理针号", "99"), ("wire_labels", "线号", "W99"),
+                ("cut_list", "裁线长度(mm)", "300"),
+            ]:
+                path = out / (name + ".csv")
+                original = path.read_bytes()
+                with path.open(encoding="utf-8-sig", newline="") as f:
+                    rows = list(csv.reader(f))
+                idx = rows[0].index(col)
+                rows[1][idx] = replacement
+                if name == "cut_list":
+                    rows[2][idx] = "310"  # same aggregate length
+                with path.open("w", encoding="utf-8-sig", newline="") as f:
+                    csv.writer(f).writerows(rows)
+                with self.subTest(name=name, col=col), self.assertRaisesRegex(OSError, name):
+                    verify_manufacturing_outputs(out, pkg)
+                path.write_bytes(original)
+            for name in ("assembly_sop.html", "drawing.html", "drawing.json", "manufacturing.json"):
+                path = out / name
+                original = path.read_bytes()
+                path.write_text("{}", encoding="utf8")
+                with self.subTest(name=name), self.assertRaisesRegex(OSError, name):
+                    verify_manufacturing_outputs(out, pkg)
+                path.write_bytes(original)
+
+    def test_draft_cannot_claim_release_and_failed_check_publishes_nothing(self):
+        from unittest.mock import patch
+        g = _make_graph(_ready_spec())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with patch("eemind.manufacturing.verify_manufacturing_outputs", side_effect=OSError("failed")):
+                with self.assertRaises(OSError):
+                    export_manufacturing(out, g, confirmed_only=True)
+            self.assertEqual(list(out.iterdir()), [])
+            pkg = export_manufacturing(out, g, force_draft=True)
+            self.assertFalse(pkg["confirmed_ready"])
+            for path in [*out.glob("*.csv"), *out.glob("*.html")]:
+                self.assertIn("草稿", path.read_text(encoding="utf8"))
+            with self.assertRaises(FileExistsError):
+                export_manufacturing(out, g)
 
     def test_direct_mate_not_cut_and_zero_crimp(self):
         spec = read_json(EXAMPLES / "mating-layout.json")
