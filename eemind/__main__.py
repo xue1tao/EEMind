@@ -25,6 +25,7 @@ from .datasheets import extract_datasheets, export_datasheets
 from .powertree import analyze_power_tree, export_power_tree
 from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply
+from .repair import RepairError, apply_repair, preview_repair, propose_repairs
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -45,10 +46,47 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose", "ask": "ask"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose", "ask": "ask", "repair": "repair"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
             output.mkdir(parents=True)
+    if args.mode == "repair":
+        cfg = read_constraints(args.constraints) if args.constraints else None
+        ds_dec = read_json(args.decisions) if args.decisions else None
+        bundle = propose_repairs(spec, snapshots, constraints=cfg, datasheet_decisions=ds_dec)
+        if not bundle["proposals"]:
+            print("Status: no_proposals 当前工程无需自动修复")
+            return 0
+        prev = preview_repair(spec, snapshots, proposal_id=args.proposal,
+                              constraints=cfg, datasheet_decisions=ds_dec)
+        if args.apply:
+            if not args.confirm:
+                print("已取消：应用修复到副本必须显式传入 --confirm（原文件保持不变）。")
+                return 3
+            if not prev["can_apply"]:
+                print(f"拒绝应用 ({prev['status']}): {prev['reason']}")
+                return 2 if prev["status"] in ("lock_conflict", "blocked_new_risk", "unsolvable") else 3
+            applied = apply_repair(spec, snapshots, prev, confirmed=True, export_dir=output)
+            print("RepairedSystem:", (output / "repaired_system.json").resolve())
+            print("Report:", (output / "repair_report.html").resolve())
+            print("Diff:", (output / "repair_diff.json").resolve())
+            print("Applied:", applied["record"]["preview_id"],
+                  "resolved:", len(applied["record"]["resolved_risks"]),
+                  "remaining:", len(applied["record"]["remaining_risks"]),
+                  "invalidated:", len(applied["record"]["invalidated_records"]))
+            if args.strict and applied["record"]["remaining_risks"]:
+                return 2
+            return 0
+        output.mkdir(parents=True, exist_ok=True)
+        pub = {k: v for k, v in prev.items() if not k.startswith("_")}
+        pjson = output / "repair_preview.json"
+        pjson.write_text(json.dumps(pub, ensure_ascii=False, indent=2), encoding="utf8")
+        print("Preview:", pjson.resolve())
+        print("Proposal:", prev["proposal_id"], "status:", prev["status"], "can_apply:", prev["can_apply"])
+        print("Reason:", prev["reason"])
+        if args.strict and not prev["can_apply"]:
+            return 2 if prev["status"] in ("lock_conflict", "blocked_new_risk", "unsolvable") else 3
+        return 0
     if args.mode == "ask":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -368,7 +406,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -389,6 +427,9 @@ def main():
     parser.add_argument("--endpoint", type=str, help="Optional custom endpoint URL for ask mode")
     parser.add_argument("--model", type=str, help="Optional model identifier for ask mode")
     parser.add_argument("--timeout", type=float, default=10.0, help="HTTP timeout in seconds for ask mode")
+    parser.add_argument("--proposal", type=str, help="Proposal ID (e.g. REP-001) for repair mode")
+    parser.add_argument("--apply", action="store_true", help="Apply previewed repair into an isolated output copy")
+    parser.add_argument("--confirm", action="store_true", help="Explicit user confirmation required with --apply")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -444,9 +485,9 @@ def main():
             parser.exit(1, f"Comparison failed: {exc}\n")
     if args.mode == "solve" and (not args.system or not args.constraints):
         parser.error("solve requires --system and --constraints")
-    if args.constraints and args.mode != "solve":
-        parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask"):
+    if args.constraints and args.mode not in ("solve", "repair"):
+        parser.error("--constraints requires solve or repair")
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)

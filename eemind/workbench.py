@@ -1,5 +1,6 @@
 """Local UI use cases. Only named examples or file contents enter the application."""
 from collections import OrderedDict
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -24,6 +25,7 @@ from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_d
 from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
 from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply, list_adapters
+from .repair import RepairError, apply_repair, preview_repair, project_fingerprint, propose_repairs
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -65,7 +67,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
          "power_tree.json", "power_tree.csv", "power_tree.html",
          "diagnosis.json", "diagnosis.csv", "diagnosis.html",
-         "assistant_reply.json", "assistant_reply.html")
+         "assistant_reply.json", "assistant_reply.html",
+         "repaired_system.json", "repair_diff.json", "repair_report.html")
 
 
 def _input(text, name):
@@ -131,6 +134,9 @@ class Workbench:
         self.artifacts = output_root() if artifacts is None else artifacts
         self.sessions = OrderedDict()
         self.pinned = None
+        self.repair_previews = {}
+        self.applied_previews = set()
+        self.repair_undo = {}
 
     def pin(self, request):
         key = request.get("id")
@@ -527,6 +533,90 @@ class Workbench:
             return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)),
                         reply=reply, adapters=list_adapters())
         return {"reply": reply, "adapters": list_adapters()}
+
+    def repair(self, request):
+        """P8.6 safe auto-repair workflow: propose -> preview -> apply -> undo (isolated copies only)."""
+        action = request.get("action", "propose")
+        base = self._get(request.get("id"))
+        if action == "propose":
+            extra_locked = request.get("extra_locked")
+            ds_dec = request.get("datasheet_decisions")
+            bundle = propose_repairs(base.spec, base.snapshots, extra_locked=extra_locked, datasheet_decisions=ds_dec)
+            return {
+                "base_fingerprint": bundle["base_fingerprint"],
+                "diagnosis_before": bundle["diagnosis_before"],
+                "proposals": bundle["proposals"],
+                "can_undo": request.get("id") in self.repair_undo,
+            }
+        if action == "preview":
+            prev = preview_repair(
+                base.spec, base.snapshots,
+                proposal_id=request.get("proposal_id"),
+                extra_locked=request.get("extra_locked"),
+                datasheet_decisions=request.get("datasheet_decisions"),
+            )
+            self.repair_previews[prev["preview_id"]] = prev
+            return {"preview": {k: v for k, v in prev.items() if not k.startswith("_")}}
+        if action == "cancel":
+            pid = request.get("preview_id")
+            if pid:
+                self.repair_previews.pop(pid, None)
+            return {"cancelled": True, "original_untouched": True}
+        if action == "apply":
+            pid = request.get("preview_id")
+            if not pid or pid not in self.repair_previews:
+                raise ValueError("未找到对应的修复预览，请先生成预览")
+            prev = self.repair_previews[pid]
+            folder = self.artifacts / datetime.now().strftime("repair-%Y%m%d-%H%M%S-%f")
+            applied = apply_repair(
+                base.spec, base.snapshots, prev,
+                confirmed=bool(request.get("confirmed", False)),
+                applied_preview_ids=self.applied_previews,
+                export_dir=folder,
+            )
+            saved_meta = self._save(Session(applied["repaired_spec"], applied["repaired_snapshots"], folder, "offline"))
+            # Copy system.json alias so standard Exports download works seamlessly too
+            _json(folder / "system.json", applied["repaired_spec"])
+            saved_meta["files"] = [f for f in FILES if (folder / f).is_file()]
+            self.repair_undo[saved_meta["id"]] = {
+                "prev_spec": deepcopy(base.spec),
+                "prev_snapshots": deepcopy(base.snapshots),
+                "prev_source": base.source,
+                "preview_id": pid,
+            }
+            return dict(
+                saved_meta,
+                graph=applied["repaired_graph"],
+                power_locks=power_locks(applied["repaired_graph"]),
+                record=applied["record"],
+                can_undo=True,
+                system=json.dumps(applied["repaired_spec"], ensure_ascii=False, indent=2),
+                snapshots=json.dumps(applied["repaired_snapshots"], ensure_ascii=False),
+            )
+        if action == "undo":
+            sid = request.get("id")
+            if sid not in self.repair_undo:
+                raise ValueError("当前副本没有可撤销的 P8.6 修复记录")
+            entry = self.repair_undo.pop(sid)
+            restored_spec = entry["prev_spec"]
+            restored_snaps = entry["prev_snapshots"]
+            graph = build(restored_spec, restored_snaps)
+            graph["review"] = review(graph)
+            folder = self.artifacts / datetime.now().strftime("undo-%Y%m%d-%H%M%S-%f")
+            folder.mkdir(parents=True)
+            _json(folder / "system.json", restored_spec)
+            _json(folder / "boards.json", restored_snaps)
+            write_report(_json(folder / "topology.json", graph))
+            saved_meta = self._save(Session(restored_spec, restored_snaps, folder, "offline"))
+            return dict(
+                saved_meta,
+                undone=True,
+                graph=graph,
+                power_locks=power_locks(graph),
+                system=json.dumps(restored_spec, ensure_ascii=False, indent=2),
+                snapshots=json.dumps(restored_snaps, ensure_ascii=False),
+            )
+        raise ValueError(f"未知修复操作 {action!r}")
 
     def solve(self, request):
         original = self._get(request.get("id"))

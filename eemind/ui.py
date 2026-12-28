@@ -110,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/powertree": self.server.workspace.powertree,
                   "/api/diagnose": self.server.workspace.diagnose,
                   "/api/assistant": self.server.workspace.assistant,
+                  "/api/repair": self.server.workspace.repair,
                   "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}
