@@ -1,0 +1,123 @@
+{
+  "boards": [
+    {"id": "main", "project": "EEMind-Main-V2"},
+    {"id": "comm", "project": "EEMind-Comm"},
+    {"id": "sensor", "project": "EEMind-Sensor"}
+  ],
+  "wires": [
+    [["main", "J1", "1"], ["comm", "J1", "1"]],
+    [["main", "J1", "2"], ["comm", "J1", "3"]],
+    [["main", "J1", "3"], ["comm", "J1", "2"]],
+    [["main", "J1", "4"], ["comm", "J1", "4"]],
+    [["main", "J2", "1"], ["sensor", "J1", "1"]],
+    [["main", "J2", "4"], ["sensor", "J1", "4"]]
+  ],
+  "declarations": [
+    {"endpoint": ["main", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P7 离线全流程示例"},
+    {"endpoint": ["main", "J1", "2"], "net": "UART_RX", "protocol": "UART", "signal": "RX", "source": "P7 离线全流程示例"},
+    {"endpoint": ["main", "J1", "3"], "net": "UART_TX", "protocol": "UART", "signal": "TX", "source": "P7 离线全流程示例"},
+    {"endpoint": ["main", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "max_current_ma": 1000, "source": "P7 离线全流程示例"},
+    {"endpoint": ["comm", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P7 离线全流程示例"},
+    {"endpoint": ["comm", "J1", "2"], "net": "UART_RX", "protocol": "UART", "signal": "RX", "source": "P7 离线全流程示例"},
+    {"endpoint": ["comm", "J1", "3"], "net": "UART_TX", "protocol": "UART", "signal": "TX", "source": "P7 离线全流程示例"},
+    {"endpoint": ["comm", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SINK", "range_v": [3.0, 3.6], "load_ma": 260, "source": "P7 离线全流程示例"},
+    {"endpoint": ["main", "J2", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P7 离线全流程示例"},
+    {"endpoint": ["main", "J2", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "max_current_ma": 1000, "source": "P7 离线全流程示例"},
+    {"endpoint": ["sensor", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P7 离线全流程示例"},
+    {"endpoint": ["sensor", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SINK", "range_v": [3.0, 3.6], "load_ma": 180, "source": "P7 离线全流程示例"}
+  ],
+  "harness": {
+    "views": {
+      "main/J1": "front",
+      "main/J2": "front",
+      "comm/J1": "rear",
+      "sensor/J1": "rear"
+    },
+    "wires": [
+      {"endpoints": [["main", "J1", "1"], ["comm", "J1", "1"]], "color": "BK", "gauge": "22 AWG", "note": "通信支路地线"},
+      {"endpoints": [["main", "J1", "2"], ["comm", "J1", "3"]], "color": "GN", "gauge": "24 AWG", "note": "主控TX至通信RX"},
+      {"endpoints": [["main", "J1", "3"], ["comm", "J1", "2"]], "color": "WH", "gauge": "24 AWG", "note": "通信TX至主控RX"},
+      {"endpoints": [["main", "J1", "4"], ["comm", "J1", "4"]], "color": "RD", "gauge": "22 AWG", "note": "通信板3.3V供电"},
+      {"endpoints": [["main", "J2", "1"], ["sensor", "J1", "1"]], "color": "BK", "gauge": "22 AWG", "note": "传感支路地线"},
+      {"endpoints": [["main", "J2", "4"], ["sensor", "J1", "4"]], "color": "RD", "gauge": "22 AWG", "note": "传感板3.3V供电"}
+    ],
+    "selection": {
+      "default_spare_terminals": 1,
+      "ports": {
+        "main/J1": {"board_part": "B4B-XH-A"},
+        "main/J2": {"board_part": "B4B-XH-A"},
+        "comm/J1": {"board_part": "B4B-XH-A"},
+        "sensor/J1": {"board_part": "B4B-XH-A"}
+      }
+    },
+    "ampacity": {
+      "table": "chassis_open_air_30c",
+      "ambient_c": 30,
+      "bundle_count": 6,
+      "path_mode": "round_trip",
+      "max_drop_pct": 5.0,
+      "wires": {
+        "W01": {"load_ma": 260, "voltage_v": 3.3, "path_mode": "one_way", "source": "通信支路回流电流"},
+        "W02": {"load_ma": 15, "voltage_v": 3.3, "path_mode": "one_way", "source": "UART 信号电流上限"},
+        "W03": {"load_ma": 15, "voltage_v": 3.3, "path_mode": "one_way", "source": "UART 信号电流上限"},
+        "W04": {"load_ma": 260, "voltage_v": 3.3, "path_mode": "round_trip", "return_wire": "W01", "source": "通信板 3.3V 负载"},
+        "W05": {"load_ma": 180, "voltage_v": 3.3, "path_mode": "one_way", "source": "传感支路回流电流"},
+        "W06": {"load_ma": 180, "voltage_v": 3.3, "path_mode": "round_trip", "return_wire": "W05", "source": "传感板 3.3V 负载"}
+      }
+    },
+    "routing": {
+      "coordinate_system": "机箱底板共同坐标系 (mm)",
+      "metric": "manhattan",
+      "reserve_fixed_mm": 30,
+      "reserve_pct": 10,
+      "boards": {
+        "main": {"x_mm": 0, "y_mm": 0, "z_mm": 0, "rotation_deg": 0, "origin_note": "主控板左下角基准"},
+        "comm": {"x_mm": 220, "y_mm": 80, "z_mm": 0, "rotation_deg": 90, "origin_note": "通信板右侧安装位"},
+        "sensor": {"x_mm": 240, "y_mm": -100, "z_mm": 0, "rotation_deg": 0, "origin_note": "传感板前端安装位"}
+      },
+      "ports": {
+        "main/J1": {"local_x_mm": 25, "local_y_mm": 10, "local_z_mm": 0, "source": "主控板结构图"},
+        "main/J2": {"local_x_mm": 25, "local_y_mm": -10, "local_z_mm": 0, "source": "主控板结构图"},
+        "comm/J1": {"local_x_mm": 10, "local_y_mm": 0, "local_z_mm": 0, "source": "通信板结构图"},
+        "sensor/J1": {"local_x_mm": 10, "local_y_mm": 0, "local_z_mm": 0, "source": "传感板结构图"}
+      },
+      "waypoints": [
+        {"id": "WP1", "x_mm": 120, "y_mm": 0, "z_mm": 0, "label": "主干扎带卡扣"}
+      ],
+      "manual_lengths": {
+        "W02": 420.0
+      }
+    },
+    "process": {
+      "drawing_no": "DWG-EEMIND-P7E2E-001",
+      "revision": "Rev. A",
+      "title": "三板多分支控制与传感线束工程图",
+      "author": "EEMind P7 离线验证",
+      "length_tolerance": "±5 mm (IPC/WHMA-A-620 Class 2)",
+      "sleeve_spec": "Ø6 mm 黑色阻燃波纹管 + 分支点热缩管",
+      "label_spec": "两端距壳体 25 mm 处热缩线号管",
+      "crimp_standard": "IPC/WHMA-A-620 Class 2 压接拉力抽检",
+      "notes": [
+        "本案例为脱敏多板接口样板 + P7 完整工程参数构造示例，用于复现选型至测试全流程。"
+      ]
+    },
+    "test_records": {
+      "data_origin": "constructed_demo",
+      "operator": "EEMind 离线验证样例",
+      "instrument": "构造通断验证数据（非实物实测）",
+      "timestamp": "2026-12-28 18:00",
+      "continuity_threshold_ohm": 1.0,
+      "isolation_tested": true,
+      "continuity": {
+        "W01": {"status": "measured", "connected": true, "resistance_ohm": 0.14},
+        "W02": {"status": "measured", "connected": true, "resistance_ohm": 0.18},
+        "W03": {"status": "measured", "connected": true, "resistance_ohm": 0.17},
+        "W04": {"status": "measured", "connected": true, "resistance_ohm": 0.14},
+        "W05": {"status": "measured", "connected": true, "resistance_ohm": 0.15},
+        "W06": {"status": "measured", "connected": true, "resistance_ohm": 0.15}
+      },
+      "shorts": [],
+      "miswires": []
+    }
+  }
+}

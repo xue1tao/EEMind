@@ -196,7 +196,7 @@ def _port_local_coord(port, graph, port_overrides):
     return (0.0, 0.0, 0.0), "未提供连接器局部偏移（暂按板卡基准点 0,0,0）"
 
 
-def analyze_routing(graph):
+def analyze_routing(graph, *, include_ampacity=True):
     """Compute common-coordinate spatial routing, wire lengths, and linked P7.9 voltage drop."""
     harness = graph.get("harness") or {}
     cfg = harness.get("routing") or {}
@@ -401,19 +401,22 @@ def analyze_routing(graph):
         })
 
     # Cascade calculated/active wire lengths into P7.9 ampacity & voltage drop!
-    linked_ampacity = analyze_ampacity(graph, length_overrides=amp_overrides)
+    linked_ampacity = analyze_ampacity(graph, length_overrides=amp_overrides) if include_ampacity else None
 
     # Also compute a comparison preview using recalculated cut_mm (useful when manual_mm exists)
     cut_overrides = {
         w["wire_id"]: {"length_mm": w["cut_mm"], "length_source": "空间重算裁线长度 (cut_mm)"}
         for w in wire_rows if w["cut_mm"] is not None and w["status"] != "direct_mate"
     }
-    estimated_ampacity = analyze_ampacity(graph, length_overrides=cut_overrides) if cut_overrides else None
+    estimated_ampacity = (
+        analyze_ampacity(graph, length_overrides=cut_overrides)
+        if (include_ampacity and cut_overrides) else None
+    )
     est_drop_by_wid = {
         w["wire_id"]: w["voltage_drop_mv"]
         for w in (estimated_ampacity["wires"] if estimated_ampacity else [])
     }
-    act_by_wid = {w["wire_id"]: w for w in linked_ampacity["wires"]}
+    act_by_wid = {w["wire_id"]: w for w in (linked_ampacity["wires"] if linked_ampacity else [])}
     for w in wire_rows:
         aw = act_by_wid.get(w["wire_id"])
         if aw:
@@ -453,6 +456,16 @@ def analyze_routing(graph):
         "counts": counts,
         "wires": wire_rows,
         "linked_ampacity": linked_ampacity,
+    }
+
+
+def routing_length_overrides(graph):
+    """Return {wire_id: {length_mm, length_source}} derived from P7.10 routing without recursing into ampacity."""
+    rep = analyze_routing(graph, include_ampacity=False)
+    return {
+        w["wire_id"]: {"length_mm": w["effective_mm"], "length_source": w["effective_source"]}
+        for w in rep["wires"]
+        if w["effective_mm"] is not None and w["status"] != "direct_mate"
     }
 
 

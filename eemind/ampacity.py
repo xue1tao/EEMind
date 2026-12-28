@@ -224,6 +224,9 @@ def analyze_ampacity(graph, length_overrides=None):
     max_drop_pct = float(cfg.get("max_drop_pct", 5.0))
     max_drop_v = cfg.get("max_drop_v")
     wire_overrides = cfg.get("wires") or {}
+    if length_overrides is None and harness.get("routing"):
+        from .routing import routing_length_overrides
+        length_overrides = routing_length_overrides(graph)
     length_overrides = length_overrides or {}
 
     pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}

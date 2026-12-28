@@ -31,6 +31,7 @@
 .engCard table{min-width:680px}
 .engCard th:first-child,.engCard td:first-child{width:auto;padding-left:18px}
 .engCard th:last-child,.engCard td:last-child{width:auto}
+.engCard td .code,.engCard td.code strong{white-space:nowrap}
 
 .engBadge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:620;white-space:nowrap;border:1px solid var(--line)}
 .engBadge.verified,.engBadge.normal,.engBadge.ok,.engBadge.pass,.engBadge.ready{color:var(--teal);background:var(--teal-soft);border-color:var(--teal-border)}

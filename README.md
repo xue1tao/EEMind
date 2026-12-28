@@ -119,6 +119,17 @@ python -m eemind prepare --project main=EEMind-Main --project comm=EEMind-Comm -
 
 在「线束设计」中按器件图纸配置针位，支持粘贴毫米坐标、移动缺位、旋转与翻面。详见[针位编辑、坐标约定和离线复现](docs/layout.md)。此功能不包含在 v1.0.1 发布包中。
 
+## 从选型计算到工程图、生产文件与验收测试（P7.8–P7.13）
+
+**工作分支已补齐 P7 剩余全部工程能力（尚未包含在 v1.0.1 发布包中）。** 在工作台点击「导入工程 → P7 全流程示例 → 导入并审查」，再点拓扑栏「工程套件」，可基于同一份三板多分支工程依次完成：
+
+- **P7.8 连接器智能选型与 BOM 初稿**（`python -m eemind select`）：基于厂商手册与配套表离线目录推荐配套插头壳体、压接端子与标准线材，区分已核实、候选、资料不足、不兼容与直接对插；同系列/同针距不单独作为配套证明，未经查询不填库存或价格。详见 [docs/selection.md](docs/selection.md)。
+- **P7.9 线束载流与压降分析**（`python -m eemind ampacity`）：按 IEC 60228 / ASTM B258 铜阻与显式载流标准表计算单程/回路压降（mV / %）、损耗（mW）及温度/成束降额，不凭线色或线规推定安全电流。详见 [docs/ampacity.md](docs/ampacity.md)。
+- **P7.10 线束长度与空间规划**（`python -m eemind route`）：将不同 PCB 局部坐标转换到共同坐标系，结合路径点区分路径长度、预留量、裁线长度与人工确认值；修改板位或路径后重算并联动压降，同时保留人工确认值；缺少安装位置时明确提示。详见 [docs/routing.md](docs/routing.md)。
+- **P7.11 专业线束工程图**（`python -m eemind drawing`）：生成可打印分页的多分支尺寸总图（`drawing.html` / `drawing.json`），核对端点、针号、观察方向、端子、剥线长度与加工说明，缺少工艺依据处标为待确认。详见 [docs/drawing.md](docs/drawing.md)。
+- **P7.12 线束生产文件包**（`python -m eemind manufacture`）：汇总导出 `procurement_bom.csv`、`cut_list.csv`、`crimp_table.csv`、`wire_labels.csv`、`assembly_sop.html` 与工程图纸并自动回读校验数量与长度；直接对插不裁线，冲突或关键资料不全时严格拦截已确认导出。详见 [docs/manufacturing.md](docs/manufacturing.md)。
+- **P7.13 线束测试与验收**（`python -m eemind testplan`）：按预期连接生成通断测试表、错接/短路隔离检查表、空白模板与测试报告，支持正常、断路、短路、错接与未测判定及端点追溯；严格区分构造数据、预期计划与实物实测记录，未测不得判合格。详见 [docs/testing.md](docs/testing.md) 与 [P7 全流程复现指南](docs/p7-e2e.md)。
+
 ## 判断旧线束能否沿用
 
 在「主控改版」示例中点击「版本对比」，以「原版主控」为基线。分别查看旧板原接线、新板沿用旧线束、新板当前接线。工作台支持固定自己的快照作为基线，并可导出变更报告、差异表和通过复验的建议清单。

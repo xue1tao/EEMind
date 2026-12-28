@@ -408,14 +408,17 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
 
     const out = [`<svg class="engMapSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="共同坐标系板卡与线束路径俯视图">`];
     // Branches
-    for (const br of rep.branches || []) {
+    for (const [bi, br] of (rep.branches || []).entries()) {
       const d = br.polyline_mm.map((p, i) => `${i ? 'L' : 'M'}${sx(p[0])} ${sy(p[1])}`).join(' ');
       out.push(`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`);
-      const mid = br.polyline_mm[Math.floor(br.polyline_mm.length / 2)];
-      const prev = br.polyline_mm[Math.max(0, Math.floor(br.polyline_mm.length / 2) - 1)];
-      const mx = ((parseFloat(sx(mid[0])) + parseFloat(sx(prev[0]))) / 2).toFixed(1);
-      const my = ((parseFloat(sy(mid[1])) + parseFloat(sy(prev[1]))) / 2 - 8).toFixed(1);
-      out.push(`<text x="${mx}" y="${my}" text-anchor="middle" fill="#a5f3fc" font-size="11.5" font-family="Consolas,monospace">路径 ${br.path_mm}mm · 裁线 ${br.cut_mm}mm</text>`);
+      const last = br.polyline_mm[br.polyline_mm.length - 1];
+      const prev = br.polyline_mm[Math.max(0, br.polyline_mm.length - 2)];
+      const mx = (parseFloat(sx(last[0])) + parseFloat(sx(prev[0]))) / 2;
+      const my = (parseFloat(sy(last[1])) + parseFloat(sy(prev[1]))) / 2 + (bi % 2 ? 14 : -14);
+      const lbl = `路径 ${br.path_mm}mm · 裁线 ${br.cut_mm}mm`;
+      const tw = lbl.length * 7.2 + 16;
+      out.push(`<rect x="${(mx - tw / 2).toFixed(1)}" y="${(my - 11).toFixed(1)}" width="${tw.toFixed(1)}" height="18" rx="9" fill="#0d192b" fill-opacity="0.88" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1"/>`);
+      out.push(`<text x="${mx.toFixed(1)}" y="${(my + 2).toFixed(1)}" text-anchor="middle" fill="#a5f3fc" font-size="11" font-family="Consolas,monospace">${esc(lbl)}</text>`);
     }
     // Boards
     for (const b of Object.values(rep.boards)) {
@@ -945,7 +948,10 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
 
     function collectTestDraft() {
       const origin = $('tstOrigin').value;
-      if (origin === 'expected_only') { tstDraft = null; return; }
+      if (origin === 'expected_only') {
+        tstDraft = {data_origin: 'expected_only', isolation_tested: false, continuity: {}, shorts: [], miswires: []};
+        return;
+      }
       const continuity = {};
       const shorts = [];
       const miswires = [];
@@ -983,7 +989,12 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     }
 
     function applyPreset(kind) {
-      if (kind === 'untested') { tstDraft = null; loadTesting(false); return; }
+      if (kind === 'untested') {
+        tstDraft = {data_origin: 'expected_only', isolation_tested: false, continuity: {}, shorts: [], miswires: []};
+        tstExport = null;
+        loadTesting(false);
+        return;
+      }
       const continuity = {};
       const shorts = [];
       const miswires = [];

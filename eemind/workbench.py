@@ -153,6 +153,9 @@ class Workbench:
         return path
 
     def template(self, request):
+        if request.get("case") == "p7-e2e-harness":
+            return {"system": (EXAMPLES / "p7-e2e-harness.json").read_text(encoding="utf-8-sig"),
+                    "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
         for prefix in ("debug", "pcb", "mating"):
             if request.get("case") == prefix + "-layout":
                 return {"system": (EXAMPLES / (prefix + "-layout.json")).read_text(encoding="utf-8-sig"),
