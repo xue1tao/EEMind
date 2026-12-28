@@ -10,7 +10,7 @@ from .layout import check_binding, validate_layout
 from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity", "routing", "process"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates", "selection", "ampacity", "routing", "process", "test_records"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -114,6 +114,10 @@ def validate_harness_structure(harness):
     if "process" in harness and harness["process"] is not None:
         from .drawing import validate_process
         process = validate_process(harness["process"], _port_key)
+    test_records = None
+    if "test_records" in harness and harness["test_records"] is not None:
+        from .testing import validate_test_records
+        test_records = validate_test_records(harness["test_records"])
     views = {}
     if "views" in harness:
         raw_views = harness["views"]
@@ -146,6 +150,8 @@ def validate_harness_structure(harness):
         out["routing"] = routing
     if process:
         out["process"] = process
+    if test_records:
+        out["test_records"] = test_records
     return out
 
 
@@ -194,6 +200,8 @@ def attach_harness(pins, links, harness):
             if _port_key(port_name) not in ports:
                 raise ValueError(f"harness.process.strip_overrides 引用了未知连接器 {port_name!r}")
         result["process"] = parsed["process"]
+    if parsed.get("test_records"):
+        result["test_records"] = parsed["test_records"]
     return result
 
 
@@ -218,6 +226,8 @@ def clean_harness(harness):
         out["routing"] = harness["routing"]
     if harness.get("process"):
         out["process"] = harness["process"]
+    if harness.get("test_records"):
+        out["test_records"] = harness["test_records"]
     return out or None
 
 

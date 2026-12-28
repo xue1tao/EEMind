@@ -19,6 +19,7 @@ from .ampacity import analyze_ampacity, export_ampacity
 from .routing import analyze_routing, export_routing
 from .drawing import build_drawing_model, export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
+from .testing import evaluate_test_plan, export_test_package
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -38,10 +39,27 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan"):
             output.mkdir(parents=True)
+    if args.mode == "testplan":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        records = read_json(args.records) if args.records else None
+        report = evaluate_test_plan(graph, records)
+        output.mkdir(parents=True, exist_ok=True)
+        export_test_package(output, graph, records)
+        print("TestPlan:", (output / "test_plan.json").resolve())
+        print("Report:", (output / "test_report.html").resolve())
+        print("Status:", report["overall_status"], "origin:", report["data_origin"],
+              "defects:", report["counts"]["defects"], "untested:", report["counts"]["untested_total"])
+        if args.strict:
+            if report["overall_status"] == "fail":
+                return 2
+            if report["overall_status"] != "pass":
+                return 3
+        return 0
     if args.mode == "manufacture":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -246,7 +264,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -257,6 +275,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true", help="Print UI address without opening a tab")
     parser.add_argument("--system", type=Path)
     parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve or compare")
+    parser.add_argument("--records", type=Path, help="Measured continuity/miswire records JSON for testplan")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -314,7 +333,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)

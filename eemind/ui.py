@@ -104,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/route": self.server.workspace.route,
                   "/api/drawing": self.server.workspace.drawing,
                   "/api/manufacture": self.server.workspace.manufacture,
+                  "/api/testplan": self.server.workspace.testplan,
                   "/api/catalog": self.server.workspace.catalog, "/api/inspect": self.server.workspace.inspect_boards,
                   "/api/template": self.server.workspace.template, "/api/preflight": self.server.workspace.preflight,
                   "/api/compare": self.server.workspace.compare, "/api/pin": self.server.workspace.pin}

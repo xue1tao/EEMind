@@ -19,6 +19,9 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let procDraft = structuredClone(active().graph.harness?.process || {});
   let mfgData = null;
   let mfgExport = null;
+  let tstData = null;
+  let tstDraft = structuredClone(active().graph.harness?.test_records || null);
+  let tstExport = null;
 
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
@@ -26,6 +29,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     {id: 'routing', code: 'P7.10', label: '长度与空间规划'},
     {id: 'drawing', code: 'P7.11', label: '专业线束工程图'},
     {id: 'manufacturing', code: 'P7.12', label: '生产文件包'},
+    {id: 'testing', code: 'P7.13', label: '测试与验收'},
   ];
 
   function fileUrl(res, file) { return `/files/${res.id}/${file}`; }
@@ -88,6 +92,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       else if (tab === 'routing') await loadRouting(false);
       else if (tab === 'drawing') await loadDrawing();
       else if (tab === 'manufacturing') await loadManufacturing('preview');
+      else if (tab === 'testing') await loadTesting(false);
     } catch (e) {
       $('engBody').innerHTML = `<div class="engNotice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
@@ -836,6 +841,188 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       await loadManufacturing('draft');
       say('已导出带草稿警示的复核包并完成回读核对');
     };
+  }
+
+  async function loadTesting(doExport) {
+    const res = await api('testplan', {id: active().id, records: tstDraft, export: doExport});
+    tstData = res;
+    if (doExport) tstExport = res;
+    renderTesting();
+  }
+
+  function renderTesting() {
+    const rep = tstData.testplan;
+    const noticeCls = rep.overall_status === 'pass' ? 'ok' : rep.overall_status === 'fail' ? 'err' : 'warn';
+    const cont = rep.continuity;
+    const allEps = [...new Set(cont.flatMap(r => [r.endpoint_a, r.endpoint_b]))];
+
+    const cRows = cont.map(r => {
+      const rec = (tstDraft?.continuity && tstDraft.continuity[r.wire_id]) || {};
+      const selMode = r.verdict;
+      return `<tr>
+        <td class="code"><strong>${esc(r.wire_id)}</strong><div class="engMuted">${esc(r.test_id)}</div></td>
+        <td class="code">${esc(r.endpoint_a)} ↔ ${esc(r.endpoint_b)}<div class="engMuted">${esc(r.net_a)} / ${esc(r.net_b)}</div></td>
+        <td>${esc(r.expected)}</td>
+        <td>
+          <select data-tst-wid="${esc(r.wire_id)}" data-tst-mode="1" aria-label="${esc(r.wire_id)} 实测状态">
+            <option value="untested" ${selMode === 'untested' ? 'selected' : ''}>未测（不得判合格）</option>
+            <option value="pass" ${selMode === 'pass' ? 'selected' : ''}>正常导通</option>
+            <option value="open" ${selMode === 'open' ? 'selected' : ''}>断路 (Open)</option>
+            <option value="short" ${selMode === 'short' ? 'selected' : ''}>短路 (Short)</option>
+            <option value="miswire" ${selMode === 'miswire' ? 'selected' : ''}>错接 (Miswire)</option>
+          </select>
+        </td>
+        <td><input type="number" step="0.01" min="0" style="width:76px" data-tst-wid="${esc(r.wire_id)}" data-tst-res="1"
+          value="${rec.resistance_ohm ?? ''}" placeholder="Ω"></td>
+        <td><span class="engBadge ${r.verdict}">${esc(r.verdict_label)}</span></td>
+        <td>${esc(r.trace)}</td>
+      </tr>`;
+    }).join('');
+
+    const defectHtml = rep.defects.length
+      ? `<div class="engCard"><div class="bar"><b>${icon('error')}缺陷端点追溯（${rep.defects.length} 项）</b></div>
+         <div class="tablewrap"><table><thead><tr><th>缺陷类型</th><th>线号</th><th>涉及端点</th><th>追溯说明</th></tr></thead>
+         <tbody>${rep.defects.map(d => `<tr><td><span class="engBadge ${d.type}">${esc(d.type)}</span></td>
+           <td class="code">${esc(d.wire_id)}</td><td class="code">${esc(d.endpoints.join(', '))}</td><td>${esc(d.detail)}</td></tr>`).join('')}</tbody></table></div></div>`
+      : '';
+
+    const downloads = tstExport ? `<div class="engDownloads">
+      <span class="engMuted">已导出至 ${esc(tstExport.directory)}</span>
+      <a target="_blank" rel="noopener" href="${fileUrl(tstExport, 'test_report.html')}">${icon('external')}验收测试报告 <code>test_report.html</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(tstExport, 'continuity_table.csv')}">${icon('download')}通断测试表 <code>continuity_table.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(tstExport, 'miswire_matrix.csv')}">${icon('download')}错接检查表 <code>miswire_matrix.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(tstExport, 'test_record_template.json')}">${icon('download')}空白实测模板 <code>test_record_template.json</code></a>
+    </div>` : '';
+
+    $('engBody').innerHTML = `
+      <div class="engNotice ${noticeCls}">
+        <strong>测试验收判定：${esc(rep.overall_label)}</strong>
+        <span>当前数据性质：<strong>${esc(rep.data_origin_label)}</strong> · 导通门限 ≤ ${rep.continuity_threshold_ohm} Ω</span>
+      </div>
+      <div class="engKpis">
+        <div class="engKpi ok"><small>通断合格</small><strong>${rep.counts.continuity.pass}</strong></div>
+        <div class="engKpi err"><small>断路 / 短路 / 错接</small><strong>${rep.counts.continuity.open} / ${rep.counts.continuity.short} / ${rep.counts.continuity.miswire}</strong></div>
+        <div class="engKpi warn"><small>未测通断项</small><strong>${rep.counts.continuity.untested}</strong></div>
+        <div class="engKpi"><small>错接隔离矩阵</small><strong>${rep.counts.isolation_total} 组 (未测 ${rep.counts.isolation.untested})</strong></div>
+      </div>
+      <div class="engCard">
+        <div class="bar">
+          <b>${icon('scan')}测试记录与构造样例验证（严格区分预期、构造与实测）</b>
+          <div class="barActions">
+            <button id="tstPresetUntested" type="button">重置未测</button>
+            <button id="tstPresetPass" type="button">构造: 全部正常</button>
+            <button id="tstPresetOpen" type="button">构造: 断路</button>
+            <button id="tstPresetShort" type="button">构造: 短路</button>
+            <button id="tstPresetMiswire" type="button">构造: 错接</button>
+            <button id="tstEval" class="primary">重新判定</button>
+            <button id="tstSaveCopy">保存记录副本</button>
+            <button id="tstExportBtn">${icon('download')}导出测试表与报告</button>
+          </div>
+        </div>
+        <div class="engPad engGrid2">
+          <label class="engField">数据来源分类
+            <select id="tstOrigin">
+              <option value="field_measured" ${rep.data_origin === 'field_measured' ? 'selected' : ''}>实物实测记录</option>
+              <option value="constructed_demo" ${rep.data_origin === 'constructed_demo' ? 'selected' : ''}>构造验证样例（非实物实测）</option>
+              <option value="expected_only" ${rep.data_origin === 'expected_only' ? 'selected' : ''}>仅预期测试计划</option>
+            </select>
+          </label>
+          <div class="engInline">
+            <label class="engField" style="flex:1">测试员<input type="text" id="tstOp" value="${esc(tstDraft?.operator || '')}" placeholder="实测人员"></label>
+            <label class="engField" style="flex:1">仪表<input type="text" id="tstInst" value="${esc(tstDraft?.instrument || '')}" placeholder="导通仪/万用表"></label>
+            <label class="engField" style="flex:0 0 auto;padding-top:18px"><span class="engInline"><input type="checkbox" id="tstIsoDone" ${rep.isolation_tested ? 'checked' : ''} style="width:auto"> 已完成全端隔离/错接扫描</span></label>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table><thead><tr>
+            <th>线号</th><th>预期端点与网络</th><th>预期标准</th><th>实测状态</th><th>阻值 (Ω)</th><th>判定</th><th>端点追溯</th>
+          </tr></thead><tbody>${cRows}</tbody></table>
+        </div>
+        ${downloads}
+      </div>
+      ${defectHtml}
+    `;
+
+    function collectTestDraft() {
+      const origin = $('tstOrigin').value;
+      if (origin === 'expected_only') { tstDraft = null; return; }
+      const continuity = {};
+      const shorts = [];
+      const miswires = [];
+      cont.forEach((r, idx) => {
+        const mode = host.querySelector(`[data-tst-wid="${r.wire_id}"][data-tst-mode]`)?.value || 'untested';
+        const resRaw = host.querySelector(`[data-tst-wid="${r.wire_id}"][data-tst-res]`)?.value.trim() ?? '';
+        const resVal = resRaw !== '' && Number.isFinite(parseFloat(resRaw)) ? parseFloat(resRaw) : null;
+        if (mode === 'untested') {
+          continuity[r.wire_id] = {status: 'untested'};
+        } else if (mode === 'pass') {
+          continuity[r.wire_id] = {status: 'measured', connected: true, resistance_ohm: resVal ?? 0.12};
+        } else if (mode === 'open') {
+          continuity[r.wire_id] = {status: 'measured', connected: false, note: '实测开路'};
+        } else if (mode === 'short') {
+          continuity[r.wire_id] = {status: 'measured', connected: true, resistance_ohm: resVal ?? 0.08};
+          const other = cont[(idx + 1) % cont.length];
+          if (other && other.wire_id !== r.wire_id) shorts.push([r.endpoint_a, other.endpoint_a]);
+        } else if (mode === 'miswire') {
+          const other = cont[(idx + 1) % cont.length];
+          const wrongB = other && other.endpoint_b !== r.endpoint_b ? other.endpoint_b : allEps.find(e => e !== r.endpoint_a && e !== r.endpoint_b) || r.endpoint_b;
+          continuity[r.wire_id] = {status: 'measured', connected: false, actual_b: wrongB, note: '端 B 误接'};
+          miswires.push({wire_id: r.wire_id, actual_b: wrongB, note: '端 B 误接'});
+        }
+      });
+      tstDraft = {
+        data_origin: origin,
+        operator: $('tstOp').value.trim() || '测试员',
+        instrument: $('tstInst').value.trim() || '导通测试仪',
+        isolation_tested: $('tstIsoDone').checked,
+        continuity_threshold_ohm: rep.continuity_threshold_ohm,
+        continuity,
+        shorts,
+        miswires,
+      };
+    }
+
+    function applyPreset(kind) {
+      if (kind === 'untested') { tstDraft = null; loadTesting(false); return; }
+      const continuity = {};
+      const shorts = [];
+      const miswires = [];
+      cont.forEach((r, idx) => {
+        continuity[r.wire_id] = {status: 'measured', connected: true, resistance_ohm: 0.15};
+        if (kind === 'open' && idx === Math.min(1, cont.length - 1)) {
+          continuity[r.wire_id] = {status: 'measured', connected: false, note: '构造断路样例'};
+        }
+      });
+      if (kind === 'short' && cont.length >= 2) {
+        shorts.push([cont[0].endpoint_a, cont[cont.length - 1].endpoint_a]);
+      }
+      if (kind === 'miswire' && cont.length >= 2) {
+        const i = Math.min(1, cont.length - 2);
+        miswires.push({wire_id: cont[i].wire_id, actual_b: cont[i + 1].endpoint_b, note: '构造错接样例'});
+        continuity[cont[i].wire_id] = {status: 'measured', connected: false, actual_b: cont[i + 1].endpoint_b};
+      }
+      tstDraft = {
+        data_origin: 'constructed_demo',
+        operator: 'EEMind 构造验证',
+        instrument: '模拟验证数据（非实物实测）',
+        isolation_tested: true,
+        continuity_threshold_ohm: 1.0,
+        continuity,
+        shorts,
+        miswires,
+      };
+      tstExport = null;
+      loadTesting(false);
+    }
+
+    $('tstPresetUntested').onclick = () => applyPreset('untested');
+    $('tstPresetPass').onclick = () => applyPreset('pass');
+    $('tstPresetOpen').onclick = () => applyPreset('open');
+    $('tstPresetShort').onclick = () => applyPreset('short');
+    $('tstPresetMiswire').onclick = () => applyPreset('miswire');
+    $('tstEval').onclick = async () => { collectTestDraft(); tstExport = null; await loadTesting(false); say('已更新通断与错接验收判定'); };
+    $('tstExportBtn').onclick = async () => { collectTestDraft(); await loadTesting(true); say('已导出通断测试表、错接矩阵与验收报告'); };
+    $('tstSaveCopy').onclick = async () => { collectTestDraft(); await saveHarnessPatch({test_records: tstDraft}, '已将测试记录写入新工程副本'); };
   }
 
   renderShell();

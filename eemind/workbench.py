@@ -18,6 +18,7 @@ from .ampacity import analyze_ampacity, export_ampacity
 from .routing import analyze_routing, export_routing
 from .drawing import export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
+from .testing import evaluate_test_plan, export_test_package
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -52,7 +53,9 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv",
          "routing.json", "routing.csv", "drawing.html", "drawing.json",
          "procurement_bom.csv", "cut_list.csv", "crimp_table.csv", "wire_labels.csv",
-         "assembly_sop.html", "manufacturing.json")
+         "assembly_sop.html", "manufacturing.json",
+         "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
+         "test_plan.json", "test_report.html")
 
 
 def _input(text, name):
@@ -400,6 +403,19 @@ class Workbench:
         folder.mkdir()
         exported = export_manufacturing(folder, graph, views, confirmed_only=confirmed_only)
         return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), manufacturing=exported)
+
+    def testplan(self, request):
+        """Generate P7.13 continuity & miswire test plan and evaluate actual/fixture records."""
+        base = self._get(request.get("id"))
+        records = request.get("records")
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("testplan-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_test_package(folder, graph, records)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), testplan=report)
+        return {"testplan": evaluate_test_plan(graph, records)}
 
     def solve(self, request):
         original = self._get(request.get("id"))
