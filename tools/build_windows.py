@@ -32,14 +32,14 @@ def runtime_bytes(cache):
 
 def resources():
     paths = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "eemind", "examples/phase1", "examples/phase2"],
+        ["git", "ls-files", "-z", "--", "eemind", "examples/phase1", "examples/phase2", "examples/p8"],
         cwd=ROOT).decode("utf8").split("\0")
     yield from app_resources(paths)
 
 
 def app_resources(paths):
     allowed = {"eemind": {".py", ".js"}, "eemind/web": {".js", ".css", ".html"},
-               "examples/phase1": {".json"}, "examples/phase2": {".json"}}
+               "examples/phase1": {".json"}, "examples/phase2": {".json"}, "examples/p8": {".json"}}
     for name in filter(None, paths):
         item = Path(name)
         if item.suffix in allowed.get(item.parent.as_posix(), ()):

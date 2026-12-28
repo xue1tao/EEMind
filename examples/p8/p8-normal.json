@@ -1,0 +1,83 @@
+{
+  "boards": [
+    {"id": "host", "project": "P8-PowerHost", "connectors": ["J1", "J2", "J3"]},
+    {"id": "comm", "project": "P8-CommNode", "connectors": ["J1", "J2"]},
+    {"id": "sensor", "project": "P8-SensorNode", "connectors": ["J3"]}
+  ],
+  "wires": [
+    [["host", "J1", "1"], ["comm", "J1", "1"]],
+    [["host", "J1", "2"], ["comm", "J1", "3"]],
+    [["host", "J1", "3"], ["comm", "J1", "2"]],
+    [["host", "J1", "4"], ["comm", "J1", "4"]],
+    [["host", "J2", "1"], ["comm", "J2", "1"]],
+    [["host", "J2", "2"], ["comm", "J2", "2"]],
+    [["host", "J2", "3"], ["comm", "J2", "3"]],
+    [["host", "J2", "4"], ["comm", "J2", "4"]],
+    [["host", "J3", "1"], ["sensor", "J3", "1"]],
+    [["host", "J3", "2"], ["sensor", "J3", "2"]],
+    [["host", "J3", "3"], ["sensor", "J3", "3"]],
+    [["host", "J3", "4"], ["sensor", "J3", "4"]],
+    [["host", "J3", "5"], ["sensor", "J3", "5"]],
+    [["host", "J3", "6"], ["sensor", "J3", "6"]]
+  ],
+  "declarations": [
+    {"endpoint": ["host", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J1", "2"], "net": "UART1_RX", "protocol": "UART", "signal": "RX", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J1", "3"], "net": "UART1_TX", "protocol": "UART", "signal": "TX", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "max_current_ma": 1000, "source": "P8 正常样例 · MP1584EN Buck 输出"},
+    {"endpoint": ["comm", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 正常样例"},
+    {"endpoint": ["comm", "J1", "2"], "net": "UART1_RX", "protocol": "UART", "signal": "RX", "source": "P8 正常样例"},
+    {"endpoint": ["comm", "J1", "3"], "net": "UART1_TX", "protocol": "UART", "signal": "TX", "source": "P8 正常样例"},
+    {"endpoint": ["comm", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SINK", "range_v": [3.0, 3.6], "load_ma": 300, "source": "P8 正常样例 · 通信板 3.3V 负载"},
+    {"endpoint": ["host", "J2", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J2", "2"], "net": "LINE_CAN_H", "protocol": "CAN", "signal": "H", "can_termination_ohm": 120, "source": "P8 正常样例 · SN65HVD230 CANH"},
+    {"endpoint": ["host", "J2", "3"], "net": "LINE_CAN_L", "protocol": "CAN", "signal": "L", "source": "P8 正常样例 · SN65HVD230 CANL"},
+    {"endpoint": ["host", "J2", "4"], "net": "VCC_5V", "protocol": "POWER", "signal": "SOURCE", "range_v": [4.9, 5.1], "max_current_ma": 500, "source": "P8 正常样例 · 5V 主轨"},
+    {"endpoint": ["comm", "J2", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 正常样例"},
+    {"endpoint": ["comm", "J2", "2"], "net": "CAN1_P", "protocol": "CAN", "signal": "H", "can_termination_ohm": 120, "source": "P8 正常样例 · CAN_H 别名"},
+    {"endpoint": ["comm", "J2", "3"], "net": "CAN1_N", "protocol": "CAN", "signal": "L", "source": "P8 正常样例 · CAN_L 别名"},
+    {"endpoint": ["comm", "J2", "4"], "net": "VCC_5V", "protocol": "POWER", "signal": "SINK", "range_v": [4.75, 5.25], "load_ma": 100, "source": "P8 正常样例 · 通信板 5V 辅助负载"},
+    {"endpoint": ["host", "J3", "1"], "net": "SPI1_MOSI", "protocol": "SPI", "signal": "MOSI", "spi_role": "controller", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J3", "2"], "net": "SPI1_MISO", "protocol": "SPI", "signal": "MISO", "spi_role": "controller", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J3", "3"], "net": "SPI1_SCK", "protocol": "SPI", "signal": "SCK", "spi_role": "controller", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J3", "4"], "net": "SPI1_CS", "protocol": "SPI", "signal": "CS", "spi_role": "controller", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J3", "5"], "net": "I2C1_SDA", "protocol": "I2C", "signal": "SDA", "source": "P8 正常样例"},
+    {"endpoint": ["host", "J3", "6"], "net": "I2C1_SCL", "protocol": "I2C", "signal": "SCL", "source": "P8 正常样例"},
+    {"endpoint": ["sensor", "J3", "1"], "net": "SPI1_COPI", "protocol": "SPI", "signal": "MOSI", "spi_role": "peripheral", "source": "P8 正常样例 · COPI 别名"},
+    {"endpoint": ["sensor", "J3", "2"], "net": "SPI1_CIPO", "protocol": "SPI", "signal": "MISO", "spi_role": "peripheral", "source": "P8 正常样例 · CIPO 别名"},
+    {"endpoint": ["sensor", "J3", "3"], "net": "SPI1_SCLK", "protocol": "SPI", "signal": "SCK", "spi_role": "peripheral", "source": "P8 正常样例 · SCLK 别名"},
+    {"endpoint": ["sensor", "J3", "4"], "net": "SPI1_NCS", "protocol": "SPI", "signal": "CS", "spi_role": "peripheral", "source": "P8 正常样例 · NCS 别名"},
+    {"endpoint": ["sensor", "J3", "5"], "net": "TWI1_SDA", "protocol": "I2C", "signal": "SDA", "source": "P8 正常样例 · TWI 别名"},
+    {"endpoint": ["sensor", "J3", "6"], "net": "TWI1_SCL", "protocol": "I2C", "signal": "SCL", "source": "P8 正常样例 · TWI 别名"}
+  ],
+  "i2c_devices": [
+    {"board": "host", "id": "MCU_I2C1", "role": "controller", "sda": ["host", "J3", "5"], "scl": ["host", "J3", "6"], "source": "STM32F103C8T6 主控"},
+    {"board": "sensor", "id": "BMP280_ENV", "role": "target", "address": 118, "sda": ["sensor", "J3", "5"], "scl": ["sensor", "J3", "6"], "source": "BMP280 地址 0x76 (SDO=GND)"}
+  ],
+  "power_tree": {
+    "sources": [
+      {"id": "SRC-5V-MAIN", "board": "host", "net": "VCC_5V", "voltage_v": 5.0, "range_v": [4.9, 5.1], "max_current_ma": 500, "source": "主电源 5V 轨（上限 500 mA）"}
+    ],
+    "converters": [
+      {"id": "BUCK-3V3", "board": "host", "part_number": "MP1584EN", "topology": "buck", "input_net": "VCC_5V", "output_net": "VCC_3V3", "vin_v": 5.0, "vin_range_v": [4.5, 28.0], "vout_v": 3.3, "vout_range_v": [3.2, 3.4], "efficiency": 0.90, "iq_ma": 0.0, "max_current_ma": 1000, "source": "MP1584EN 规格书效率 90%"}
+    ],
+    "loads": []
+  },
+  "datasheets": [
+    {
+      "doc_id": "DS-P8-MP1584EN",
+      "part_number": "MP1584EN",
+      "package": "SOIC-8E",
+      "expected_package": "SOIC-8E",
+      "doc_version": "Rev. 1.0-Excerpt",
+      "board": "host",
+      "ref": "U3",
+      "endpoint": ["host", "J1", "4"],
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "parameters": [
+        {"name": "output_current_limit", "target_field": "max_current_ma", "rating_class": "recommended_operating", "max": 1.0, "unit": "A", "page": "p.4", "table": "Table 3 · Recommended Operating", "condition": "连续输出限流 1.0 A"}
+      ]
+    }
+  ]
+}

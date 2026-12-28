@@ -495,7 +495,8 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
         for c in p["conflicts"]:
             code = c["code"]
             loc = loc_from_endpoints([p["endpoint"]])
-            pair_key = tuple(sorted(loc["ports"]))
+            wire_ports = sorted({pt_id for wid in loc["wire_ids"] for pt_id in wire_info[wid]["ports"]})
+            pair_key = tuple(wire_ports) if wire_ports else tuple(sorted(loc["ports"]))
             if code == "REC-04" and pair_key in uart_swap_pairs:
                 dkey, cat = ("uart_swap", pair_key), "uart_swap"
             elif code == "REC-05":

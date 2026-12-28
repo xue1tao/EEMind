@@ -1,0 +1,210 @@
+{
+  "P8-PowerHost": {
+    "name": "P8-PowerHost",
+    "schematic": "MainSheet",
+    "pages": ["P1", "P2"],
+    "drc": [],
+    "pageRefs": {
+      "P1": ["J1", "J2", "U1", "U2", "U3"],
+      "P2": ["J3"]
+    },
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "c_j1": {
+          "props": {
+            "Designator": "J1",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "HDR-TH_4P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "GND"},
+            "2": {"number": "2", "name": "2", "net": "UART1_RX"},
+            "3": {"number": "3", "name": "3", "net": "UART1_TX"},
+            "4": {"number": "4", "name": "4", "net": "VCC_3V3"}
+          }
+        },
+        "c_j2": {
+          "props": {
+            "Designator": "J2",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "HDR-TH_4P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "GND"},
+            "2": {"number": "2", "name": "2", "net": "LINE_CAN_H"},
+            "3": {"number": "3", "name": "3", "net": "LINE_CAN_L"},
+            "4": {"number": "4", "name": "4", "net": "VCC_5V"}
+          }
+        },
+        "c_j3": {
+          "props": {
+            "Designator": "J3",
+            "Manufacturer Part": "B6B-XH-A",
+            "FootprintName": "HDR-TH_6P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "SPI1_MOSI"},
+            "2": {"number": "2", "name": "2", "net": "SPI1_MISO"},
+            "3": {"number": "3", "name": "3", "net": "SPI1_SCK"},
+            "4": {"number": "4", "name": "4", "net": "SPI1_CS"},
+            "5": {"number": "5", "name": "5", "net": "I2C1_SDA"},
+            "6": {"number": "6", "name": "6", "net": "I2C1_SCL"}
+          }
+        },
+        "c_u1": {
+          "props": {
+            "Designator": "U1",
+            "Manufacturer Part": "STM32F103C8T6",
+            "FootprintName": "LQFP48"
+          },
+          "pinInfoMap": {
+            "30": {"number": "30", "name": "PA9/USART1_TX", "net": "UART1_TX"},
+            "31": {"number": "31", "name": "PA10/USART1_RX", "net": "UART1_RX"},
+            "42": {"number": "42", "name": "PB6/I2C1_SCL", "net": "I2C1_SCL"},
+            "43": {"number": "43", "name": "PB7/I2C1_SDA", "net": "I2C1_SDA"}
+          }
+        },
+        "c_u2": {
+          "props": {
+            "Designator": "U2",
+            "Manufacturer Part": "SN65HVD230",
+            "FootprintName": "SOIC-8"
+          },
+          "pinInfoMap": {
+            "3": {"number": "3", "name": "VCC", "net": "VCC_3V3"},
+            "6": {"number": "6", "name": "CANL", "net": "LINE_CAN_L"},
+            "7": {"number": "7", "name": "CANH", "net": "LINE_CAN_H"}
+          }
+        },
+        "c_u3": {
+          "props": {
+            "Designator": "U3",
+            "Manufacturer Part": "MP1584EN",
+            "FootprintName": "SOIC-8E"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "SW", "net": "VCC_3V3"},
+            "5": {"number": "5", "name": "GND", "net": "GND"},
+            "7": {"number": "7", "name": "VIN", "net": "VCC_5V"}
+          }
+        }
+      }
+    }
+  },
+  "P8-CommNode": {
+    "name": "P8-CommNode",
+    "schematic": "CommSheet",
+    "pages": ["P1"],
+    "drc": [],
+    "pageRefs": {
+      "P1": ["J1", "J2", "U1"]
+    },
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "c_j1": {
+          "props": {
+            "Designator": "J1",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "HDR-TH_4P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "GND"},
+            "2": {"number": "2", "name": "2", "net": "UART1_RX"},
+            "3": {"number": "3", "name": "3", "net": "UART1_TX"},
+            "4": {"number": "4", "name": "4", "net": "VCC_3V3"}
+          }
+        },
+        "c_j2": {
+          "props": {
+            "Designator": "J2",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "HDR-TH_4P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "GND"},
+            "2": {"number": "2", "name": "2", "net": "CAN1_P"},
+            "3": {"number": "3", "name": "3", "net": "CAN1_N"},
+            "4": {"number": "4", "name": "4", "net": "VCC_5V"}
+          }
+        },
+        "c_u1": {
+          "props": {
+            "Designator": "U1",
+            "Manufacturer Part": "SN65HVD230",
+            "FootprintName": "SOIC-8"
+          },
+          "pinInfoMap": {
+            "3": {"number": "3", "name": "VCC", "net": "VCC_3V3"},
+            "6": {"number": "6", "name": "CANL", "net": "CAN1_N"},
+            "7": {"number": "7", "name": "CANH", "net": "CAN1_P"}
+          }
+        }
+      }
+    }
+  },
+  "P8-SensorNode": {
+    "name": "P8-SensorNode",
+    "schematic": "SensorSheet",
+    "pages": ["P1"],
+    "drc": [],
+    "pageRefs": {
+      "P1": ["J3", "J4", "U1", "U4"]
+    },
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "c_j3": {
+          "props": {
+            "Designator": "J3",
+            "Manufacturer Part": "B6B-XH-A",
+            "FootprintName": "HDR-TH_6P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "SPI1_COPI"},
+            "2": {"number": "2", "name": "2", "net": "SPI1_CIPO"},
+            "3": {"number": "3", "name": "3", "net": "SPI1_SCLK"},
+            "4": {"number": "4", "name": "4", "net": "SPI1_NCS"},
+            "5": {"number": "5", "name": "5", "net": "TWI1_SDA"},
+            "6": {"number": "6", "name": "6", "net": "TWI1_SCL"}
+          }
+        },
+        "c_j4": {
+          "props": {
+            "Designator": "J4",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "HDR-TH_4P-P2.50-V-M"
+          },
+          "pinInfoMap": {
+            "1": {"number": "1", "name": "1", "net": "GND"},
+            "2": {"number": "2", "name": "2", "net": "I2C2_SDA"},
+            "3": {"number": "3", "name": "3", "net": "CS_SENSE"},
+            "4": {"number": "4", "name": "4", "net": "TX_LED"}
+          }
+        },
+        "c_u1": {
+          "props": {
+            "Designator": "U1",
+            "Manufacturer Part": "BMP280",
+            "FootprintName": "LGA-8"
+          },
+          "pinInfoMap": {
+            "3": {"number": "3", "name": "SDI/SDA", "net": "TWI1_SDA"},
+            "4": {"number": "4", "name": "SCK/SCL", "net": "TWI1_SCL"}
+          }
+        },
+        "c_u4": {
+          "props": {
+            "Designator": "U4",
+            "Manufacturer Part": "INA240A1",
+            "FootprintName": "SOIC-8"
+          },
+          "pinInfoMap": {
+            "5": {"number": "5", "name": "OUT", "net": "CS_SENSE"}
+          }
+        }
+      }
+    }
+  }
+}

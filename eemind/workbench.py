@@ -37,6 +37,7 @@ from .report import write_report
 from .paths import output_root
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/phase2"
+P8_EXAMPLES = EXAMPLES.parent / "p8"
 CASES = [
     ("upgrade", "主控改版", "UART"),
     ("uart", "原版主控", "UART"),
@@ -169,14 +170,18 @@ class Workbench:
         return path
 
     def template(self, request):
-        if request.get("case") == "p7-e2e-harness":
+        case = request.get("case")
+        if case in ("p8-e2e-workbench", "p8-normal", "p8-conflict", "p8-incomplete"):
+            return {"system": (P8_EXAMPLES / (case + ".json")).read_text(encoding="utf-8-sig"),
+                    "snapshots": (P8_EXAMPLES / "p8-boards.json").read_text(encoding="utf-8-sig")}
+        if case == "p7-e2e-harness":
             return {"system": (EXAMPLES / "p7-e2e-harness.json").read_text(encoding="utf-8-sig"),
                     "snapshots": (EXAMPLES / "p7-e2e-boards.json").read_text(encoding="utf-8-sig")}
         for prefix in ("debug", "pcb", "mating"):
-            if request.get("case") == prefix + "-layout":
+            if case == prefix + "-layout":
                 return {"system": (EXAMPLES / (prefix + "-layout.json")).read_text(encoding="utf-8-sig"),
                         "snapshots": (EXAMPLES / (prefix + "-boards.json")).read_text(encoding="utf-8-sig")}
-        return {"system": _example(request.get("case")).read_text(encoding="utf-8-sig"),
+        return {"system": _example(case).read_text(encoding="utf-8-sig"),
                 "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
 
     def _wizard_data(self, request):

@@ -17,6 +17,8 @@ def check(root, config):
     files.extend(examples / "phase1" / name for name in ("netlist.json", "expected.json"))
     cases = [name for name, *_ in CASES] + ["boards", "uart-pins", "uart-blocked"]
     files.extend(examples / "phase2" / (name + ".json") for name in cases)
+    files.extend(examples / "p8" / (name + ".json")
+                 for name in ("p8-boards", "p8-normal", "p8-conflict", "p8-incomplete", "p8-e2e-workbench"))
     folder = output_root().resolve()
     print("报告目录", folder)
     try:

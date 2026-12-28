@@ -1,0 +1,50 @@
+{
+  "boards": [
+    {"id": "host", "project": "P8-PowerHost", "connectors": ["J1", "J2"]},
+    {"id": "comm", "project": "P8-CommNode", "connectors": ["J1", "J2"]},
+    {"id": "sensor", "project": "P8-SensorNode", "connectors": ["J4"]}
+  ],
+  "wires": [
+    [["host", "J1", "1"], ["comm", "J1", "1"]],
+    [["host", "J1", "2"], ["comm", "J1", "3"]],
+    [["host", "J1", "3"], ["comm", "J1", "2"]],
+    [["host", "J1", "4"], ["comm", "J1", "4"]],
+    [["host", "J2", "1"], ["comm", "J2", "1"]],
+    [["host", "J2", "4"], ["comm", "J2", "4"]]
+  ],
+  "declarations": [
+    {"endpoint": ["host", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 缺资料样例"},
+    {"endpoint": ["host", "J1", "2"], "net": "UART1_RX", "protocol": "UART", "signal": "RX", "source": "P8 缺资料样例"},
+    {"endpoint": ["host", "J1", "3"], "net": "UART1_TX", "protocol": "UART", "signal": "TX", "source": "P8 缺资料样例"},
+    {"endpoint": ["host", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "source": "P8 缺资料样例（缺少可供电流）"},
+    {"endpoint": ["comm", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 缺资料样例"},
+    {"endpoint": ["comm", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SINK", "range_v": [3.0, 3.6], "source": "P8 缺资料样例（缺少负载电流）"},
+    {"endpoint": ["host", "J2", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 缺资料样例"},
+    {"endpoint": ["host", "J2", "4"], "net": "VCC_5V", "protocol": "POWER", "signal": "SOURCE", "range_v": [4.9, 5.1], "source": "P8 缺资料样例（缺少 5V 上限）"},
+    {"endpoint": ["comm", "J2", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 缺资料样例"},
+    {"endpoint": ["comm", "J2", "4"], "net": "VCC_5V", "protocol": "POWER", "signal": "SINK", "range_v": [4.75, 5.25], "source": "P8 缺资料样例（缺少 5V 负载）"}
+  ],
+  "power_tree": {
+    "sources": [
+      {"id": "SRC-5V-MAIN", "board": "host", "net": "VCC_5V", "voltage_v": 5.0, "range_v": [4.9, 5.1], "source": "缺少最大输出电流上限"}
+    ],
+    "converters": [
+      {"id": "BUCK-3V3", "board": "host", "part_number": "MP1584EN", "topology": "buck", "input_net": "VCC_5V", "output_net": "VCC_3V3", "vin_v": 5.0, "vout_v": 3.3, "source": "缺少效率与容量上限"}
+    ],
+    "loads": [
+      {"id": "LD-UNSPECIFIED", "board": "host", "net": "VCC_5V", "source": "缺少负载电流"}
+    ]
+  },
+  "datasheets": [
+    {
+      "doc_id": "DS-MISSING-PAGES",
+      "part_number": "UNKNOWN-REG-3V3",
+      "package": "SOT-223",
+      "doc_version": "Rev. Draft",
+      "board": "host",
+      "ref": "U3",
+      "missing_pages": ["p.4 Recommended Operating Conditions", "p.5 Electrical Characteristics"],
+      "parameters": []
+    }
+  ]
+}
