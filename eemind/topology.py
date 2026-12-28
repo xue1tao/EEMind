@@ -25,7 +25,7 @@ def _reserved_keys(*fields):
     return keys
 
 
-_MANIFEST = _reserved_keys("boards", "wires", "declarations", "i2c_devices", "harness")
+_MANIFEST = _reserved_keys("boards", "wires", "declarations", "i2c_devices", "harness", "datasheets", "power_tree")
 _BOARD = _reserved_keys("connectors")
 
 
@@ -51,6 +51,9 @@ def validate_manifest(spec):
             raise ValueError(message)
     if "harness" in spec:
         validate_harness_structure(spec["harness"])
+    if "datasheets" in spec:
+        from .datasheets import validate_datasheets_spec
+        validate_datasheets_spec(spec["datasheets"])
 
 
 def check_id(value):

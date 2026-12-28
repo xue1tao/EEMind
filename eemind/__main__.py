@@ -21,6 +21,7 @@ from .drawing import build_drawing_model, export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
+from .datasheets import extract_datasheets, export_datasheets
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -41,10 +42,32 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet"):
             output.mkdir(parents=True)
+    if args.mode == "datasheet":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        docs = list(spec.get("datasheets") or [])
+        if args.datasheet:
+            loaded = read_json(args.datasheet)
+            docs.extend(loaded if isinstance(loaded, list) else [loaded])
+        decisions = read_json(args.decisions) if args.decisions else None
+        report = extract_datasheets(graph, snapshots, docs, decisions=decisions)
+        output.mkdir(parents=True, exist_ok=True)
+        export_datasheets(output, graph, snapshots, docs, decisions=decisions)
+        print("Datasheets:", (output / "datasheet_extract.json").resolve())
+        print("Report:", (output / "datasheet_extract.html").resolve())
+        print("Status:", report["overall_status"], "candidates:", report["counts"]["candidates"],
+              "conflicts:", report["counts"]["conflicts"], "missing:", report["counts"]["missing_data"],
+              "pending:", report["counts"]["pending"])
+        if args.strict:
+            if report["overall_status"] == "conflict":
+                return 2
+            if report["overall_status"] != "verified":
+                return 3
+        return 0
     if args.mode == "recognize":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -284,7 +307,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -296,6 +319,8 @@ def main():
     parser.add_argument("--system", type=Path)
     parser.add_argument("--constraints", type=Path, help="Pin scope and fixed pairs for solve or compare")
     parser.add_argument("--records", type=Path, help="Measured continuity/miswire records JSON for testplan")
+    parser.add_argument("--datasheet", type=Path, help="Structured datasheet excerpt JSON for datasheet mode")
+    parser.add_argument("--decisions", type=Path, help="Per-candidate accept/reject decisions JSON for datasheet mode")
     parser.add_argument("--strict", action="store_true", help="Exit 2 on conflict, 3 on incomplete review")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-eda", action="store_true")
@@ -353,7 +378,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)

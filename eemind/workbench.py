@@ -20,6 +20,7 @@ from .drawing import export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
+from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -57,7 +58,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
-         "recognition.json", "recognition.csv", "recognition.html")
+         "recognition.json", "recognition.csv", "recognition.html",
+         "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html")
 
 
 def _input(text, name):
@@ -415,6 +417,48 @@ class Workbench:
             report = export_recognition(folder, graph, base.snapshots)
             return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), recognition=report)
         return {"recognition": recognize_interfaces(graph, base.snapshots)}
+
+    def datasheet(self, request):
+        """Run P8.2 datasheet extraction, accept/reject preview, save copy, or export."""
+        base = self._get(request.get("id"))
+        extra_docs = request.get("datasheets")
+        decisions = request.get("decisions") or {}
+        action = request.get("action", "preview")
+        docs = list(base.spec.get("datasheets") or [])
+        if extra_docs is not None:
+            docs = list(extra_docs)
+        if action == "apply":
+            new_spec, new_graph, report, applied = apply_datasheet_decisions(
+                base.spec, base.snapshots, decisions,
+                extra_docs=extra_docs if extra_docs is not None and not base.spec.get("datasheets") else None,
+                overwrite_existing=bool(request.get("overwrite_existing", False)),
+            )
+            if extra_docs is not None:
+                new_spec["datasheets"] = docs
+            compact = compact_snapshots(new_graph, base.snapshots)
+            folder = self.artifacts / datetime.now().strftime("datasheet-%Y%m%d-%H%M%S-%f")
+            folder.mkdir(parents=True)
+            _json(folder / "system.json", new_spec)
+            _json(folder / "boards.json", compact)
+            write_report(_json(folder / "topology.json", new_graph))
+            export_datasheets(folder, new_graph, compact, docs, decisions=decisions)
+            return dict(
+                self._save(Session(new_spec, compact, folder, "offline")),
+                graph=new_graph,
+                power_locks=power_locks(new_graph),
+                datasheet=report,
+                applied=applied,
+                system=json.dumps(new_spec, ensure_ascii=False, indent=2),
+                snapshots=json.dumps(compact, ensure_ascii=False),
+            )
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("datasheet-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_datasheets(folder, graph, base.snapshots, docs, decisions=decisions)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), datasheet=report)
+        return {"datasheet": extract_datasheets(graph, base.snapshots, docs, decisions=decisions)}
 
     def solve(self, request):
         original = self._get(request.get("id"))
