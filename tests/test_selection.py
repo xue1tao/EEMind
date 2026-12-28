@@ -41,7 +41,7 @@ class SelectionTests(unittest.TestCase):
                 },
             },
         }
-        report = analyze_selection(_make_graph(spec))
+        report = analyze_selection(_make_graph(spec, read_json(EXAMPLES / "p7-e2e-boards.json")))
         self.assertEqual(report["status"], "verified")
         self.assertEqual(report["counts"]["verified"], 2)
         for p in report["ports"]:
@@ -155,7 +155,7 @@ class SelectionTests(unittest.TestCase):
             ver_sys.write_text(json.dumps(spec), encoding="utf8")
             out_dir = tmp_path / "out"
             out_dir.mkdir()
-            report = export_selection(out_dir, _make_graph(spec))
+            report = export_selection(out_dir, _make_graph(spec, read_json(EXAMPLES / "p7-e2e-boards.json")))
             self.assertEqual(report["status"], "verified")
             with (out_dir / "bom_draft.csv").open(encoding="utf-8-sig") as f:
                 rows = list(csv.reader(f))

@@ -28,7 +28,7 @@ class P7EndToEndTests(unittest.TestCase):
 
     def test_parameter_change_cascades_length_and_voltage_drop_while_preserving_manual(self):
         spec = read_json(E2E_SPEC)
-        snaps = read_json(EXAMPLES / "boards.json")
+        snaps = read_json(EXAMPLES / "p7-e2e-boards.json")
         g1 = build(spec, snaps)
         g1["review"] = review(g1)
         r1 = analyze_routing(g1)
@@ -52,7 +52,7 @@ class P7EndToEndTests(unittest.TestCase):
     def test_edit_preserves_settings_and_reindexes_wire_overrides(self):
         from eemind.harness import revise_harness, sync_harness
         spec = read_json(E2E_SPEC)
-        snapshots = read_json(EXAMPLES / "boards.json")
+        snapshots = read_json(EXAMPLES / "p7-e2e-boards.json")
         edited = json.loads(json.dumps(spec["harness"]))
         edited["wires"][0]["gauge"] = "24 AWG"
         saved, graph = revise_harness(spec, snapshots, spec["wires"], edited)
@@ -64,9 +64,44 @@ class P7EndToEndTests(unittest.TestCase):
         self.assertEqual(reverse["harness"]["ampacity"]["wires"]["W03"]["return_wire"], "W06")
         self.assertTrue(evaluate_test_plan(build(reverse, snapshots))["stale"])
 
+    def test_release_blocks_inconsistent_geometry_and_loads(self):
+        from eemind.manufacturing import evaluate_manufacturing
+        from eemind.selection import analyze_selection
+        spec = read_json(E2E_SPEC)
+        snaps = read_json(EXAMPLES / "p7-e2e-boards.json")
+        original = build(spec, read_json(EXAMPLES / "boards.json"))
+        self.assertEqual(analyze_selection(original)["status"], "incompatible")
+        for pitch in (1.27, 2.5):
+            spec["harness"]["layouts"] = {"main/J1":{"grid":[["1","2"],["3","4"]],"pitch_mm":[pitch,pitch]}}
+            graph = build(spec, snaps)
+            graph["review"] = review(graph)
+            self.assertFalse(evaluate_manufacturing(graph)["confirmed_ready"])
+        del spec["harness"]["layouts"]
+        spec["harness"]["ampacity"]["wires"]["W04"]["load_ma"] = 3100
+        g = build(spec, snaps)
+        self.assertEqual(analyze_selection(g)["status"], "incompatible")
+        self.assertEqual(analyze_routing(g)["linked_ampacity"]["wires"][0]["current_a"], 3.1)
+
+    def test_invalid_returns_flip_and_ambiguous_gauges(self):
+        from eemind.catalog import parse_awg
+        from eemind.manufacturing import evaluate_manufacturing
+        snaps = read_json(EXAMPLES / "p7-e2e-boards.json")
+        spec = read_json(E2E_SPEC)
+        for wid in ("W99", "W04", "W02", "W05"):
+            spec["harness"]["ampacity"]["wires"]["W04"]["return_wire"] = wid
+            g = build(spec, snaps)
+            g["review"] = review(g)
+            self.assertFalse(evaluate_manufacturing(g)["confirmed_ready"])
+            self.assertIsNone(analyze_routing(g)["wires"][3]["linked_voltage_drop_mv"])
+        for gauge in ("122 AWG","0 mm²","22 AWG/24 AWG"):
+            self.assertEqual(parse_awg(gauge), (None, None))
+        spec["harness"]["routing"]["boards"]["main"]["flipped"] = "false"
+        with self.assertRaisesRegex(ValueError, "flipped"):
+            build(spec, snaps)
+
     def test_exception_blocking_across_selection_manufacturing_and_testing(self):
         spec = read_json(E2E_SPEC)
-        snaps = read_json(EXAMPLES / "boards.json")
+        snaps = read_json(EXAMPLES / "p7-e2e-boards.json")
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             # 1. Inject incompatible 14 AWG wire on JST XH -> blocks select & manufacture (exit 2)
@@ -77,7 +112,7 @@ class P7EndToEndTests(unittest.TestCase):
             for mode in ("select", "manufacture"):
                 res = subprocess.run(
                     [sys.executable, "-X", "utf8", "-m", "eemind", mode,
-                     "--system", str(bad_file), "--snapshots", str(EXAMPLES / "boards.json"), "--strict"],
+                     "--system", str(bad_file), "--snapshots", str(EXAMPLES / "p7-e2e-boards.json"), "--strict"],
                     cwd=ROOT, capture_output=True, text=True,
                 )
                 self.assertEqual(res.returncode, 2, f"{mode} should block incompatible gauge")

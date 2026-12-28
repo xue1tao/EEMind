@@ -181,7 +181,7 @@ def _wire_electrical_context(a, b, pins_by_ep):
     pa, pb = pins_by_ep[tuple(a)], pins_by_ep[tuple(b)]
     load_ma = None
     voltage_v = None
-    is_gnd = False
+    ground_pins = 0
     is_power = False
     sources = []
     for p in (pa, pb):
@@ -191,7 +191,7 @@ def _wire_electrical_context(a, b, pins_by_ep):
         if d["protocol"] == "POWER":
             is_power = True
             if d["signal"] == "GND":
-                is_gnd = True
+                ground_pins += 1
             if d.get("load_ma") is not None:
                 load_ma = max(load_ma or 0.0, float(d["load_ma"]))
                 sources.append(f"{p['board']}/{p['ref']}/{p['number']} 声明负载 {d['load_ma']} mA ({d['source']})")
@@ -201,7 +201,7 @@ def _wire_electrical_context(a, b, pins_by_ep):
     return {
         "load_ma": load_ma,
         "voltage_v": round(voltage_v, 3) if voltage_v is not None else None,
-        "is_gnd": is_gnd,
+        "is_gnd": ground_pins == 2,
         "is_power": is_power,
         "sources": sources,
     }
@@ -263,6 +263,20 @@ def analyze_ampacity(graph, length_overrides=None):
             pair_key = tuple(sorted((f"{a[0]}/{a[1]}", f"{b[0]}/{b[1]}")))
             gnd_by_pair.setdefault(pair_key, []).append(wid)
 
+    # A shared ground must carry the sum of the assigned supply currents.
+    return_loads = {}
+    for wid, info in wire_index.items():
+        cfg = wire_overrides.get(wid, {})
+        ctx = info["ctx"]
+        if cfg.get("path_mode", default_path_mode) != "round_trip" or ctx["is_gnd"]:
+            continue
+        pair = tuple(sorted("/".join(info[k][:2]) for k in ("a", "b")))
+        valid = gnd_by_pair.get(pair, [])
+        chosen = cfg.get("return_wire") or (valid[0] if valid else None)
+        if chosen in valid:
+            load = cfg.get("load_ma", ctx.get("load_ma")) or 0
+            return_loads[chosen] = return_loads.get(chosen, 0) + load
+
     results = []
     for idx in range(1, len(graph.get("wires", [])) + 1):
         wid = f"W{idx:02d}"
@@ -306,14 +320,25 @@ def analyze_ampacity(graph, length_overrides=None):
         path_mode = wov.get("path_mode") or default_path_mode
         load_ma = wov.get("load_ma") if wov.get("load_ma") is not None else info["ctx"]["load_ma"]
         voltage_v = wov.get("voltage_v") if wov.get("voltage_v") is not None else info["ctx"]["voltage_v"]
-        current_a = round(load_ma / 1000.0, 4) if load_ma is not None else None
+        if wid in return_loads and return_loads[wid] > 0:
+            load_ma = max(load_ma or 0, return_loads[wid])
+        current_a = load_ma / 1000.0 if load_ma is not None else None
         awg, area_mm2 = info["awg"], info["area_mm2"]
         one_way_mm = info["one_way_mm"]
 
         missing = []
         reasons = []
+        if wid in return_loads:
+            reasons.append(f"关联回流合计 {return_loads[wid]} mA，与本线声明负载取较大值")
         over_limit = False
 
+        explicit_return = wov.get("return_wire")
+        invalid_return = explicit_return and (
+            path_mode != "round_trip" or explicit_return == wid or
+            explicit_return not in gnd_by_pair.get(tuple(sorted((pa, pb))), [])
+        )
+        if invalid_return:
+            missing.append(f"回流线 {explicit_return} 无效，须为同支路另一根两端已声明的地线")
         if area_mm2 is None:
             missing.append("缺少有效导体截面积/线规（请填写如 22 AWG 或 0.5 mm²）")
         if one_way_mm is None:
@@ -349,7 +374,9 @@ def analyze_ampacity(graph, length_overrides=None):
         effective_length_mm = None
         resistance_ohm = None
         return_note = ""
-        if path_mode == "round_trip":
+        if invalid_return:
+            return_note = f"回流线 {explicit_return} 无法核实，暂不计算回路压降"
+        elif path_mode == "round_trip":
             ret_wid = wov.get("return_wire")
             if not ret_wid and not info["ctx"]["is_gnd"]:
                 pair_key = tuple(sorted((pa, pb)))
@@ -370,6 +397,7 @@ def analyze_ampacity(graph, length_overrides=None):
                         f"回流 {ret_wid} {rinfo['one_way_mm']}mm/{rinfo['area_mm2']}mm²）"
                     )
                 else:
+                    missing.append(f"回流线 {ret_wid} 长度或截面积不足，估算不可放行")
                     return_note = f"回路（关联回流线 {ret_wid}，但回流线长度或线径不全）"
                     if one_way_mm is not None and area_mm2 is not None:
                         effective_length_mm = round(one_way_mm * 2.0, 2)

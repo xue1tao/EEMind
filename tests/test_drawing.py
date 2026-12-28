@@ -72,7 +72,8 @@ class DrawingTests(unittest.TestCase):
                 "crimp_standard": "IPC/WHMA-A-620 拉力抽检",
             },
         }
-        g = _make_graph(spec)
+        spec["boards"][0]["project"] = "EEMind-Main-V2"
+        g = _make_graph(spec, read_json(EXAMPLES / "p7-e2e-boards.json"))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             model = export_drawing(out, g)

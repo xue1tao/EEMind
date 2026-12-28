@@ -66,6 +66,8 @@ def validate_routing(cfg, port_key_fn):
             require_text(bid, "harness.routing.boards key")
             if not isinstance(pose, dict):
                 raise ValueError(f"harness.routing.boards[{bid!r}] 必须是 JSON 对象")
+            if type(pose.get("flipped", False)) is not bool:
+                raise ValueError(f"harness.routing.boards[{bid}].flipped 必须为 JSON 布尔值")
             bextra = set(pose) - BOARD_POSE_FIELDS
             if bextra:
                 raise ValueError(f"harness.routing.boards[{bid!r}] 含未知字段 {sorted(bextra)}")

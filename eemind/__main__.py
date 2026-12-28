@@ -34,7 +34,8 @@ def analyze(args):
         snapshots, output = capture(args.config, names, phase=4 if args.mode == "solve" else 2,
                                     **connector_options(spec))
     else:
-        path = args.snapshots or args.system.with_name("boards.json")
+        default_name = "p7-e2e-boards.json" if args.system.resolve() == SYSTEM / "p7-e2e-harness.json" else "boards.json"
+        path = args.snapshots or args.system.with_name(default_name)
         snapshots = read_json(path)
         output = None
     if output is None:

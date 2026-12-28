@@ -35,8 +35,8 @@
     },
     "wires": [
       {"endpoints": [["main", "J1", "1"], ["comm", "J1", "1"]], "color": "BK", "gauge": "22 AWG", "note": "通信支路地线"},
-      {"endpoints": [["main", "J1", "2"], ["comm", "J1", "3"]], "color": "GN", "gauge": "24 AWG", "note": "主控TX至通信RX"},
-      {"endpoints": [["main", "J1", "3"], ["comm", "J1", "2"]], "color": "WH", "gauge": "24 AWG", "note": "通信TX至主控RX"},
+      {"endpoints": [["main", "J1", "2"], ["comm", "J1", "3"]], "color": "GN", "gauge": "24 AWG", "note": "通信TX至主控RX"},
+      {"endpoints": [["main", "J1", "3"], ["comm", "J1", "2"]], "color": "WH", "gauge": "24 AWG", "note": "主控TX至通信RX"},
       {"endpoints": [["main", "J1", "4"], ["comm", "J1", "4"]], "color": "RD", "gauge": "22 AWG", "note": "通信板3.3V供电"},
       {"endpoints": [["main", "J2", "1"], ["sensor", "J1", "1"]], "color": "BK", "gauge": "22 AWG", "note": "传感支路地线"},
       {"endpoints": [["main", "J2", "4"], ["sensor", "J1", "4"]], "color": "RD", "gauge": "22 AWG", "note": "传感板3.3V供电"}
@@ -98,12 +98,12 @@
       "label_spec": "两端距壳体 25 mm 处热缩线号管",
       "crimp_standard": "IPC/WHMA-A-620 Class 2 压接拉力抽检",
       "notes": [
-        "本案例为脱敏多板接口样板 + P7 完整工程参数构造示例，用于复现选型至测试全流程。"
+        "本案例为合成的 2.50 mm XH 连接器快照 + P7 构造参数，用于复现选型至测试全流程。"
       ]
     },
     "test_records": {
       "data_origin": "constructed_demo",
-      "plan_id": "c21d073e9202bdbb4ecad1cb2ba6a1a9ea7a97469a4f9b9474ea4f41a6665291",
+      "plan_id": "b040166548ecc1fe3f8e6756c4ec7e4ee7b056a71ff4cbc62165227a4cb1cce1",
       "operator": "EEMind 离线验证样例",
       "instrument": "构造通断验证数据（非实物实测）",
       "timestamp": "2026-12-28 18:00",

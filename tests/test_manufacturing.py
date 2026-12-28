@@ -17,7 +17,7 @@ EXAMPLES = ROOT / "examples/phase2"
 
 
 def _make_graph(spec, snaps=None):
-    snaps = snaps if snaps is not None else read_json(EXAMPLES / "boards.json")
+    snaps = snaps if snaps is not None else read_json(EXAMPLES / "p7-e2e-boards.json")
     graph = build(spec, snaps)
     graph["review"] = review(graph)
     return graph
@@ -144,7 +144,7 @@ class ManufacturingTests(unittest.TestCase):
             bad_path.write_text(json.dumps(bad), encoding="utf8")
             res_ov = subprocess.run(
                 [sys.executable, "-X", "utf8", "-m", "eemind", "manufacture",
-                 "--system", str(bad_path), "--snapshots", str(EXAMPLES / "boards.json"), "--strict"],
+                 "--system", str(bad_path), "--snapshots", str(EXAMPLES / "p7-e2e-boards.json"), "--strict"],
                 cwd=ROOT, capture_output=True, text=True,
             )
             self.assertEqual(res_ov.returncode, 2)

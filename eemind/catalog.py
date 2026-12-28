@@ -468,14 +468,16 @@ def parse_awg(gauge_text):
     if not gauge_text or not isinstance(gauge_text, str):
         return None, None
     text = gauge_text.strip()
-    m_awg = re.search(r"(?:AWG\s*(\d{1,2})|(\d{1,2})\s*AWG)", text, re.I)
+    m_awg = re.fullmatch(r"(?:AWG\s*(\d{1,2})|(\d{1,2})\s*AWG)", text, re.I)
     if m_awg:
         awg = int(m_awg.group(1) or m_awg.group(2))
         wire = WIRE_BY_AWG.get(awg)
         return awg, wire["area_mm2"] if wire else None
-    m_mm2 = re.search(r"(\d+(?:\.\d+)?)\s*(?:mm2|mm²)", text, re.I)
+    m_mm2 = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:mm2|mm²)", text, re.I)
     if m_mm2:
         area = float(m_mm2.group(1))
+        if not 0 < area < float("inf"):
+            return None, None
         # Find nearest catalog AWG only if within 8% tolerance; otherwise return area without guessing AWG.
         best_awg = None
         for w in WIRE_CATALOG:

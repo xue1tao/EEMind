@@ -1,0 +1,284 @@
+{
+  "EEMind-Main-V2": {
+    "name": "EEMind-Main-V2",
+    "schematic": "Schematic1",
+    "pages": [
+      "P1",
+      "P2"
+    ],
+    "drc": [],
+    "pageRefs": {
+      "P1": [
+        "J1",
+        "J2"
+      ],
+      "P2": [
+        "J3",
+        "J4"
+      ]
+    },
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "gge1": {
+          "props": {
+            "Designator": "J1",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge2": {
+          "props": {
+            "Designator": "J2",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge3": {
+          "props": {
+            "Designator": "J3",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "SPI1_MOSI"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SPI1_MISO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "SPI1_SCK"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SPI1_CS"
+            }
+          }
+        },
+        "gge4": {
+          "props": {
+            "Designator": "J4",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "SPI1_MOSI"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "SPI1_MISO"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "SPI1_SCK"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "SPI1_CS"
+            }
+          }
+        }
+      }
+    }
+  },
+  "EEMind-Comm": {
+    "name": "EEMind-Comm",
+    "schematic": "Schematic1",
+    "pages": [
+      "P1"
+    ],
+    "drc": [],
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "gge1": {
+          "props": {
+            "Designator": "J1",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge2": {
+          "props": {
+            "Designator": "J2",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "UART_RX"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "UART_TX"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        }
+      }
+    }
+  },
+  "EEMind-Sensor": {
+    "name": "EEMind-Sensor",
+    "schematic": "Schematic1",
+    "pages": [
+      "P1"
+    ],
+    "drc": [],
+    "netlist": {
+      "version": "2.0.0",
+      "components": {
+        "gge1": {
+          "props": {
+            "Designator": "J1",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "I2C_SDA"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "I2C_SCL"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        },
+        "gge2": {
+          "props": {
+            "Designator": "J2",
+            "Manufacturer Part": "B4B-XH-A",
+            "FootprintName": "CONN-TH_XH_4P-P2.50-SYNTHETIC"
+          },
+          "pinInfoMap": {
+            "1": {
+              "number": "1",
+              "name": "1",
+              "net": "GND"
+            },
+            "2": {
+              "number": "2",
+              "name": "2",
+              "net": "I2C_SDA"
+            },
+            "3": {
+              "number": "3",
+              "name": "3",
+              "net": "I2C_SCL"
+            },
+            "4": {
+              "number": "4",
+              "name": "4",
+              "net": "VCC_3V3"
+            }
+          }
+        }
+      }
+    }
+  }
+}

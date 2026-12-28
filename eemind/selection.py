@@ -81,20 +81,23 @@ def _direct_ports(graph):
     return {p for m in (graph.get("harness") or {}).get("mates", []) for p in m["ports"]}
 
 
-def _port_requirements(port, pins, wires, wire_specs):
+def _port_requirements(port, pins, wires, wire_specs, loads):
     """Collect electrical current/voltage requirements and attached wire gauges for a port."""
     board, ref = port.split("/", 1)
     wired_pins = []
     gauges = []
-    for a, b in wires:
+    max_current_ma = 0
+    max_voltage_v = 0.0
+    for i, (a, b) in enumerate(wires, 1):
         if (a[0], a[1]) == (board, ref) or (b[0], b[1]) == (board, ref):
             ep = a if (a[0], a[1]) == (board, ref) else b
+            load = loads.get(f"W{i:02d}", {})
+            max_current_ma = max(max_current_ma, load.get("load_ma", 0))
+            max_voltage_v = max(max_voltage_v, load.get("voltage_v", 0))
             wired_pins.append(ep[2])
             spec = wire_specs.get(wire_key((a, b)), {})
             if spec.get("gauge"):
                 gauges.append((ep[2], spec["gauge"]))
-    max_current_ma = 0
-    max_voltage_v = 0.0
     for p in pins:
         decl = p.get("declaration")
         if not decl or decl.get("status") != "declared":
@@ -109,8 +112,8 @@ def _port_requirements(port, pins, wires, wire_specs):
         "wired_count": len(wired_pins),
         "wired_pins": wired_pins,
         "gauges": gauges,
-        "required_current_a": round(max_current_ma / 1000.0, 3) if max_current_ma else None,
-        "required_voltage_v": round(max_voltage_v, 2) if max_voltage_v else None,
+        "required_current_a": max_current_ma / 1000.0 if max_current_ma else None,
+        "required_voltage_v": max_voltage_v if max_voltage_v else None,
     }
 
 
@@ -186,7 +189,7 @@ def _check_terminal_and_wire(fam, gauges, required_current_a, preferred_terminal
         wire = WIRE_BY_AWG.get(rec_awg)
         if unparsed:
             reasons.extend(unparsed)
-        return chosen, wire, "ok", reasons
+        return chosen, wire, "incompatible" if unparsed else "ok", reasons
 
     # No explicit wire gauge declared on wires yet -> recommend catalog default wire & terminal
     if chosen is None:
@@ -198,7 +201,7 @@ def _check_terminal_and_wire(fam, gauges, required_current_a, preferred_terminal
     wire = WIRE_BY_AWG.get(rec_awg)
     if unparsed:
         reasons.extend(unparsed)
-    return chosen, wire, "ok", reasons
+    return chosen, wire, "incompatible" if unparsed else "ok", reasons
 
 
 def analyze_selection(graph):
@@ -254,7 +257,8 @@ def analyze_selection(graph):
         pins = pins_by_port.get(port, [])
         if not pins:
             continue
-        req = _port_requirements(port, pins, graph.get("wires", []), wire_specs)
+        req = _port_requirements(port, pins, graph.get("wires", []), wire_specs,
+                                 (harness.get("ampacity") or {}).get("wires", {}))
         override = port_overrides.get(port, {})
         sample = pins[0]
         board_part = override.get("board_part") or sample.get("supplier_part") or ""
@@ -374,6 +378,21 @@ def analyze_selection(graph):
         terminal_rec = None
         wire_rec = None
         if chosen_fam is not None:
+            if exact and status == "verified":
+                expected_rows = pinfo["rows"]
+                if layout:
+                    cols = len(layout["grid"][0])
+                    if (rows * cols != pin_count or
+                            sorted((rows, cols)) != sorted((expected_rows, pin_count // expected_rows))):
+                        status = "incompatible"
+                        reasons.append(f"布局 {rows}×{cols} 与 {matched_pn} 的 {expected_rows} 排 {pin_count} 针不符")
+                pitches = [extract_pitch_from_footprint(footprint)]
+                if layout and layout.get("pitch_mm"):
+                    pitches.extend(p for p, n in zip(layout["pitch_mm"], (cols, rows)) if n > 1)
+                for pitch in pitches:
+                    if pitch is not None and abs(pitch - fam["pitch_mm"]) > 1e-6:
+                        status = "incompatible"
+                        reasons.append(f"封装或布局针距 {pitch} mm 与 {matched_pn} 标称 {fam['pitch_mm']} mm 不符")
             # Check electrical current & voltage ratings against declared requirements
             if req["required_current_a"] and req["required_current_a"] > chosen_fam["rated_current_a"]:
                 status = "incompatible"
