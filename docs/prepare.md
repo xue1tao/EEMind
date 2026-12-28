@@ -16,6 +16,8 @@ python -m eemind prepare --from-eda --project main=EEMind-Main --project comm=EE
 
 工具按[嘉立创 CLI 指南](https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md)使用半离线隐藏会话。每个工程在配置根目录下须唯一匹配 `工程名/工程名.eprj3`，显示名与工程名一致。客户端读取同一原理图的全部图页、网表和 DRC。程序检查回执和落盘日志，关闭并复查本次创建的会话。已有工程窗口不会被接管。日志保存在首个工程根目录的 `.eemind-phase7/run-*`。
 
+采集脚本不保存原理图或 PCB。实测客户端打开工程时可能更新 `.eprj3` 文件。如果需要原目录字节不变，请使用已有离线快照或在工程副本上采集。
+
 目前仍要求单原理图、位号唯一、图页位号与网表一致。多单元共用位号或排除部分器件时，先检查差异。手动指定连接器也不会绕过图页核对。
 
 ### 独立 JSON 网表
@@ -38,12 +40,13 @@ python -m eemind prepare --snapshots examples/phase2/boards.json --project main=
 
 ## 核实连接器和接线
 
-命令打印三个文件的绝对路径。源码版默认输出到 `artifacts/prepare-*`，可用 `EEMIND_OUTPUT_DIR` 改变父目录。
+命令打印已生成文件的绝对路径。源码版默认输出到 `artifacts/prepare-*`，可用 `EEMIND_OUTPUT_DIR` 改变父目录。
 
 |文件|如何使用|
 |---|---|
 |`connectors.csv`|每针一行。核对板卡、图页、位号、针号、网络、物料和封装。用表格软件打开时将针号列设为文本，保留前导零。|
-|`boards.json`|只包含选中范围的接口快照。保留针脚、电气网络和已知 DRC 条数，去除编辑器内部 ID、其他器件和 DRC 详情。|
+|`boards.json`|只包含选中范围的接口快照。保留针脚、电气网络、已知 DRC 条数及可用的焊盘坐标，去除编辑器内部 ID、其他器件和 DRC 详情。|
+|`layout-candidates.json`|有几何记录时生成，包含[原始焊盘和针位候选](pcb-layout.md)或需人工配置的原因。共享前检查板上坐标和项目名称。|
 |`system.json`|可编辑清单。板间连线初始为空，按实物补充 `wires` 和[电气声明](review.md)。|
 
 自动候选来自位号和封装前缀，可能误选或漏选。可在原命令中追加 `--connector main=J1 --connector main=J2`，让 main 只选择这两个位号，其他板继续自动识别。手动选择时可指定非标准位号。若想增加快照范围外的器件，请从原工程或完整网表重新生成。
