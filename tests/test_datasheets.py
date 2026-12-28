@@ -173,6 +173,22 @@ class DatasheetExtractionTests(unittest.TestCase):
         self.assertEqual(len(contra_cands), 2)
         self.assertTrue(all(not c["eligible_for_declaration"] for c in contra_cands))
 
+    def test_missing_table_entry_does_not_poison_valid_candidate_as_contradiction(self):
+        docs = [{
+            "doc_id": "DS-MIX", "part_number": "AMS1117-3.3", "package": "TO-252",
+            "doc_version": "Rev. 1", "endpoint": ["main", "J1", "4"],
+            "parameters": [
+                {"name": "valid_v", "target_field": "range_v", "rating_class": "recommended_operating",
+                 "min": 3.234, "max": 3.366, "unit": "V", "page": "p.3", "table": "Table 2", "condition": "ok"},
+                {"name": "untraceable_v", "target_field": "range_v", "rating_class": "recommended_operating",
+                 "min": 3.0, "max": 3.6, "unit": "V", "page": "", "table": "", "condition": "no page/table"},
+            ],
+        }]
+        rep = extract_datasheets(self.graph, self.boards, docs)
+        by_p = {c["parameter"]: c for c in rep["candidates"]}
+        self.assertEqual(by_p["valid_v"]["status"], "ready")
+        self.assertEqual(by_p["untraceable_v"]["status"], "missing_data")
+
     def test_accept_and_reject_decisions_and_original_unchanged(self):
         # Remove max_current_ma from main/J1/4 so datasheet candidate can fill it on a copy
         spec = deepcopy(self.spec)

@@ -24,7 +24,7 @@
     {"endpoint": ["host", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 全流程示例"},
     {"endpoint": ["host", "J1", "2"], "net": "UART1_RX", "protocol": "UART", "signal": "RX", "source": "P8 全流程示例"},
     {"endpoint": ["host", "J1", "3"], "net": "UART1_TX", "protocol": "UART", "signal": "TX", "source": "P8 全流程示例"},
-    {"endpoint": ["host", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "source": "P8 全流程示例（待由 P8.2 器件资料补全 max_current_ma）"},
+    {"endpoint": ["host", "J1", "4"], "net": "VCC_3V3", "protocol": "POWER", "signal": "SOURCE", "range_v": [3.2, 3.4], "max_current_ma": 1000, "source": "P8 全流程示例（待由 P8.2 器件资料核验并附页码溯源）"},
     {"endpoint": ["comm", "J1", "1"], "net": "GND", "protocol": "POWER", "signal": "GND", "source": "P8 全流程示例"},
     {"endpoint": ["comm", "J1", "2"], "net": "UART1_RX", "protocol": "UART", "signal": "RX", "source": "P8 全流程示例"},
     {"endpoint": ["comm", "J1", "3"], "net": "UART1_TX", "protocol": "UART", "signal": "TX", "source": "P8 全流程示例"},

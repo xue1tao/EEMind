@@ -556,10 +556,10 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
                 "source_citation": citation,
             })
 
-    # Detect contradictions across candidates for the same (part_number, package, target_field, endpoint, rating_class='recommended_operating')
+    # Detect contradictions across valid traceable candidates for the same (part_number, package, target_field, endpoint)
     by_key = defaultdict(list)
     for c in candidates:
-        if c["rating_class"] == "recommended_operating" and c["normalized_value"] is not None and c["target_field"] not in ("none", "pin_capability"):
+        if c["status"] == "ready" and c["rating_class"] == "recommended_operating" and c["normalized_value"] is not None and c["target_field"] not in ("none", "pin_capability"):
             ep_key = tuple(c["endpoint"]) if c["endpoint"] else (c["board"] or "", c["ref"] or "")
             by_key[(c["part_number"].upper(), _norm_pkg(c["package"]), c["target_field"], ep_key)].append(c)
 
@@ -693,20 +693,22 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
             decls.append(existing)
             decl_by_ep[key] = existing
 
-        # Write target field carefully without silently overwriting existing manual values unless requested
+        # Write target field carefully without silently overwriting a different manual value unless requested
         if field == "range_v":
-            if "range_v" in existing and not overwrite_existing:
+            if "range_v" in existing and existing["range_v"] != val and not overwrite_existing:
                 continue
             existing["range_v"] = val
         elif field in ("max_current_ma", "load_ma"):
-            if field in existing and not overwrite_existing:
+            iv = int(round(val))
+            if field in existing and existing[field] != iv and not overwrite_existing:
                 continue
-            existing[field] = int(round(val))
+            existing[field] = iv
         elif field in ("voh_min_mv", "vol_max_mv", "vih_min_mv", "vil_max_mv", "vin_max_mv"):
             lmv = existing.setdefault("logic_mv", {})
-            if field in lmv and not overwrite_existing:
+            iv = int(round(val))
+            if field in lmv and lmv[field] != iv and not overwrite_existing:
                 continue
-            lmv[field] = int(round(val))
+            lmv[field] = iv
         else:
             continue
 
