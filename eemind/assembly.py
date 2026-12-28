@@ -9,6 +9,7 @@ from html import escape
 import re
 
 from .harness import COLOR_SWATCHES, validate_harness_structure, wire_key
+from .layout import face
 from .solution import write_csv
 
 
@@ -128,17 +129,59 @@ def _connector_pairs(wires):
     return list(groups.items())
 
 
-def _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_status, views, all_wire_peer):
+def _faces(graph, views):
+    return {port: face(layout, views.get(port, "front"))
+            for port, layout in graph.get("harness", {}).get("layouts", {}).items()}
+
+
+def _ordered(pins, view, geometry):
+    if geometry:
+        pos = geometry["positions"]
+        return sorted(pins, key=lambda p: (pos[p["number"]]["row"], pos[p["number"]]["col"]))
+    return sorted(pins, key=lambda p: _pin_sort_key(p["number"]), reverse=view == "rear")
+
+
+def _face_card(port, view, layout, geometry, wire_numbers):
+    grid = geometry["grid"]
+    edge = {"left": "左", "right": "右", "top": "上", "bottom": "下"}.get(geometry["edge"], "未标注")
+    summary = [f"{len(grid)} 行 × {len(grid[0])} 列", f"键位 {edge}"]
+    if "pitch_mm" in layout:
+        dx, dy = layout["pitch_mm"]
+        summary.append(f"列距 {dx} / 行距 {dy} mm")
+    if layout.get("source"):
+        summary.append(escape(layout["source"]))
+    out = [f'<div class="card face-card"><div class="card-head"><strong>{escape(port)} · '
+           f'{VIEW_LABELS[view]}</strong><span>{" · ".join(summary)}</span></div>']
+    board, ref = port.split("/", 1)
+    # Split wide parts into labelled column bands rather than clipping printed pins.
+    for start in range(0, len(grid[0]), 8):
+        cols = range(start, min(start + 8, len(grid[0])))
+        out.append('<table class="face-grid"><thead><tr><th>↑</th>')
+        out.extend(f'<th>C{x+1}</th>' for x in cols)
+        out.append('</tr></thead><tbody>')
+        for y, row in enumerate(grid, 1):
+            out.append(f'<tr><th>R{y}</th>')
+            for x in cols:
+                num = row[x]
+                if num is None:
+                    out.append('<td class="vacant">× 缺位</td>')
+                    continue
+                idx = wire_numbers.get((board, ref, num))
+                wire = f"W{idx:02d}" if idx else "未接"
+                marker = ' class="first"' if num == "1" else ""
+                out.append(f'<td{marker} data-slot="R{y}C{x+1}"><b>{escape(num)}</b><small>{wire}</small></td>')
+            out.append('</tr>')
+        out.append('</tbody></table>')
+    return "".join(out) + "</div>"
+
+
+def _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_status, views, all_wire_peer, faces):
     left_port, right_port = pair_key
     left_view = views.get(left_port, "front")
     right_view = views.get(right_port, "front")
 
-    def ordered(port, view):
-        items = sorted(pins_by_port[port], key=lambda p: _pin_sort_key(p["number"]))
-        return list(reversed(items)) if view == "rear" else items
-
-    left_pins = ordered(left_port, left_view)
-    right_pins = ordered(right_port, right_view)
+    left_pins = _ordered(pins_by_port[left_port], left_view, faces.get(left_port))
+    right_pins = _ordered(pins_by_port[right_port], right_view, faces.get(right_port))
     rows = max(len(left_pins), len(right_pins), 1)
     row_h = 44
     top_y = 122
@@ -325,6 +368,20 @@ def render_assembly(graph, views_override=None):
                         for it in summary["issues"])
         issues_html = f'<ul class="issues">{items}</ul>'
 
+    faces = _faces(graph, views)
+    layouts = graph.get("harness", {}).get("layouts", {})
+    face_html = ""
+    if faces:
+        cards = []
+        for port in used_ports:
+            if port in faces:
+                cards.append(_face_card(port, views.get(port, "front"), layouts[port],
+                                        faces[port], wire_num_by_ep))
+            else:
+                cards.append(f'<p>{escape(port)} 未声明布局，仅显示逻辑针序。</p>')
+        face_html = ('<h2>连接器物理针位</h2><p>按清单声明，非等比。保持顶边朝上，背视左右镜像。'
+                     '× 表示缺位，未接表示存在针脚但没有跨板导线。下方接线图为逐行展开示意。</p>'
+                     + ''.join(cards))
     diagrams_html = []
     for pair_key, entries in pairs:
         pa, pb = pair_key
@@ -333,7 +390,7 @@ def render_assembly(graph, views_override=None):
             f'<span>{len(entries)} 根导线 · 左端 {VIEW_LABELS[views.get(pa, "front")]} · '
             f'右端 {VIEW_LABELS[views.get(pb, "front")]}</span></div>'
             f'<div class="svg-wrap">'
-            + _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_status, views, all_wire_peer)
+            + _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_status, views, all_wire_peer, faces)
             + '</div></div>'
         )
 
@@ -402,9 +459,7 @@ def render_assembly(graph, views_override=None):
         view = views.get(port, "front")
         board_id, ref = port.split("/", 1)
         board = boards_by_id[board_id]
-        items = sorted(pins_by_port[port], key=lambda p: _pin_sort_key(p["number"]))
-        if view == "rear":
-            items = list(reversed(items))
+        items = _ordered(pins_by_port[port], view, faces.get(port))
         sample_pin = items[0]
         meta = " · ".join(filter(None, [
             board["project"],
@@ -464,6 +519,11 @@ th{{background:#f4f7fb;color:#4b6078;white-space:nowrap;font-weight:600}}
 .badge{{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap}}
 .badge.no_conflict{{background:#e6f7f2;color:#076d5d}}.badge.unknown{{background:#fff2d6;color:#8c5206}}.badge.error{{background:#ffebee;color:#b22330}}
 .port-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+.face-grid{{width:auto;max-width:100%;margin:10px auto;overflow-wrap:anywhere}}
+.face-grid td,.face-grid th{{text-align:center;padding:4px 8px;border:1px solid #cad6e3}}
+.face-grid td{{width:70px;color:#14365b}}.face-grid b{{font:700 15px Consolas,monospace}}
+.face-grid small{{display:block;color:#346373}}.face-grid .vacant{{color:#65768b;background:#eef2f6}}
+.face-grid .first{{outline:2px solid #d97706;outline-offset:-2px}}
 footer{{margin-top:22px;color:#5d7086;font-size:12.5px}}
 @media(max-width:820px){{.port-grid{{grid-template-columns:1fr}}}}
 @media print{{
@@ -482,6 +542,7 @@ footer{{margin-top:22px;color:#5d7086;font-size:12.5px}}
 </header>
 <div class="{banner_cls}"><strong>{escape(banner_title)}</strong><div>{escape(banner_note)}</div>{issues_html}</div>
 <div class="note-box">装配边界说明：观察方向切换仅改变图示排布，不改变物理针号与接线；线色、线径、长度与备注仅作装配记录，不作为载流能力、耐压或器件额定值依据。</div>
+{face_html}
 <h2>连接器装配示意</h2>
 {''.join(diagrams_html)}
 <h2>逐根接线与裁线清单</h2>
@@ -506,6 +567,10 @@ def assembly_csv_rows(graph, views_override=None):
     rows = [["线号", "端 A", "端 A 网络", "端 A 角色", "端 A 视角",
              "端 B", "端 B 网络", "端 B 角色", "端 B 视角",
              "线色", "线径", "长度(mm)", "备注", "审查状态", "审查说明"]]
+    faces = _faces(graph, views)
+    if faces:
+        for side in ("A", "B"):
+            rows[0].extend(f"端 {side} {field}" for field in ("行", "列", "X(mm)", "Y(mm)", "键位"))
     for idx, (a, b) in enumerate(graph["wires"], 1):
         pa, pb = pins_by_ep[tuple(a)], pins_by_ep[tuple(b)]
         spec = wire_specs.get(wire_key((a, b)), {})
@@ -520,6 +585,15 @@ def assembly_csv_rows(graph, views_override=None):
             STATUS_LABELS[st["status"]],
             "；".join(st["reasons"]),
         ])
+        if faces:
+            for ep in (a, b):
+                geometry = faces.get(_port_id(ep))
+                if not geometry:
+                    rows[-1].extend([""] * 5)
+                    continue
+                pos = geometry["positions"][ep[2]]
+                rows[-1].extend([str(pos["row"]), str(pos["col"]), str(pos.get("x_mm", "")),
+                                 str(pos.get("y_mm", "")), geometry["edge"] or ""])
     return rows
 
 
