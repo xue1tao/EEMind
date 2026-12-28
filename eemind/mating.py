@@ -158,6 +158,27 @@ def _pair(item, layouts, peers, members, groups):
                 status=status, findings=issues, mapping=mapping, alternative_angles=alternatives)
 
 
+def _lookalikes(mates, layouts):
+    """Compare known direct ports on one board with the key normalized to the top."""
+    same = defaultdict(list)
+    for item in mates:
+        for index, port in enumerate(item["ports"]):
+            layout = layouts.get(port, {})
+            family = item.get("families", [None, None])[index]
+            contact = item.get("contacts", [None, None])[index]
+            edge = layout.get("key_edge")
+            if not (family and contact and edge):
+                continue
+            grid, pitch, _ = align(layout, EDGES.index(edge) * 90)
+            h, w = _shape(grid)
+            steps = tuple(p if size > 1 else 0 for p, size in zip(pitch, (w, h)))
+            if None in steps:
+                continue
+            shape = tuple(map(tuple, _mask(grid)))
+            same[(port.split("/", 1)[0], family, contact, shape, steps)].append(port)
+    return {port: ports for ports in same.values() if len(ports) > 1 for port in ports}
+
+
 def review_mates(graph):
     harness = graph.get("harness", {})
     if not harness.get("mates"):
@@ -171,4 +192,20 @@ def review_mates(graph):
     for a, b in graph["wires"]:
         peers[tuple(a)] = b
         peers[tuple(b)] = a
-    return [_pair(item, harness.get("layouts", {}), peers, members, groups) for item in harness["mates"]]
+    layouts = harness.get("layouts", {})
+    similar = _lookalikes(harness["mates"], layouts)
+    rows = []
+    for item in harness["mates"]:
+        row = _pair(item, layouts, peers, members, groups)
+        for port in item["ports"]:
+            if port not in similar:
+                continue
+            if row["status"] == "no_conflict":
+                row["status"] = "unknown"
+                row["findings"].clear()
+            others = [p for p in similar[port] if p != port]
+            names = "、".join(others[:5]) + (" 等" if len(others) > 5 else "")
+            row["findings"].append(dict(level="unknown", code="FIT-12",
+                reason=f"{port} 与同板 {names} 的配接特征相同，请核查是否可能插错接口"))
+        rows.append(row)
+    return rows

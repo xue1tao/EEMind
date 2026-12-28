@@ -111,6 +111,37 @@ class TestMating(unittest.TestCase):
         self.spec["wires"][0][1][0] = "spare"
         self.assertIn("FIT-03", self.codes())
 
+    def add_second_pair(self):
+        part = self.data["Demo-Pin"]["netlist"]["components"]
+        part["J2"] = deepcopy(part["J1"])
+        part["J2"]["props"]["Designator"] = "J2"
+        self.spec["boards"].append(dict(id="aux", project="Demo-Socket"))
+        pair = dict(self.mate, ports=["main/J2", "aux/J1"])
+        self.harness["mates"].append(pair)
+        self.harness["layouts"]["main/J2"] = deepcopy(self.a)
+        self.harness["layouts"]["aux/J1"] = deepcopy(self.b)
+        self.spec["wires"] += [[["main", "J2", a[2]], ["aux", "J1", b[2]]]
+                               for a, b in self.spec["wires"]]
+        return pair
+
+    def test_wrong_socket_warning_and_different_series(self):
+        pair = self.add_second_pair()
+        rows = self.graph()["review"][-2:]
+        self.assertEqual([r["status"] for r in rows], ["unknown", "unknown"])
+        self.assertEqual(self.codes(), {"FIT-12"})
+        self.assertIn("main/J1", rows[1]["findings"][0]["reason"])
+        pair["families"] = ["DEMO-ALT", "DEMO-ALT"]
+        self.assertEqual(self.codes(), {"FIT-00"})
+
+    def test_wrong_socket_normalizes_key_and_keeps_harder_errors(self):
+        self.add_second_pair()
+        self.harness["layouts"]["main/J2"].update(key_edge="right", pitch_mm=[2.54, 2])
+        row = self.result()
+        self.assertEqual(row["status"], "error")
+        self.assertTrue({"FIT-05", "FIT-07", "FIT-12"} <= self.codes())
+        self.harness["layouts"]["main/J2"]["pitch_mm"] = [1.27, 2]
+        self.assertNotIn("FIT-12", self.codes())
+
     def test_validation(self):
         for change in ({"ports": ["main/J1", "main/J2"]}, {"rotation_deg": True},
                        {"rotation_deg": 45}, {"contacts": ["pin", "pin "]},

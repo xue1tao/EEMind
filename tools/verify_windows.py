@@ -110,6 +110,30 @@ def verify(package, temp):
     require(set(output.iterdir()) == before_asm, "Unconfirmed layout example was exported in strict mode")
     run(2, "assembly", *system, "--strict")
     require(set(output.iterdir()) == before_asm, "Strict assembly should not export conflicted harness")
+    fixture = data / "mating-layout.json"
+    pads = data / "mating-boards.json"
+    def direct(path):
+        return ("--system", path, "--snapshots", pads, "--strict")
+
+    conflict = export(2, "topology", *direct(fixture))
+    rows = read(conflict / "topology.json")["review"]
+    require([r["status"] for r in rows] == ["no_conflict"] * 4 + ["error"]
+            and rows[-1]["findings"][0]["code"] == "FIT-09", "Missed mirror error")
+    blocked = set(output.iterdir())
+    run(2, "assembly", *direct(fixture))
+    corrected = read(fixture)
+    layout = corrected["harness"]["layouts"]["comm/J1"]
+    layout["grid"] = [row[::-1] for row in layout["grid"]]
+    edited = cwd / "mate.json"
+    edge = layout.pop("key_edge")
+    edited.write_text(json.dumps(corrected), encoding="utf8")
+    run(3, "assembly", *direct(edited))
+    require(set(output.iterdir()) == blocked, "Unsafe mating instructions exported")
+    layout["key_edge"] = edge
+    edited.write_text(json.dumps(corrected), encoding="utf8")
+    accepted = export(0, "assembly", *direct(edited))
+    require((accepted / "harness.csv").read_text(encoding="utf-8-sig").count("不裁线") == 4,
+            "Direct contacts treated as cable")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen()
