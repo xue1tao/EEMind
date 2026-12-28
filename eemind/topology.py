@@ -54,6 +54,9 @@ def validate_manifest(spec):
     if "datasheets" in spec:
         from .datasheets import validate_datasheets_spec
         validate_datasheets_spec(spec["datasheets"])
+    if "power_tree" in spec:
+        from .powertree import validate_power_tree
+        validate_power_tree(spec["power_tree"])
 
 
 def check_id(value):

@@ -21,6 +21,7 @@ from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions
+from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -59,7 +60,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
          "recognition.json", "recognition.csv", "recognition.html",
-         "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html")
+         "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
+         "power_tree.json", "power_tree.csv", "power_tree.html")
 
 
 def _input(text, name):
@@ -459,6 +461,24 @@ class Workbench:
             report = export_datasheets(folder, graph, base.snapshots, docs, decisions=decisions)
             return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), datasheet=report)
         return {"datasheet": extract_datasheets(graph, base.snapshots, docs, decisions=decisions)}
+
+    def powertree(self, request):
+        """Run P8.3 cross-board power tree analysis with optional parameter override and export."""
+        base = self._get(request.get("id"))
+        pt_override = request.get("power_tree")
+        spec = dict(base.spec)
+        if pt_override is not None:
+            spec["power_tree"] = pt_override
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("powertree-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_power_tree(folder, graph, spec)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)),
+                        powertree=report, svg=render_power_tree_svg(report))
+        report = analyze_power_tree(graph, spec)
+        return {"powertree": report, "svg": render_power_tree_svg(report)}
 
     def solve(self, request):
         original = self._get(request.get("id"))

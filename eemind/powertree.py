@@ -1,0 +1,1017 @@
+"""P8.3 cross-board multi-stage power tree analysis.
+
+Tracks primary sources, voltage converters (buck/boost/buck-boost/LDO/switch),
+cross-board wire paths, and deduplicated per-rail loads. Computes cross-voltage
+reflected current & power budgets, detects overload, repeated-tap deduplication,
+dual sources, possible backfeed paths, supply cycles, and missing efficiency/capacity/load
+data (marking unverified items explicitly without assuming 100% efficiency).
+"""
+from collections import defaultdict
+from html import escape
+import json
+from math import isfinite
+
+from .netlist import require_text
+from .solution import write_csv
+
+TOPOLOGIES = {"buck", "boost", "buck_boost", "ldo", "load_switch", "ideal_diode"}
+PROTECTION_TYPES = {"oring_diode", "ideal_diode", "load_switch"}
+
+POWER_TREE_FIELDS = {"sources", "converters", "loads", "protections", "notes"}
+SOURCE_FIELDS = {"id", "board", "net", "voltage_v", "range_v", "max_current_ma", "max_power_mw", "reverse_blocking", "source"}
+CONVERTER_FIELDS = {
+    "id", "board", "part_number", "topology", "input_net", "output_net",
+    "vin_v", "vin_range_v", "vout_v", "vout_range_v", "efficiency", "iq_ma",
+    "max_current_ma", "max_power_mw", "reverse_blocking", "source",
+}
+LOAD_FIELDS = {"id", "board", "net", "load_ma", "load_mw", "voltage_v", "range_v", "backfeed_capable", "source"}
+PROTECTION_FIELDS = {"id", "board", "net", "type", "forward_drop_v", "blocks_backfeed", "source"}
+
+STATUS_LABELS = {
+    "ok": "正常（预算充足）",
+    "error": "异常（过载 / 环路 / 反供 / 电压越界）",
+    "unknown": "待核实（缺效率 / 缺容量 / 缺负载 / 资料不足）",
+}
+
+
+def _num(val, path, lo=None, hi=None):
+    if type(val) is bool or not (type(val) is int or (type(val) is float and isfinite(val))):
+        raise ValueError(f"{path} 需要有限数值")
+    fv = float(val)
+    if lo is not None and fv < lo:
+        raise ValueError(f"{path} 不能小于 {lo}")
+    if hi is not None and fv > hi:
+        raise ValueError(f"{path} 不能大于 {hi}")
+    return fv
+
+
+def _range_v(val, path):
+    if not isinstance(val, list) or len(val) != 2:
+        raise ValueError(f"{path} 需要 [min_v, max_v]")
+    lo = _num(val[0], f"{path}[0]", 0.0)
+    hi = _num(val[1], f"{path}[1]", 0.0)
+    if lo > hi:
+        raise ValueError(f"{path} 下限不能大于上限")
+    return [lo, hi]
+
+
+def validate_power_tree(cfg):
+    """Validate optional top-level `power_tree` manifest block."""
+    if not isinstance(cfg, dict):
+        raise ValueError("power_tree 必须是 JSON 对象")
+    extra = set(cfg) - POWER_TREE_FIELDS
+    if extra:
+        raise ValueError(f"power_tree 含未知字段 {sorted(extra)}")
+    out = {"sources": [], "converters": [], "loads": [], "protections": []}
+
+    seen_ids = set()
+    for i, item in enumerate(cfg.get("sources") or []):
+        if not isinstance(item, dict) or set(item) - SOURCE_FIELDS:
+            raise ValueError(f"power_tree.sources[{i}] 字段非法")
+        sid = require_text(item.get("id"), f"power_tree.sources[{i}].id")
+        if sid in seen_ids:
+            raise ValueError(f"power_tree 存在重复节点 ID {sid}")
+        seen_ids.add(sid)
+        rec = {
+            "id": sid,
+            "board": require_text(item.get("board"), f"sources[{i}].board"),
+            "net": require_text(item.get("net"), f"sources[{i}].net"),
+            "source": item.get("source") or "用户电源树声明",
+        }
+        if item.get("voltage_v") is not None:
+            rec["voltage_v"] = _num(item["voltage_v"], f"sources[{i}].voltage_v", 0.001, 1000.0)
+        if item.get("range_v") is not None:
+            rec["range_v"] = _range_v(item["range_v"], f"sources[{i}].range_v")
+        if item.get("max_current_ma") is not None:
+            rec["max_current_ma"] = _num(item["max_current_ma"], f"sources[{i}].max_current_ma", 0.001, 1e7)
+        if item.get("max_power_mw") is not None:
+            rec["max_power_mw"] = _num(item["max_power_mw"], f"sources[{i}].max_power_mw", 0.001, 1e9)
+        if "reverse_blocking" in item:
+            if type(item["reverse_blocking"]) is not bool:
+                raise ValueError(f"sources[{i}].reverse_blocking 必须为布尔值")
+            rec["reverse_blocking"] = item["reverse_blocking"]
+        else:
+            rec["reverse_blocking"] = False
+        out["sources"].append(rec)
+
+    for i, item in enumerate(cfg.get("converters") or []):
+        if not isinstance(item, dict) or set(item) - CONVERTER_FIELDS:
+            raise ValueError(f"power_tree.converters[{i}] 字段非法")
+        cid = require_text(item.get("id"), f"power_tree.converters[{i}].id")
+        if cid in seen_ids:
+            raise ValueError(f"power_tree 存在重复节点 ID {cid}")
+        seen_ids.add(cid)
+        topo = require_text(item.get("topology"), f"converters[{i}].topology")
+        if topo not in TOPOLOGIES:
+            raise ValueError(f"converters[{i}].topology 仅允许 {sorted(TOPOLOGIES)}")
+        rec = {
+            "id": cid,
+            "board": require_text(item.get("board"), f"converters[{i}].board"),
+            "part_number": str(item.get("part_number") or "未注明型号"),
+            "topology": topo,
+            "input_net": require_text(item.get("input_net"), f"converters[{i}].input_net"),
+            "output_net": require_text(item.get("output_net"), f"converters[{i}].output_net"),
+            "source": item.get("source") or "用户电源树声明",
+        }
+        for f, lo, hi in (("vin_v", 0.001, 1000.0), ("vout_v", 0.001, 1000.0),
+                          ("max_current_ma", 0.001, 1e7), ("max_power_mw", 0.001, 1e9),
+                          ("iq_ma", 0.0, 1e5)):
+            if item.get(f) is not None:
+                rec[f] = _num(item[f], f"converters[{i}].{f}", lo, hi)
+        if item.get("efficiency") is not None:
+            eff = _num(item["efficiency"], f"converters[{i}].efficiency", 0.01, 1.0)
+            rec["efficiency"] = eff
+        if item.get("vin_range_v") is not None:
+            rec["vin_range_v"] = _range_v(item["vin_range_v"], f"converters[{i}].vin_range_v")
+        if item.get("vout_range_v") is not None:
+            rec["vout_range_v"] = _range_v(item["vout_range_v"], f"converters[{i}].vout_range_v")
+        if "reverse_blocking" in item:
+            if type(item["reverse_blocking"]) is not bool:
+                raise ValueError(f"converters[{i}].reverse_blocking 必须为布尔值")
+            rec["reverse_blocking"] = item["reverse_blocking"]
+        else:
+            rec["reverse_blocking"] = topo == "ideal_diode"
+        out["converters"].append(rec)
+
+    for i, item in enumerate(cfg.get("loads") or []):
+        if not isinstance(item, dict) or set(item) - LOAD_FIELDS:
+            raise ValueError(f"power_tree.loads[{i}] 字段非法")
+        lid = require_text(item.get("id"), f"power_tree.loads[{i}].id")
+        if lid in seen_ids:
+            raise ValueError(f"power_tree 存在重复节点 ID {lid}")
+        seen_ids.add(lid)
+        rec = {
+            "id": lid,
+            "board": require_text(item.get("board"), f"loads[{i}].board"),
+            "net": require_text(item.get("net"), f"loads[{i}].net"),
+            "source": item.get("source") or "用户电源树声明",
+        }
+        if item.get("load_ma") is not None:
+            rec["load_ma"] = _num(item["load_ma"], f"loads[{i}].load_ma", 0.0, 1e7)
+        if item.get("load_mw") is not None:
+            rec["load_mw"] = _num(item["load_mw"], f"loads[{i}].load_mw", 0.0, 1e9)
+        if item.get("voltage_v") is not None:
+            rec["voltage_v"] = _num(item["voltage_v"], f"loads[{i}].voltage_v", 0.001, 1000.0)
+        if item.get("range_v") is not None:
+            rec["range_v"] = _range_v(item["range_v"], f"loads[{i}].range_v")
+        if "backfeed_capable" in item:
+            if type(item["backfeed_capable"]) is not bool:
+                raise ValueError(f"loads[{i}].backfeed_capable 必须为布尔值")
+            rec["backfeed_capable"] = item["backfeed_capable"]
+        else:
+            rec["backfeed_capable"] = False
+        out["loads"].append(rec)
+
+    for i, item in enumerate(cfg.get("protections") or []):
+        if not isinstance(item, dict) or set(item) - PROTECTION_FIELDS:
+            raise ValueError(f"power_tree.protections[{i}] 字段非法")
+        ptype = require_text(item.get("type"), f"protections[{i}].type")
+        if ptype not in PROTECTION_TYPES:
+            raise ValueError(f"protections[{i}].type 仅允许 {sorted(PROTECTION_TYPES)}")
+        blocks = item.get("blocks_backfeed", True)
+        if type(blocks) is not bool:
+            raise ValueError(f"protections[{i}].blocks_backfeed 必须为布尔值")
+        out["protections"].append({
+            "id": item.get("id") or f"PROT-{i+1}",
+            "board": require_text(item.get("board"), f"protections[{i}].board"),
+            "net": require_text(item.get("net"), f"protections[{i}].net"),
+            "type": ptype,
+            "forward_drop_v": _num(item.get("forward_drop_v", 0.0), f"protections[{i}].forward_drop_v", 0.0, 5.0),
+            "blocks_backfeed": blocks,
+            "source": item.get("source") or "用户防反保护声明",
+        })
+    if "notes" in cfg and cfg["notes"] is not None:
+        if not isinstance(cfg["notes"], list) or not all(isinstance(n, str) for n in cfg["notes"]):
+            raise ValueError("power_tree.notes 必须是字符串列表")
+        out["notes"] = list(cfg["notes"])
+    return out
+
+
+def _nominal_v(range_v=None, voltage_v=None):
+    if voltage_v is not None:
+        return float(voltage_v)
+    if range_v is not None:
+        return round((float(range_v[0]) + float(range_v[1])) / 2.0, 4)
+    return None
+
+
+def analyze_power_tree(graph, spec=None, power_tree_override=None):
+    """Build and evaluate the complete cross-board, multi-stage power tree."""
+    raw_pt = power_tree_override if power_tree_override is not None else (spec or {}).get("power_tree")
+    pt = validate_power_tree(raw_pt) if raw_pt else {"sources": [], "converters": [], "loads": [], "protections": []}
+
+    pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
+    wire_list = graph.get("wires", [])
+    wired_eps = {tuple(e) for pair in wire_list for e in pair}
+
+    # Union-find over (board, net) rails joined by cross-board POWER wires (excluding pure GND rails).
+    rail_keys = set()
+    rail_sources = defaultdict(list)       # (board, net) -> list of source dicts
+    rail_sinks = defaultdict(list)         # (board, net) -> list of sink dicts
+    rail_taps = defaultdict(list)          # (board, net) -> list of endpoints
+    rail_gnd_conflict = set()
+    tap_conflicts = []
+    cross_edges = []
+
+    # 1. Gather board-local POWER declarations (deduplicating repeated taps on same (board, net)!)
+    decl_by_rail = {}
+    for p in graph["pins"]:
+        ep = (p["board"], p["ref"], p["number"])
+        decl = p.get("declaration")
+        if not decl or decl.get("status") != "declared" or decl.get("protocol") != "POWER":
+            continue
+        rkey = (p["board"], decl["net"])
+        sig = decl["signal"]
+        if sig == "GND":
+            continue
+        rail_keys.add(rkey)
+        rail_taps[rkey].append("/".join(ep))
+        prev = decl_by_rail.get(rkey)
+        if prev is None:
+            decl_by_rail[rkey] = decl
+        else:
+            if any(prev.get(k) != decl.get(k) for k in ("signal", "range_v", "max_current_ma", "load_ma")):
+                tap_conflicts.append({
+                    "rail": f"{rkey[0]}/{rkey[1]}",
+                    "code": "PT-TAP-CONFLICT",
+                    "level": "unknown",
+                    "reason": f"{rkey[0]}/{rkey[1]} 多个引出端（{', '.join(rail_taps[rkey])}）电源声明不一致，请核对",
+                })
+
+    # Explicit board-local sources/converters in power_tree supersede connector-pin SOURCE declarations
+    # on the SAME (board, net), since a connector SOURCE pin simply exports that board's regulated rail.
+    explicit_feed_rails = (
+        {(s["board"], s["net"]) for s in pt["sources"]}
+        | {(c["board"], c["output_net"]) for c in pt["converters"]}
+    )
+
+    for rkey, decl in sorted(decl_by_rail.items()):
+        taps = sorted(set(rail_taps[rkey]))
+        if decl["signal"] == "SOURCE":
+            if rkey in explicit_feed_rails:
+                continue
+            rail_sources[rkey].append({
+                "id": f"DECL-SRC:{rkey[0]}/{rkey[1]}",
+                "origin": "declaration",
+                "board": rkey[0],
+                "net": rkey[1],
+                "voltage_v": _nominal_v(decl.get("range_v")),
+                "range_v": decl.get("range_v"),
+                "max_current_ma": float(decl["max_current_ma"]) if "max_current_ma" in decl else None,
+                "max_power_mw": None,
+                "reverse_blocking": False,
+                "taps": taps,
+                "source": decl["source"],
+            })
+        elif decl["signal"] == "SINK":
+            rail_sinks[rkey].append({
+                "id": f"DECL-LOAD:{rkey[0]}/{rkey[1]}",
+                "origin": "declaration",
+                "board": rkey[0],
+                "net": rkey[1],
+                "load_ma": float(decl["load_ma"]) if "load_ma" in decl else None,
+                "load_mw": None,
+                "voltage_v": _nominal_v(decl.get("range_v")),
+                "range_v": decl.get("range_v"),
+                "backfeed_capable": False,
+                "taps": taps,
+                "source": decl["source"],
+            })
+
+    # 2. Register explicit power_tree sources, converters, loads, protections
+    for s in pt["sources"]:
+        rkey = (s["board"], s["net"])
+        rail_keys.add(rkey)
+        rail_sources[rkey].append({
+            **s,
+            "origin": "power_tree",
+            "voltage_v": _nominal_v(s.get("range_v"), s.get("voltage_v")),
+            "taps": sorted(set(rail_taps.get(rkey, []))),
+        })
+
+    for c in pt["converters"]:
+        rail_keys.add((c["board"], c["input_net"]))
+        rail_keys.add((c["board"], c["output_net"]))
+
+    for ld in pt["loads"]:
+        rkey = (ld["board"], ld["net"])
+        rail_keys.add(rkey)
+        rail_sinks[rkey].append({
+            **ld,
+            "origin": "power_tree",
+            "voltage_v": _nominal_v(ld.get("range_v"), ld.get("voltage_v")),
+            "taps": sorted(set(rail_taps.get(rkey, []))),
+        })
+
+    protections_by_rail = defaultdict(list)
+    for pr in pt["protections"]:
+        rkey = (pr["board"], pr["net"])
+        rail_keys.add(rkey)
+        protections_by_rail[rkey].append(pr)
+
+    # 3. Union rails connected by cross-board harness wires
+    parent = {rk: rk for rk in rail_keys}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ra < rb:
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+
+    for idx, (ep_a, ep_b) in enumerate(wire_list, 1):
+        wid = f"W{idx:02d}"
+        pa = pins_by_ep.get(tuple(ep_a))
+        pb = pins_by_ep.get(tuple(ep_b))
+        if not pa or not pb or not pa.get("net") or not pb.get("net"):
+            continue
+        da, db = pa.get("declaration"), pb.get("declaration")
+        rka = (pa["board"], pa["net"])
+        rkb = (pb["board"], pb["net"])
+        # Detect GND short onto a tracked power rail
+        if (da and da.get("signal") == "GND" and rkb in rail_keys) or (
+            db and db.get("signal") == "GND" and rka in rail_keys
+        ):
+            rail_gnd_conflict.add(rka if rka in rail_keys else rkb)
+            continue
+        if rka in rail_keys and rkb in rail_keys:
+            union(rka, rkb)
+            cross_edges.append({
+                "wire_id": wid,
+                "endpoint_a": "/".join(ep_a),
+                "endpoint_b": "/".join(ep_b),
+                "rail_a": f"{rka[0]}/{rka[1]}",
+                "rail_b": f"{rkb[0]}/{rkb[1]}",
+            })
+
+    # Group rails into domains
+    domain_members = defaultdict(list)
+    for rk in sorted(rail_keys):
+        domain_members[find(rk)].append(rk)
+
+    dom_id_map = {}
+    domains = {}
+    for d_idx, root in enumerate(sorted(domain_members), 1):
+        did = f"RAIL-{d_idx:02d}"
+        members = domain_members[root]
+        for rk in members:
+            dom_id_map[rk] = did
+        srcs = [s for rk in members for s in rail_sources.get(rk, [])]
+        sinks = [s for rk in members for s in rail_sinks.get(rk, [])]
+        prots = [pr for rk in members for pr in protections_by_rail.get(rk, [])]
+        dedup_taps = [
+            {"rail": f"{rk[0]}/{rk[1]}", "taps": sorted(set(rail_taps[rk]))}
+            for rk in members if len(set(rail_taps[rk])) > 1
+        ]
+        # Attach cross-board wires belonging to this domain
+        member_labels = {f"{rk[0]}/{rk[1]}" for rk in members}
+        dom_wires = [e for e in cross_edges if e["rail_a"] in member_labels or e["rail_b"] in member_labels]
+        domains[did] = {
+            "id": did,
+            "label": " ↔ ".join(f"{b}/{n}" for b, n in members),
+            "rails": [{"board": b, "net": n} for b, n in members],
+            "sources": srcs,
+            "loads": sinks,
+            "protections": prots,
+            "wires": dom_wires,
+            "deduplicated_taps": dedup_taps,
+            "gnd_short": any(rk in rail_gnd_conflict for rk in members),
+            "incoming_converters": [],
+            "outgoing_converters": [],
+        }
+
+    # Register converters as directed edges between domains
+    converters = []
+    for c in pt["converters"]:
+        in_did = dom_id_map[(c["board"], c["input_net"])]
+        out_did = dom_id_map[(c["board"], c["output_net"])]
+        entry = {
+            **c,
+            "input_domain": in_did,
+            "output_domain": out_did,
+        }
+        converters.append(entry)
+        domains[in_did]["outgoing_converters"].append(entry)
+        domains[out_did]["incoming_converters"].append(entry)
+
+    # Infer nominal voltage & voltage range for each domain
+    for did, dom in domains.items():
+        v_candidates = []
+        r_candidates = []
+        for s in dom["sources"]:
+            if s.get("voltage_v") is not None:
+                v_candidates.append(s["voltage_v"])
+            if s.get("range_v") is not None:
+                r_candidates.append(s["range_v"])
+        for c in dom["incoming_converters"]:
+            if c.get("vout_v") is not None:
+                v_candidates.append(c["vout_v"])
+            if c.get("vout_range_v") is not None:
+                r_candidates.append(c["vout_range_v"])
+        for c in dom["outgoing_converters"]:
+            if c.get("vin_v") is not None and not v_candidates:
+                v_candidates.append(c["vin_v"])
+        for ld in dom["loads"]:
+            if ld.get("voltage_v") is not None and not v_candidates:
+                v_candidates.append(ld["voltage_v"])
+        dom["nominal_v"] = v_candidates[0] if v_candidates else None
+        dom["supply_range_v"] = r_candidates[0] if r_candidates else (
+            [dom["nominal_v"], dom["nominal_v"]] if dom["nominal_v"] is not None else None
+        )
+
+    findings = list(tap_conflicts)
+
+    def add_finding(level, code, domain_id, reason, **extra):
+        findings.append({"level": level, "code": code, "domain": domain_id, "reason": reason, **extra})
+
+    # 4. Detect cycles in directed converter graph (DFS 3-color)
+    color = {did: 0 for did in domains}
+    cycle_nodes = set()
+    cycles = []
+    stack = []
+
+    def dfs(u):
+        color[u] = 1
+        stack.append(u)
+        for conv in domains[u]["outgoing_converters"]:
+            v = conv["output_domain"]
+            if color[v] == 1:
+                idx = stack.index(v)
+                cyc = stack[idx:] + [v]
+                cycles.append({"domains": cyc, "converter": conv["id"]})
+                cycle_nodes.update(cyc)
+                add_finding(
+                    "error", "PT-CYCLE", u,
+                    f"检测到供电环路：{' → '.join(cyc)}（经变换级 {conv['id']} {conv['board']}:{conv['input_net']}→{conv['output_net']}），禁止按此拓扑上电",
+                    cycle=cyc, converter=conv["id"],
+                )
+            elif color[v] == 0:
+                dfs(v)
+        stack.pop()
+        color[u] = 2
+
+    for did in sorted(domains):
+        if color[did] == 0:
+            dfs(did)
+
+    # 5. Topological reverse evaluation (bottom-up: leaves -> upstream sources)
+    eval_cache = {}
+    conv_results = {}
+
+    def eval_domain(did, visiting=None):
+        if did in eval_cache:
+            return eval_cache[did]
+        dom = domains[did]
+        visiting = set(visiting or ())
+        if did in cycle_nodes or did in visiting:
+            res = {
+                "domain_id": did, "in_cycle": True,
+                "direct_load_ma": 0.0, "direct_load_mw": 0.0,
+                "downstream_reflected_ma": 0.0, "downstream_reflected_mw": 0.0,
+                "total_current_ma": None, "total_power_mw": None,
+                "has_missing_data": True, "missing_reasons": ["供电环路导致预算不可计算"],
+            }
+            eval_cache[did] = res
+            return res
+
+        visiting.add(did)
+        dom_v = dom["nominal_v"]
+        direct_ma = 0.0
+        direct_mw = 0.0
+        missing_reasons = []
+
+        # Direct loads (already deduplicated per (board, net) for declarations!)
+        load_breakdown = []
+        for ld in dom["loads"]:
+            lma = ld.get("load_ma")
+            lmw = ld.get("load_mw")
+            lv = dom_v if dom_v is not None else ld.get("voltage_v")
+            if lma is None and lmw is not None and lv:
+                lma = lmw / lv
+            elif lmw is None and lma is not None and lv:
+                lmw = lma * lv
+            if lma is None:
+                missing_reasons.append(f"负载 {ld['id']} ({ld['board']}/{ld['net']}) 缺少电流/功率值")
+                add_finding("unknown", "PT-MISSING-LOAD", did,
+                            f"{did} ({dom['label']}) 分支负载 {ld['id']} 缺少电流或功率数值，总额待核实",
+                            load_id=ld["id"])
+            else:
+                direct_ma += lma
+                if lmw is not None:
+                    direct_mw += lmw
+            # Voltage range check against supply
+            if ld.get("range_v") and dom.get("supply_range_v"):
+                sr = dom["supply_range_v"]
+                lr = ld["range_v"]
+                if sr[0] < lr[0] or sr[1] > lr[1]:
+                    add_finding("error", "PT-VOLTAGE-MISMATCH", did,
+                                f"{did} 供电范围 {sr} V 超出负载 {ld['id']} 允许输入范围 {lr} V",
+                                load_id=ld["id"])
+            load_breakdown.append({
+                "id": ld["id"], "board": ld["board"], "net": ld["net"],
+                "load_ma": round(lma, 4) if lma is not None else None,
+                "load_mw": round(lmw, 3) if lmw is not None else None,
+                "taps": ld.get("taps", []),
+                "source": ld.get("source", ""),
+            })
+
+        # Outgoing converters (propagate downstream load back to this domain!)
+        downstream_ma = 0.0
+        downstream_mw = 0.0
+        branch_conv_summaries = []
+
+        for conv in dom["outgoing_converters"]:
+            out_did = conv["output_domain"]
+            out_dom = domains[out_did]
+            child = eval_domain(out_did, visiting)
+            child_ma = child["total_current_ma"]
+            child_missing = child["has_missing_data"]
+
+            vin = conv.get("vin_v") if conv.get("vin_v") is not None else dom_v
+            vout = conv.get("vout_v") if conv.get("vout_v") is not None else out_dom["nominal_v"]
+            iq = float(conv.get("iq_ma", 0.0))
+            eff = conv.get("efficiency")
+            topo = conv["topology"]
+            c_issues = []
+
+            # Check input voltage range
+            if conv.get("vin_range_v") and dom.get("supply_range_v"):
+                sr = dom["supply_range_v"]
+                vr = conv["vin_range_v"]
+                if sr[0] < vr[0] or sr[1] > vr[1]:
+                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输入供电 {sr} V 超出允许范围 {vr} V"
+                    c_issues.append(msg)
+                    add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
+
+            if topo == "ldo" and vin is not None and vout is not None and vin < vout:
+                msg = f"LDO {conv['id']} 输入电压 {vin} V 低于输出电压 {vout} V"
+                c_issues.append(msg)
+                add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
+
+            # Check converter output capacity
+            cap_ma = conv.get("max_current_ma")
+            cap_mw = conv.get("max_power_mw")
+            if cap_ma is None and cap_mw is None:
+                msg = f"变换级 {conv['id']} ({conv['part_number']}) 缺少最大输出电流/功率容量，待核实"
+                c_issues.append(msg)
+                missing_reasons.append(msg)
+                add_finding("unknown", "PT-MISSING-CAPACITY", out_did, msg, converter=conv["id"])
+            elif child_ma is not None:
+                if cap_ma is not None and child_ma > cap_ma:
+                    gap = round(child_ma - cap_ma, 4)
+                    suffix = "（下游另有未填项，至少超出）" if child_missing else ""
+                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出负载 {round(child_ma, 2)} mA 超出上限 {cap_ma} mA，超出 {round(gap, 2)} mA{suffix}"
+                    c_issues.append(msg)
+                    add_finding("error", "PT-OVERLOAD", out_did, msg, converter=conv["id"])
+                if cap_mw is not None and vout is not None and (child_ma * vout) > cap_mw:
+                    p_out = child_ma * vout
+                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出功率 {round(p_out, 1)} mW 超出上限 {cap_mw} mW"
+                    c_issues.append(msg)
+                    add_finding("error", "PT-OVERLOAD", out_did, msg, converter=conv["id"])
+
+            # Reflect current & power onto upstream domain
+            in_ma = None
+            in_mw = None
+            out_mw = None
+            loss_mw = None
+            eff_used = eff
+            formula = ""
+
+            if child_ma is None:
+                missing_reasons.append(f"变换级 {conv['id']} 下游负载未确定")
+            elif vin is None or vout is None:
+                msg = f"变换级 {conv['id']} ({conv['part_number']}) 缺少输入或输出标称电压，无法进行跨电压域换算"
+                c_issues.append(msg)
+                missing_reasons.append(msg)
+                add_finding("unknown", "PT-MISSING-VOLTAGE", did, msg, converter=conv["id"])
+            elif topo in ("ldo", "load_switch", "ideal_diode"):
+                in_ma = child_ma + iq
+                out_mw = vout * child_ma
+                in_mw = vin * in_ma
+                loss_mw = in_mw - out_mw
+                eff_used = round(out_mw / in_mw, 4) if in_mw > 0 else 0.0
+                formula = f"I_in = I_out({round(child_ma, 2)}mA) + Iq({iq}mA) = {round(in_ma, 2)} mA (LDO/线性级)"
+            else:
+                # Switching converter MUST have explicit efficiency!
+                if eff is None:
+                    msg = f"开关变换级 {conv['id']} ({conv['part_number']}, {topo}) 缺少效率参数，禁止按 100% 估算"
+                    c_issues.append(msg)
+                    missing_reasons.append(msg)
+                    add_finding("unknown", "PT-MISSING-EFFICIENCY", did, msg, converter=conv["id"])
+                else:
+                    out_mw = vout * child_ma
+                    in_ma = (vout * child_ma) / (eff * vin) + iq
+                    in_mw = vin * in_ma
+                    loss_mw = in_mw - out_mw
+                    formula = (
+                        f"I_in = ({vout}V × {round(child_ma, 2)}mA) / ({eff} × {vin}V)"
+                        + (f" + {iq}mA" if iq else "")
+                        + f" = {round(in_ma, 2)} mA"
+                    )
+
+            if in_ma is not None:
+                downstream_ma += in_ma
+                if in_mw is not None:
+                    downstream_mw += in_mw
+            if child_missing:
+                missing_reasons.append(f"下游 {out_did} 存在待核实数据")
+
+            conv_summary = {
+                "id": conv["id"],
+                "board": conv["board"],
+                "part_number": conv["part_number"],
+                "topology": topo,
+                "input_domain": did,
+                "output_domain": out_did,
+                "input_net": conv["input_net"],
+                "output_net": conv["output_net"],
+                "vin_v": vin,
+                "vout_v": vout,
+                "efficiency": eff_used,
+                "efficiency_declared": eff,
+                "iq_ma": iq,
+                "max_current_ma": cap_ma,
+                "output_current_ma": round(child_ma, 4) if child_ma is not None else None,
+                "output_power_mw": round(out_mw, 2) if out_mw is not None else None,
+                "input_current_ma": round(in_ma, 4) if in_ma is not None else None,
+                "input_power_mw": round(in_mw, 2) if in_mw is not None else None,
+                "loss_mw": round(loss_mw, 2) if loss_mw is not None else None,
+                "formula": formula,
+                "reverse_blocking": conv["reverse_blocking"],
+                "issues": c_issues,
+                "source": conv["source"],
+            }
+            conv_results[conv["id"]] = conv_summary
+            branch_conv_summaries.append(conv_summary)
+
+        total_ma = direct_ma + downstream_ma
+        total_mw = direct_mw + downstream_mw if dom_v is not None else None
+        if total_mw is None and dom_v is not None:
+            total_mw = total_ma * dom_v
+
+        has_missing = bool(missing_reasons)
+        res = {
+            "domain_id": did,
+            "in_cycle": False,
+            "direct_load_ma": direct_ma,
+            "direct_load_mw": direct_mw,
+            "downstream_reflected_ma": downstream_ma,
+            "downstream_reflected_mw": downstream_mw,
+            "total_current_ma": total_ma,
+            "total_power_mw": total_mw,
+            "has_missing_data": has_missing,
+            "missing_reasons": list(dict.fromkeys(missing_reasons)),
+            "load_breakdown": load_breakdown,
+            "converter_branches": branch_conv_summaries,
+        }
+        eval_cache[did] = res
+        visiting.discard(did)
+        return res
+
+    for did in sorted(domains):
+        eval_domain(did)
+
+    # 6. Check per-domain supply capacity, dual sources, backfeed evidence, and GND short
+    domain_reports = []
+    for did in sorted(domains):
+        dom = domains[did]
+        ev = eval_cache[did]
+        feeds = []
+        for s in dom["sources"]:
+            feeds.append({
+                "kind": "source", "id": s["id"], "board": s["board"], "net": s["net"],
+                "voltage_v": s.get("voltage_v"), "range_v": s.get("range_v"),
+                "max_current_ma": s.get("max_current_ma"), "max_power_mw": s.get("max_power_mw"),
+                "reverse_blocking": bool(s.get("reverse_blocking", False)),
+                "source": s.get("source", ""),
+            })
+        for c in dom["incoming_converters"]:
+            feeds.append({
+                "kind": "converter", "id": c["id"], "board": c["board"], "net": c["output_net"],
+                "voltage_v": c.get("vout_v"), "range_v": c.get("vout_range_v"),
+                "max_current_ma": c.get("max_current_ma"), "max_power_mw": c.get("max_power_mw"),
+                "reverse_blocking": bool(c.get("reverse_blocking", False)),
+                "source": c.get("source", ""),
+            })
+
+        if dom["gnd_short"]:
+            add_finding("error", "PT-GND-SHORT", did,
+                        f"{did} ({dom['label']}) 与地线（GND）直接短接")
+
+        has_backfeed_prot = any(pr["blocks_backfeed"] for pr in dom["protections"])
+        backfeed_evidence = []
+
+        # Dual / multi-source & backfeed analysis
+        if len(feeds) > 1:
+            unblocked = [f for f in feeds if not f["reverse_blocking"] and not has_backfeed_prot]
+            vs = [f["voltage_v"] for f in feeds if f["voltage_v"] is not None]
+            v_diff = round(max(vs) - min(vs), 4) if len(vs) >= 2 else None
+            feed_names = ", ".join(f"{f['id']}({f['voltage_v'] or '?'}V)" for f in feeds)
+            if unblocked:
+                bf_msg = (
+                    f"{did} ({dom['label']}) 接入 {len(feeds)} 个电源 [{feed_names}] 且缺少防反灌保护（OR-ing/理想二极管）"
+                    + (f"，电压差 {v_diff} V" if v_diff is not None else "")
+                    + "，高电压端或单侧掉电时可能向无阻断端反向供电"
+                )
+                backfeed_evidence.append(bf_msg)
+                add_finding("error", "PT-BACKFEED", did, bf_msg, feeds=[f["id"] for f in feeds], voltage_diff_v=v_diff)
+                add_finding("unknown", "PT-DUAL-SOURCE", did,
+                            f"{did} 存在双源/多源并联 [{feed_names}]，当前无法确认均流分配",
+                            feeds=[f["id"] for f in feeds])
+            else:
+                add_finding("info", "PT-DUAL-SOURCE", did,
+                            f"{did} 存在双源 [{feed_names}]，已声明防反灌保护，请核对单源冗余容量与二极管压降",
+                            feeds=[f["id"] for f in feeds])
+        elif len(feeds) == 0 and (dom["loads"] or dom["outgoing_converters"]):
+            add_finding("unknown", "PT-NO-SOURCE", did,
+                        f"{did} ({dom['label']}) 存在负载或下游变换级，但未声明上游供电来源")
+
+        # Check backfeed_capable downstream load connected to non-blocking feed
+        bf_loads = [ld for ld in dom["loads"] if ld.get("backfeed_capable")]
+        if bf_loads and feeds and not has_backfeed_prot:
+            unblocked_feeds = [f for f in feeds if not f["reverse_blocking"]]
+            if unblocked_feeds:
+                msg = (
+                    f"{did} ({dom['label']}) 存在可反供外部节点 [{', '.join(l['id'] for l in bf_loads)}]，"
+                    f"可能向未具备防反阻断的上游 [{', '.join(f['id'] for f in unblocked_feeds)}] 反向供电"
+                )
+                backfeed_evidence.append(msg)
+                add_finding("error", "PT-BACKFEED", did, msg)
+
+        # Primary source capacity budget check (converters checked above)
+        primary_sources = [f for f in feeds if f["kind"] == "source"]
+        supply_limit_ma = None
+        margin_ma = None
+        if len(primary_sources) == 1 and not ev["in_cycle"]:
+            src = primary_sources[0]
+            supply_limit_ma = src.get("max_current_ma")
+            if supply_limit_ma is None and src.get("max_power_mw") is not None and dom["nominal_v"]:
+                supply_limit_ma = src["max_power_mw"] / dom["nominal_v"]
+            if supply_limit_ma is None:
+                if ev["total_current_ma"] and ev["total_current_ma"] > 0:
+                    add_finding("unknown", "PT-MISSING-CAPACITY", did,
+                                f"电源 {src['id']} ({dom['label']}) 未提供最大可供电流/功率容量，无法校验余量")
+            elif ev["total_current_ma"] is not None:
+                # Exact unrounded comparison so 310.0001 > 310 always triggers overload!
+                if ev["total_current_ma"] > supply_limit_ma:
+                    gap = ev["total_current_ma"] - supply_limit_ma
+                    suffix = "（另有未确定项，至少超出）" if ev["has_missing_data"] else ""
+                    add_finding(
+                        "error", "PT-OVERLOAD", did,
+                        f"{did} ({dom['label']}) 总电流需求 {round(ev['total_current_ma'], 2)} mA "
+                        f"（直接负载 {round(ev['direct_load_ma'], 2)} mA + 下游折算 {round(ev['downstream_reflected_ma'], 2)} mA）"
+                        f"超出电源 {src['id']} 上限 {round(supply_limit_ma, 2)} mA，超出 {round(gap, 2)} mA{suffix}",
+                        required_ma=round(ev["total_current_ma"], 4),
+                        limit_ma=round(supply_limit_ma, 4),
+                        overload_ma=round(gap, 4),
+                    )
+                    margin_ma = -round(gap, 4)
+                else:
+                    margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
+
+        dom_findings = [f for f in findings if f.get("domain") == did]
+        dom_status = (
+            "error" if any(f["level"] == "error" for f in dom_findings)
+            else "unknown" if (any(f["level"] == "unknown" for f in dom_findings) or ev["has_missing_data"])
+            else "ok"
+        )
+        domain_reports.append({
+            "id": did,
+            "label": dom["label"],
+            "status": dom_status,
+            "status_label": STATUS_LABELS[dom_status],
+            "nominal_v": dom["nominal_v"],
+            "supply_range_v": dom["supply_range_v"],
+            "rails": dom["rails"],
+            "wires": dom["wires"],
+            "deduplicated_taps": dom["deduplicated_taps"],
+            "feeds": feeds,
+            "protections": dom["protections"],
+            "loads": ev.get("load_breakdown", []),
+            "direct_load_ma": round(ev["direct_load_ma"], 4),
+            "downstream_reflected_ma": round(ev["downstream_reflected_ma"], 4),
+            "total_current_ma": round(ev["total_current_ma"], 4) if ev["total_current_ma"] is not None else None,
+            "total_power_mw": round(ev["total_power_mw"], 2) if ev["total_power_mw"] is not None else None,
+            "supply_limit_ma": round(supply_limit_ma, 4) if supply_limit_ma is not None else None,
+            "margin_ma": margin_ma,
+            "in_cycle": ev["in_cycle"],
+            "has_missing_data": ev["has_missing_data"],
+            "missing_reasons": ev["missing_reasons"],
+            "backfeed_evidence": backfeed_evidence,
+            "findings": dom_findings,
+        })
+
+    err_n = sum(1 for f in findings if f["level"] == "error")
+    unk_n = sum(1 for f in findings if f["level"] == "unknown")
+    overall = (
+        "error" if err_n
+        else "unknown" if (unk_n or not domain_reports or any(d["has_missing_data"] for d in domain_reports))
+        else "ok"
+    )
+
+    return {
+        "schema": "p8.3-powertree-v1",
+        "overall_status": overall,
+        "overall_label": STATUS_LABELS[overall],
+        "counts": {
+            "domains": len(domain_reports),
+            "converters": len(converters),
+            "cross_board_wires": len(cross_edges),
+            "errors": err_n,
+            "unknowns": unk_n,
+            "cycles": len(cycles),
+            "overloads": sum(1 for f in findings if f["code"] == "PT-OVERLOAD"),
+            "backfeed_risks": sum(1 for f in findings if f["code"] == "PT-BACKFEED"),
+            "dual_sources": sum(1 for f in findings if f["code"] == "PT-DUAL-SOURCE"),
+            "deduplicated_rails": sum(len(d["deduplicated_taps"]) for d in domain_reports),
+        },
+        "cycles": cycles,
+        "domains": domain_reports,
+        "converters": [conv_results[c["id"]] for c in converters if c["id"] in conv_results],
+        "findings": findings,
+    }
+
+
+def render_power_tree_svg(report):
+    """Render an inline SVG block diagram of the cross-board power tree."""
+    doms = report["domains"]
+    convs = report["converters"]
+    if not doms:
+        return '<svg viewBox="0 0 600 100"><text x="20" y="55" fill="#64748b">未检测到电源树节点</text></svg>'
+
+    # Assign column depth (BFS from root domains with no incoming converters)
+    in_deg = {d["id"]: 0 for d in doms}
+    children = defaultdict(list)
+    for c in convs:
+        if c["output_domain"] in in_deg:
+            in_deg[c["output_domain"]] += 1
+        children[c["input_domain"]].append(c["output_domain"])
+
+    depth = {}
+    queue = [d["id"] for d in doms if in_deg[d["id"]] == 0] or [doms[0]["id"]]
+    for r in queue:
+        depth[r] = 0
+    idx = 0
+    while idx < len(queue):
+        u = queue[idx]
+        idx += 1
+        for v in children.get(u, []):
+            if v not in depth:
+                depth[v] = depth[u] + 1
+                queue.append(v)
+    for d in doms:
+        depth.setdefault(d["id"], 0)
+
+    by_col = defaultdict(list)
+    for d in doms:
+        by_col[depth[d["id"]]].append(d)
+
+    col_w, row_h = 280, 128
+    max_col = max(by_col) if by_col else 0
+    max_rows = max(len(v) for v in by_col.values()) if by_col else 1
+    width = max(720, (max_col + 1) * col_w + 60)
+    height = max(180, max_rows * row_h + 60)
+
+    pos = {}
+    parts = [f'<svg class="ptSvg" viewBox="0 0 {width} {height}" role="img" aria-label="跨板电源树拓扑图">']
+    parts.append('<defs><marker id="ptArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L8 5L0 9z" fill="#475569"/></marker></defs>')
+
+    for col, items in sorted(by_col.items()):
+        for r_i, d in enumerate(items):
+            x = 30 + col * col_w
+            y = 30 + r_i * row_h
+            pos[d["id"]] = (x, y)
+
+    # Edges (converters)
+    for c in convs:
+        if c["input_domain"] not in pos or c["output_domain"] not in pos:
+            continue
+        x1, y1 = pos[c["input_domain"]]
+        x2, y2 = pos[c["output_domain"]]
+        sx, sy = x1 + 216, y1 + 46
+        ex, ey = x2, y2 + 46
+        mx = (sx + ex) / 2
+        stroke = "#dc2626" if c["issues"] else "#2563eb"
+        parts.append(f'<path d="M{sx} {sy} C{mx} {sy} {mx} {ey} {ex} {ey}" fill="none" stroke="{stroke}" stroke-width="2.4" marker-end="url(#ptArr)"/>')
+        eff_txt = f"η={round(c['efficiency']*100,1)}%" if c["efficiency"] is not None else "η=缺"
+        lbl = f"{c['id']} ({c['topology']}) {eff_txt}"
+        parts.append(f'<text x="{mx}" y="{(sy+ey)/2 - 6}" text-anchor="middle" font-size="11" fill="{stroke}" font-family="Consolas,monospace">{escape(lbl)}</text>')
+
+    # Domain boxes
+    colors = {
+        "ok": ("#e6f7f2", "#0f766e"),
+        "error": ("#fff1f2", "#be123c"),
+        "unknown": ("#fff7e6", "#b45309"),
+    }
+    for d in doms:
+        x, y = pos[d["id"]]
+        bg, bd = colors.get(d["status"], ("#f8fafc", "#475569"))
+        vtxt = f"{d['nominal_v']} V" if d["nominal_v"] is not None else "电压未知"
+        itxt = f"总计 {d['total_current_ma']} mA" if d["total_current_ma"] is not None else "电流待定"
+        ltxt = f"上限 {d['supply_limit_ma']} mA" if d["supply_limit_ma"] is not None else "上限未声明"
+        parts.append(f'<rect x="{x}" y="{y}" width="216" height="92" rx="10" fill="{bg}" stroke="{bd}" stroke-width="2"/>')
+        parts.append(f'<text x="{x+10}" y="{y+20}" font-size="12" font-weight="700" fill="{bd}" font-family="Consolas,monospace">{escape(d["id"])} · {escape(vtxt)}</text>')
+        parts.append(f'<text x="{x+10}" y="{y+39}" font-size="11" fill="#1e293b">{escape(d["label"][:28])}</text>')
+        parts.append(f'<text x="{x+10}" y="{y+58}" font-size="11" fill="#334155" font-family="Consolas,monospace">{escape(itxt)} / {escape(ltxt)}</text>')
+        parts.append(f'<text x="{x+10}" y="{y+77}" font-size="10.5" fill="#475569">直接 {d["direct_load_ma"]} mA · 下游折算 {d["downstream_reflected_ma"]} mA</text>')
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_power_tree_html(report):
+    st = report["overall_status"]
+    b_cls = "ok" if st == "ok" else "err" if st == "error" else "warn"
+    dom_rows = "".join(
+        f"<tr><td class=\"mono\"><strong>{escape(d['id'])}</strong><div class=\"sub\">{escape(d['label'])}</div></td>"
+        f"<td class=\"mono\">{escape(str(d['nominal_v']) + ' V' if d['nominal_v'] is not None else '未知')}</td>"
+        f"<td class=\"mono\">{d['direct_load_ma']} mA</td>"
+        f"<td class=\"mono\">{d['downstream_reflected_ma']} mA</td>"
+        f"<td class=\"mono\"><strong>{escape(str(d['total_current_ma']) + ' mA' if d['total_current_ma'] is not None else '未定')}</strong></td>"
+        f"<td class=\"mono\">{escape(str(d['supply_limit_ma']) + ' mA' if d['supply_limit_ma'] is not None else '未声明')}</td>"
+        f"<td class=\"mono\">{escape(str(d['margin_ma']) + ' mA' if d['margin_ma'] is not None else '—')}</td>"
+        f"<td><span class=\"badge {d['status']}\">{escape(d['status_label'])}</span></td>"
+        f"<td>{escape('；'.join(f['reason'] for f in d['findings']) or ('重复引出已合并' if d['deduplicated_taps'] else '正常'))}</td></tr>"
+        for d in report["domains"]
+    )
+    conv_rows = "".join(
+        f"<tr><td class=\"mono\"><strong>{escape(c['id'])}</strong><div class=\"sub\">{escape(c['part_number'])} ({escape(c['topology'])})</div></td>"
+        f"<td class=\"mono\">{escape(c['input_domain'])} ({escape(str(c['vin_v'] or '?'))}V) → {escape(c['output_domain'])} ({escape(str(c['vout_v'] or '?'))}V)</td>"
+        f"<td class=\"mono\">{escape(str(round(c['efficiency']*100, 1)) + '%' if c['efficiency'] is not None else '缺失')}</td>"
+        f"<td class=\"mono\">{escape(str(c['output_current_ma']) if c['output_current_ma'] is not None else '—')} mA</td>"
+        f"<td class=\"mono\">{escape(str(c['input_current_ma']) if c['input_current_ma'] is not None else '—')} mA</td>"
+        f"<td class=\"mono\">{escape(str(c['loss_mw']) if c['loss_mw'] is not None else '—')} mW</td>"
+        f"<td>{escape(c['formula'] or '；'.join(c['issues']) or '—')}</td></tr>"
+        for c in report["converters"]
+    ) or '<tr><td colspan="7">当前工程未声明板内变换级（单级直供）</td></tr>'
+
+    return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EEMind P8.3 · 跨板电源树与功率预算报告</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0;background:#f3f6fa;color:#14283e;font:13.5px/1.6 'Segoe UI','Microsoft YaHei',sans-serif}}
+main{{max-width:1200px;margin:auto;padding:24px 3% 40px}}
+header{{background:#142d46;color:#fff;padding:18px 24px;border-radius:12px}}
+h1{{margin:4px 0 0;font-size:21px}}h2{{font-size:16px;color:#142d46;margin:20px 0 8px}}
+.banner{{margin:14px 0;padding:12px 16px;border-radius:10px;border:1px solid #cbd5e1}}
+.banner.ok{{background:#e6f7f2;border-color:#99e0cd;color:#065f46}}
+.banner.warn{{background:#fff7e6;border-color:#f3d28e;color:#8a4f07}}
+.banner.err{{background:#fff1f2;border-color:#f6b8c0;color:#9f1239}}
+.card{{background:#fff;border:1px solid #d5e0ec;border-radius:10px;overflow:auto;margin-bottom:14px;padding:0}}
+.svgBox{{padding:14px;background:#f8fafc;overflow:auto}}
+table{{width:100%;border-collapse:collapse;font-size:12.5px}}th,td{{padding:8px 10px;border-bottom:1px solid #e6edf5;text-align:left;vertical-align:top}}
+th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Consolas,monospace}}.sub{{color:#5a6e84;font-size:11px}}
+.badge{{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700;white-space:nowrap}}
+.badge.ok{{background:#e6f7f2;color:#066d5c}}.badge.unknown{{background:#fff3d6;color:#8a4f07}}.badge.error{{background:#ffe4e6;color:#9f1239}}
+</style>
+<main>
+<header><small>EEMind P8.3 / CROSS-BOARD POWER TREE</small><h1>跨板电源树与多级功率预算报告</h1></header>
+<div class="banner {b_cls}"><strong>{escape(report['overall_label'])}</strong>
+  <div>电源域 {report['counts']['domains']} 个 · 变换级 {report['counts']['converters']} 个 · 跨板电源线 {report['counts']['cross_board_wires']} 根 · 过载 {report['counts']['overloads']} · 反供风险 {report['counts']['backfeed_risks']} · 环路 {report['counts']['cycles']} · 待核实 {report['counts']['unknowns']}</div>
+</div>
+<h2>1. 跨板电源树拓扑图</h2>
+<div class="card svgBox">{render_power_tree_svg(report)}</div>
+<h2>2. 电源域预算汇总</h2>
+<div class="card"><table><thead><tr><th>电源域</th><th>标称电压</th><th>直接负载</th><th>下游折算</th><th>总电流需求</th><th>供电上限</th><th>余量</th><th>状态</th><th>证据与告警</th></tr></thead><tbody>{dom_rows}</tbody></table></div>
+<h2>3. 变换级跨电压域折算明细</h2>
+<div class="card"><table><thead><tr><th>变换级</th><th>电压域路径</th><th>效率</th><th>输出电流</th><th>折算输入电流</th><th>损耗</th><th>计算依据</th></tr></thead><tbody>{conv_rows}</tbody></table></div>
+</main></html>"""
+
+
+def export_power_tree(folder, graph, spec=None, power_tree_override=None):
+    """Export power_tree.json, power_tree.csv, and power_tree.html with read-back check."""
+    report = analyze_power_tree(graph, spec, power_tree_override)
+
+    csv_rows = [["电源域", "节点路径", "标称电压(V)", "直接负载(mA)", "下游折算(mA)", "总需求(mA)", "总功率(mW)", "上限(mA)", "余量(mA)", "状态", "问题与证据"]]
+    for d in report["domains"]:
+        csv_rows.append([
+            d["id"], d["label"],
+            "" if d["nominal_v"] is None else str(d["nominal_v"]),
+            str(d["direct_load_ma"]), str(d["downstream_reflected_ma"]),
+            "" if d["total_current_ma"] is None else str(d["total_current_ma"]),
+            "" if d["total_power_mw"] is None else str(d["total_power_mw"]),
+            "" if d["supply_limit_ma"] is None else str(d["supply_limit_ma"]),
+            "" if d["margin_ma"] is None else str(d["margin_ma"]),
+            d["status_label"],
+            " | ".join(f["reason"] for f in d["findings"]),
+        ])
+    write_csv(folder / "power_tree.csv", csv_rows)
+
+    json_path = folder / "power_tree.json"
+    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
+    if json.loads(json_path.read_text(encoding="utf8")) != report:
+        raise OSError("Power tree JSON verification failed")
+
+    html = render_power_tree_html(report)
+    html_path = folder / "power_tree.html"
+    html_path.write_text(html, encoding="utf8")
+    if html_path.read_text(encoding="utf8") != html:
+        raise OSError("Power tree HTML verification failed")
+    return report
