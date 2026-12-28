@@ -22,6 +22,7 @@ from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions
 from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
+from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -61,7 +62,8 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "test_plan.json", "test_report.html",
          "recognition.json", "recognition.csv", "recognition.html",
          "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
-         "power_tree.json", "power_tree.csv", "power_tree.html")
+         "power_tree.json", "power_tree.csv", "power_tree.html",
+         "diagnosis.json", "diagnosis.csv", "diagnosis.html")
 
 
 def _input(text, name):
@@ -479,6 +481,21 @@ class Workbench:
                         powertree=report, svg=render_power_tree_svg(report))
         report = analyze_power_tree(graph, spec)
         return {"powertree": report, "svg": render_power_tree_svg(report)}
+
+    def diagnose(self, request):
+        """Run P8.4 fresh multi-source fault diagnosis and optional export."""
+        base = self._get(request.get("id"))
+        spec = dict(base.spec)
+        if request.get("power_tree") is not None:
+            spec["power_tree"] = request["power_tree"]
+        graph = build(spec, base.snapshots)
+        graph["review"] = review(graph)
+        if request.get("export"):
+            folder = base.directory / datetime.now().strftime("diagnose-%Y%m%d-%H%M%S-%f")
+            folder.mkdir()
+            report = export_diagnosis(folder, graph, spec, base.snapshots)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)), diagnosis=report)
+        return {"diagnosis": run_diagnose(graph, spec, base.snapshots)}
 
     def solve(self, request):
         original = self._get(request.get("id"))

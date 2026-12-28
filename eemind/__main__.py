@@ -23,6 +23,7 @@ from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets
 from .powertree import analyze_power_tree, export_power_tree
+from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -43,10 +44,27 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"):
             output.mkdir(parents=True)
+    if args.mode == "diagnose":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        report = run_diagnose(graph, spec, snapshots)
+        output.mkdir(parents=True, exist_ok=True)
+        export_diagnosis(output, graph, spec, snapshots)
+        print("Diagnosis:", (output / "diagnosis.json").resolve())
+        print("Report:", (output / "diagnosis.html").resolve())
+        print("Status:", report["overall_status"], "total:", report["counts"]["total"],
+              "P0:", report["counts"]["P0"], "P1:", report["counts"]["P1"], "P2:", report["counts"]["P2"],
+              "dedup_saved:", report["counts"]["dedup_saved"])
+        if args.strict:
+            if report["overall_status"] == "fault":
+                return 2
+            if report["overall_status"] != "healthy":
+                return 3
+        return 0
     if args.mode == "powertree":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -328,7 +346,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -399,7 +417,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)
