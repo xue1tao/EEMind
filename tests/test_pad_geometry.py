@@ -34,6 +34,8 @@ class PadRecognition(unittest.TestCase):
             self.assertNotIn("harness", read_json(directory / "system.json"))
             self.assertEqual(read_json(directory / "boards.json"), self.snap)
         a, b = items["A/J1"], items["B/J2"]
+        self.assertEqual(a["pads"], self.raw["J1"]["pads"])
+        self.assertEqual(b["pads"], self.raw["J2"]["pads"])
         self.assertEqual((a["rotation_deg"], b["side"]), (90, "bottom"))
         self.assertEqual(a["layout"]["grid"], [["4"], ["3"], ["2"], ["1"]])
         self.assertEqual(b["layout"]["grid"], [["4", "3", "2", "1"]])

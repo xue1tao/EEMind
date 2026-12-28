@@ -1,4 +1,4 @@
-// All matrices are stored in mating-face orientation. A view never changes an endpoint.
+// Only confirmed layouts describe a mating face. Raw pad candidates are read-only.
 import {allPorts, esc, key, portId, viewedGrid, wireKey} from './diagram.js';
 
 const $ = id => document.getElementById(id);
@@ -17,19 +17,47 @@ function matrix(layout, rear, cell) {
 function describe(layout, rear) {
   const edge = viewedEdge(layout.key_edge, rear);
   return [`${layout.grid.length} 行 × ${layout.grid[0].length} 列`, edge ? '键位在'+edges[edge] : '键位未标注',
-    layout.pitch_mm ? '列距 / 行距 '+layout.pitch_mm.join(' / ')+' mm' : '间距未标注'].join(' · ');
+    layout.pitch_mm ? '列距 / 行距 '+layout.pitch_mm.map(n=>n??'—').join(' / ')+' mm' : '间距未标注'].join(' · ');
+}
+
+function origin(item) {
+  if (item.source==='library') return '工程库封装 · 局部坐标';
+  if (item.source!=='pcb') return '未取得可靠坐标';
+  return (item.side==='bottom'?'PCB 底层 · 已左右镜像':'PCB 顶层')+' · '+item.rotation_deg+'°';
+}
+
+function measurements(item) {
+  if (!item?.pads) return '';
+  const rows=item.pads.map(p=>`<tr><td>${esc(p.number)}</td><td>${p.x_mil}</td><td>${p.y_mil}</td></tr>`);
+  const frame=item.source==='pcb'?'板上原始坐标':'封装局部坐标';
+  return `<details class="padTable"><summary>查看 ${rows.length} 个焊盘中心 · ${frame}（mil）</summary>
+    <div><table><thead><tr><th>针号</th><th>X (mil)</th><th>Y (mil)</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table></div></details>`;
+}
+
+function pendingFace(item,tools,design) {
+  if (!item.layout) return `<div class="faceCard">${tools}<small>需手动配置 · ${esc(item.message)}</small></div>`;
+  const plate=matrix(item.layout,false,(n,y,x,slot)=>n===null ?
+    `<span class="faceHole" data-slot="${slot}">×</span>` :
+    `<span class="facePad ${n==='1'?'pinOne':''}" data-slot="${slot}"><b>${esc(n)}</b><small>${slot}</small></span>`);
+  const gaps=item.gaps?' · '+item.gaps+' 个空位':'';
+  return `<div class="faceCard pendingFace">${tools}
+    <div class="padOrigin"><b>待核对</b>${esc(origin(item))}</div>${plate}
+    <small>${describe(item.layout,false)}${gaps}</small>
+    <small>${design?'核对插接面后再应用':'进入线束设计核对插接面'} · 未用于装配</small></div>`;
 }
 
 export function renderFaces({graph, scope, designer, views, dialog, close, flipView, editProperties, after}) {
   const box = $('connectorFaces');
   const design = designer?.designProps();
   const layouts = design?.layouts || graph.harness?.layouts || {};
+  const candidates = graph.layout_candidates || {};
   const pair = design ? [design.leftPort, design.rightPort] : [];
-  if (!design && scope && Object.keys(layouts).length) {
+  if (!design && scope && (Object.keys(layouts).length || Object.keys(candidates).length)) {
     const ports = new Map(allPorts(graph).map(p => [p.id,p]));
     pair.push(ports.get(portId(scope.left[0])), ports.get(portId(scope.right[0])));
   }
-  box.hidden = !design && !pair.some(p => layouts[p.id]);
+  box.hidden = !design && !pair.some(p => layouts[p.id] || candidates[p.id]);
   if (box.hidden) { box.replaceChildren(); return; }
   const attached = new Map();
   (design?.wires || graph.wires).forEach(([a,b],i) => {
@@ -40,11 +68,13 @@ export function renderFaces({graph, scope, designer, views, dialog, close, flipV
   const pins = new Map(graph.pins.map(p => [key([p.board,p.ref,p.number]),p]));
   const content = pair.map((p,i) => {
     const layout = layouts[p.id];
+    const candidate = candidates[p.id];
     const rear = (design ? designer.views() : views)[p.id] === 'rear';
     const tools = `<div class="faceHead"><b>${esc(p.id)}</b>
       ${layout ? `<button data-turn="${i}">${rear?'背视 · 进线面':'正视 · 插接面'} ⇄</button>` : ''}
-      ${design ? `<button class="editFace" data-layout="${i}">${layout?'编辑':'配置'}针位</button>` : ''}
+      ${design ? `<button class="editFace" data-layout="${i}">${layout?'编辑':candidate?.layout?'核对':'配置'}针位</button>` : ''}
       </div>`;
+    if (!layout && candidate) return pendingFace(candidate,tools,design);
     if (!layout) return `<div class="faceCard">${tools}<small>未声明物理布局 · 仅显示逻辑针序</small></div>`;
     const grid = matrix(layout,rear,(n,y,x,slot) => {
       if (n === null) return `<span class="faceHole" data-slot="${slot}" title="${slot} 缺位">×</span>`;
@@ -71,7 +101,7 @@ export function renderFaces({graph, scope, designer, views, dialog, close, flipV
     if (layout != null) {
       const p=pair[+layout];
       const pin=pins.get(key(p.pins[0]));
-      editLayout(p,pin,layouts[p.id],dialog,close,value=>designer.setLayout(p.id,value));
+      editLayout(p,pin,layouts[p.id],dialog,close,value=>designer.setLayout(p.id,value),candidates[p.id]);
     } else if (turn != null) {
       const id=pair[+turn].id;
       if (design) designer.flipPort(id); else flipView(id);
@@ -101,12 +131,13 @@ function parseGrid(raw, numbers) {
   return grid;
 }
 
-function readPitch() {
+function readPitch(grid) {
   const fields=[$('pitchX'),$('pitchY')];
   if (!fields.some(el=>el.value || el.validity.badInput)) return null;
-  const values=fields.map(el=>el.valueAsNumber);
-  if (values.some(n=>!Number.isFinite(n)||n<=0||n>1000||mm(n)!==n))
-    throw Error('列距与行距请同时填写或同时留空，范围为大于 0 至 1000 mm，最多六位小数。');
+  const sizes=grid ? [grid[0].length, grid.length] : [];
+  const values=fields.map((el,i)=>sizes[i]===1 && !el.value && !el.validity.badInput ? null : el.valueAsNumber);
+  if (values.some(n=>n!==null && (!Number.isFinite(n)||n<=0||n>1000||mm(n)!==n)))
+    throw Error('请填写有效间距（大于 0 至 1000 mm，最多六位小数）。可同时留空，单行或单列可省略对应间距。');
   return values;
 }
 
@@ -149,13 +180,19 @@ function coordinates(text, numbers, pitch, yUp) {
   return grid;
 }
 
-function editLayout(port, pin, current, dialog, close, apply) {
+function editLayout(port, pin, current, dialog, close, apply, candidate) {
   const numbers=port.pins.map(ep=>ep[2]);
-  const layout=current || {};
+  const suggested=candidate?.layout;
+  const layout=current || suggested || {};
   const pitch=layout.pitch_mm || [];
   dialog('物理针位 · '+port.id,`<div id="layoutEditor">
     <div class="partInfo"><b>${esc(pin.footprint || '网表未提供封装')}</b>
       <span>${esc(pin.supplier_part || '')}　${numbers.length} 针</span></div>
+    ${suggested?`<div class="padOrigin"><b>焊盘候选</b>${esc(origin(candidate))}
+      <button id="reloadPads">载入识别结果</button></div>
+      <small>焊盘朝向可能与插接面不同。载入会替换编辑框并清空键位，应用前请按图纸核对。</small>`:
+      candidate?`<small>需手动配置 · ${esc(candidate.message)}</small>`:''}
+    ${measurements(candidate)}
     <p>按实物或器件图纸填写<b>插接面</b>，保持顶边朝上。每行代表一排，针号用空格分隔，缺位写 <code>.</code> 。</p>
     <div class="layoutSplit"><div>
       <div class="layoutTools"><button id="byRow">逐行排列</button><button id="byCol">逐列排列</button>
@@ -174,11 +211,12 @@ function editLayout(port, pin, current, dialog, close, apply) {
       </details>
       <label>核对依据（可选）<input id="layoutSource" maxlength="256" placeholder="器件手册页码或图纸编号" value="${esc(layout.source || '')}"></label>
     </div><div class="layoutPreview"><div class="faceHead"><b id="layoutView"></b>
-      <button id="layoutFlip">翻面预览</button><button id="layoutRotate">顺时针 90°</button></div>
+      <button id="layoutFlip">翻面预览</button><button id="layoutRotate">顺时针 90°</button>
+      <button id="layoutMirror">左右镜像针位</button></div>
       <div id="layoutSample"></div><small id="layoutHint" role="status"></small></div></div>
     <small>网表针号　${esc(numbers.join(' · '))}</small>
     <p>预设仅供排版。请核对键位和 1 号针，应用后还需保存线束副本。</p>
-    ${current?'<button id="clearLayout">移除物理布局</button>':''}</div>`,'应用到草稿',()=>{
+    ${current?'<button id="clearLayout">移除物理布局</button>':''}</div>`,suggested?'确认插接面并应用':'应用到草稿',()=>{
       const next=read();
       apply(next); close();
     });
@@ -189,7 +227,7 @@ function editLayout(port, pin, current, dialog, close, apply) {
   function read() {
     const out={grid:parseGrid(raw.value,numbers)};
     if (edge.value) out.key_edge=edge.value;
-    const values=readPitch();
+    const values=readPitch(out.grid);
     if (values) out.pitch_mm=values;
     if ($('coordText').value.trim()) throw Error('请先生成正视矩阵或放弃未处理的坐标表。');
     const source=$('layoutSource').value.trim();
@@ -215,6 +253,8 @@ function editLayout(port, pin, current, dialog, close, apply) {
       $('confirm').disabled=true;
     }
     $('layoutRotate').disabled=$('confirm').disabled;
+    $('layoutMirror').disabled=$('confirm').disabled;
+    if (suggested) $('reloadPads').disabled=!!$('coordText').value.trim();
   }
   function set(grid) {
     raw.value=numbers.some(n=>/[\s,，]/.test(n)||n==='.'||n.startsWith('[')) ?
@@ -270,8 +310,20 @@ function editLayout(port, pin, current, dialog, close, apply) {
     [grid[y][x],grid[v][u]]=[grid[v][u],grid[y][x]];
     set(grid);
   };
-  if (current) {
-    $('clearLayout').onclick=()=>{apply(null);close();};
-    set(current.grid);
-  } else fill(false);
+  $('layoutMirror').onclick=()=>{
+    const grid=read().grid;
+    edge.value=viewedEdge(edge.value,true);
+    rear=false;
+    set(grid.map(row=>[...row].reverse()));
+  };
+  if (suggested) $('reloadPads').onclick=()=>{
+    edge.value='';
+    $('pitchX').value=suggested.pitch_mm[0]??'';
+    $('pitchY').value=suggested.pitch_mm[1]??'';
+    $('layoutSource').value=suggested.source;
+    rear=false;
+    set(suggested.grid);
+  };
+  if (current) $('clearLayout').onclick=()=>{apply(null);close();};
+  if (layout.grid) set(layout.grid); else fill(false);
 }

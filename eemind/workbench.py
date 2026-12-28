@@ -141,9 +141,10 @@ class Workbench:
         return path
 
     def template(self, request):
-        if request.get("case") == "debug-layout":
-            return {"system": (EXAMPLES / "debug-layout.json").read_text(encoding="utf-8-sig"),
-                    "snapshots": (EXAMPLES / "debug-boards.json").read_text(encoding="utf-8-sig")}
+        for prefix in ("debug", "pcb"):
+            if request.get("case") == prefix + "-layout":
+                return {"system": (EXAMPLES / (prefix + "-layout.json")).read_text(encoding="utf-8-sig"),
+                        "snapshots": (EXAMPLES / (prefix + "-boards.json")).read_text(encoding="utf-8-sig")}
         return {"system": _example(request.get("case")).read_text(encoding="utf-8-sig"),
                 "snapshots": (EXAMPLES / "boards.json").read_text(encoding="utf-8-sig")}
 
@@ -221,7 +222,8 @@ class Workbench:
         compact = compact_snapshots(graph, base.snapshots)
         replay = build(spec, compact)
         replay["review"] = review(replay)
-        if replay["pins"] != graph["pins"] or replay["review"] != graph["review"]:
+        if (replay["pins"] != graph["pins"] or replay["review"] != graph["review"]
+                or replay.get("layout_candidates") != graph.get("layout_candidates")):
             raise ValueError("快照回放结果与原审查不一致")
         folder = self.artifacts / datetime.now().strftime("electrical-%Y%m%d-%H%M%S-%f")
         folder.mkdir(parents=True)
@@ -248,6 +250,7 @@ class Workbench:
         replay["review"] = review(replay)
         if (replay["pins"] != graph["pins"] or replay["wires"] != graph["wires"]
                 or replay["review"] != graph["review"]
+                or replay.get("layout_candidates") != graph.get("layout_candidates")
                 or replay.get("harness") != graph.get("harness")):
             raise ValueError("快照回放结果与原审查不一致")
         folder = self.artifacts / datetime.now().strftime("harness-%Y%m%d-%H%M%S-%f")

@@ -2,6 +2,18 @@
 #connectorFaces{padding:12px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
 .faceCard,.layoutPreview{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 14px;text-align:center}
 .faceCard:has(.faceScroll){display:flex;flex-direction:column}
+.pendingFace{border-style:dashed;border-color:var(--blue-border)}
+.padOrigin{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px;color:var(--text-2)}
+.padOrigin b{background:var(--blue-soft);color:var(--blue);padding:3px 8px;border-radius:6px}
+#layoutEditor .padOrigin{justify-content:flex-start}
+#reloadPads{margin-left:auto;font-size:12px;padding:4px 9px;min-height:29px}
+.padTable{margin:8px 0;font-size:12px}
+.padTable summary{color:var(--blue);cursor:pointer}
+.padTable div{max-height:165px;overflow:auto;margin-top:6px}
+.padTable table{width:100%;min-width:0;font:12px/1.4 Consolas,monospace}
+.padTable th,.padTable td{text-align:right;padding:5px 12px}
+.pendingFace .facePlate{gap:3px}
+.pendingFace .facePad,.pendingFace .faceHole{min-height:38px;padding:4px 7px}
 .faceHead,.partInfo,.layoutTools{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .faceHead b,.partInfo b{margin-right:auto;overflow-wrap:anywhere;font-size:13px}
 .faceHead button,.layoutTools button,#clearLayout{min-height:29px;font-size:12px;padding:4px 9px}

@@ -95,6 +95,7 @@ def recognize(raw, pins):
         return reject(data["reason"])
     pads = data["pads"]
     result["pad_count"] = len(pads)
+    result["pads"] = pads
     numbers = {p["number"] for p in pads}
     if len(numbers) != len(pads) or len(pads) != len(pins) or numbers != {p["number"] for p in pins}:
         return reject("pins")
