@@ -133,7 +133,7 @@ $('cases').onclick=e=>{
   if (b) select(cases[+b.dataset.case]);
 };
 function select(item, source=item.source || 'offline') {
-  designer?.close(true);
+  if (designer?.isActive() && !designer.close()) return;
   document.body.classList.remove('menu');
   if(source==='eda') {
     dialog('从嘉立创客户端读取',`<p>请确认以下本地工程与清单一致。工作台将通过 lceda-pro 只读采集，每个工程只打开一次。</p>
@@ -143,7 +143,6 @@ function select(item, source=item.source || 'offline') {
 }
 function review(item, source, prepared=null, preparedMeta=null) {
   return task(source==='eda'?'正在采集嘉立创工程，请保持客户端运行…':'正在审查跨板连接…',async()=>{
-    designer?.close(true);
     const data=item.custom ? {system:item.system, snapshots:source==='offline'?item.snapshots:undefined} : {case:item.id};
     const chosen=item===current && source===original.source?constraints:item.constraints;
     const value=prepared || await api('review',{...data,source,confirmed:source==='eda'?item.projects:undefined,
@@ -188,7 +187,11 @@ function review(item, source, prepared=null, preparedMeta=null) {
       pair = idx >= 0 ? idx : 0;
     } else if(!prepared) pair=0;
     zoom=1; solution=null; after=false; filter='all'; focus=-1;
-    if (preparedMeta?.kind === 'harness' && wiresChanged) constraints = null;
+    if (preparedMeta?.kind === 'harness' && wiresChanged) {
+      if (constraints) say('接线已变化，副本已切回图上锁定。请重新核对求解约束。');
+      constraints = null;
+      item.constraints = null;
+    }
     else if (!same) constraints=chosen || null;
     resetLocks();
     $('empty').hidden=true;
@@ -300,7 +303,14 @@ async function openAssembly() {
   });
 }
 function renderHealth() {
-  const rev = graph().review || [];
+  const data = graph();
+  const wireCount = designer?.designProps()?.wires.length ?? data.wires.length;
+  $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${wireCount} 根导线`;
+  if (designer?.isPending()) {
+    $('healthStrip').textContent = '草稿尚未通过复查';
+    return;
+  }
+  const rev = data.review || [];
   const errN = rev.filter(r => r.status === 'error').length;
   const unkN = rev.filter(r => r.status === 'unknown').length;
   const okN = rev.filter(r => r.status === 'no_conflict').length;
@@ -330,6 +340,7 @@ designer = createHarnessEditor({
       source: 'offline',
       projects: current.projects,
       tag: '线束副本',
+      constraints,
       wizard: current.wizard,
       baseName,
       name: baseName + ' · 线束副本 ' + copy
@@ -339,6 +350,12 @@ designer = createHarnessEditor({
   onExit: () => render()
 });
 $('designMode').onclick = startDesign;
+window.addEventListener('beforeunload', e => {
+  if (designer.isDirty()) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 $('assemblyBtn').onclick = openAssembly;
 function dirty() {
   solution=null; after=false; focus=-1; filter='all';
@@ -468,7 +485,7 @@ $('solve').onclick=()=>task('正在求解并重新审查完整拓扑…',async()
 });
 function outcome() {
   const box=$('outcome');
-  box.hidden=!solution;
+  box.hidden=!solution || designer.isActive();
   if(!solution) return;
   const s=solution.solution;
   const ok=s.status==='solved';
@@ -492,6 +509,11 @@ $('outcome').onclick=e=>{
   render();
 };
 function rows() {
+  if (designer?.isPending()) {
+    $('filters').replaceChildren();
+    $('rows').innerHTML='<tr><td colspan="5" class="empty">等待当前草稿的整图复查结果</td></tr>';
+    return;
+  }
   const review=graph().review;
   const statuses=['error','unknown','no_conflict'];
   $('filters').innerHTML=['all',...statuses].map(k=>{
@@ -544,7 +566,6 @@ function render() {
   $('tag').textContent=current.tag;
   $('editHarness').hidden=!current.wizard || original.source!=='offline' || after || designing;
   $('sourceName').textContent=original.source==='eda'?'嘉立创采集':'离线快照';
-  $('meta').innerHTML=`${icon('board')}${data.boards.length} 块板卡 <i></i>${icon('pin')}${data.pins.length} 个针脚 <i></i>${icon('route')}${data.wires.length} 根导线`;
   renderHealth();
   const all=scopes(data);
   if(!all[pair])pair=0;
@@ -555,6 +576,8 @@ function render() {
     render();
   };
   $('full').href=url(active(),'topology.html');
+  $('full').hidden=designing;
+  $('exports').disabled=designing;
   $('designMode').classList.toggle('active', !!designing);
   $('designMode').setAttribute('aria-pressed', String(!!designing));
   $('designMode').disabled=after || !multiBoard;
@@ -575,13 +598,17 @@ $('exports').onclick=()=>{
     'assembly.html':'线束装配图','harness.csv':'裁线与接线表',
     'system.json':'系统清单副本','boards.json':'配套网表快照',
     'before.html':'原始审查报告','before.json':'原始拓扑'};
-  const links=output.files.map(file=>`<a class="export" target="_blank" rel="noopener" href="${url(output,file)}">
+  const savedViews=output.graph?.harness?.views || {};
+  const sameView=output===active() && [...new Set([...Object.keys(views),...Object.keys(savedViews)])]
+    .every(port=>(views[port] || 'front')===(savedViews[port] || 'front'));
+  const files=output.files.filter(file=>sameView || !['assembly.html','harness.csv'].includes(file));
+  const links=files.map(file=>`<a class="export" target="_blank" rel="noopener" href="${url(output,file)}">
     ${icon('file')}${titles[file]||file} <code>${file}</code><span class="grow"></span>${icon(file.endsWith('.html')?'external':'download')}</a>`);
   const cfg=solution?.solution.constraints;
   const scope=cfg?[cfg.left[0],cfg.right[0]].map(ep=>esc(label(ep.slice(0,2)))).join(' ↔ '):'';
   const saved=current.baseName && !output.files.includes('system.json')?
     '<p>另存副本 · 编辑时的清单与快照</p><button id="copySystem">下载清单</button> <button id="copyBoards">下载快照</button>':'';
-  const asmBtn=!output.files.includes('assembly.html') && graph().wires.length?
+  const asmBtn=!files.includes('assembly.html') && graph().wires.length?
     `<button id="genAssembly" class="option">${icon('blueprint')}生成当前视图的线束装配图与裁线表</button>`:'';
   dialog('导出结果',`<p>${cfg?'本次求解范围　'+scope+' · '+(cfg.locked||[]).length+' 对锁定':'当前审查结果'}。文件已保存到本地。</p>
     <div class="path">${esc(output.directory)}</div>${links.join('')}${asmBtn}${saved}`);

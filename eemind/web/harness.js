@@ -3,6 +3,7 @@
 import {allPorts, COLOR_SWATCHES, esc, key, label, portId, problems, wireKey} from './diagram.js';
 
 const $ = id => document.getElementById(id);
+const validLength = n => Number.isFinite(n) && n >= 0.01 && n <= 100000;
 const GAUGES = ['28 AWG', '26 AWG', '24 AWG', '22 AWG', '20 AWG', '18 AWG', '0.3 mm²', '0.5 mm²', '1.0 mm²'];
 const STATUS_TEXT = {error:'冲突', unknown:'待确认', no_conflict:'未见冲突'};
 
@@ -83,6 +84,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   }
 
   function pushHistory(mutate, {coalesce = false, tag = '', keepInspector = false} = {}) {
+    if (saving) return false;
     const before = cloneState(state.wires, state.views, state.specs);
     const prevSig = draftSignature(state);
     mutate(state);
@@ -159,8 +161,8 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       if (!rec) continue;
       if (rec.lengthRaw !== undefined && rec.lengthRaw !== '') {
         const num = Number(rec.lengthRaw);
-        if (!Number.isFinite(num) || num <= 0 || num > 100000) {
-          return `${label(a)} ↔ ${label(b)} · 长度需为 (0, 100000] 范围内的正数（mm）`;
+        if (!validLength(num)) {
+          return `${label(a)} ↔ ${label(b)} · 长度需在 0.01 至 100000 mm 之间`;
         }
       }
     }
@@ -195,12 +197,16 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
           previewGraph = res.graph;
           previewError = '';
           previewReady = true;
-          renderAll();
+          // Never replace the input or its IME composition when a preview arrives.
+          renderBarStatus();
+          renderInspector(true);
+          onRedraw();
         } catch (e) {
           if (!active || version !== revision) return;
           previewError = e.message;
           previewReady = false;
           renderBarStatus();
+          onRedraw();
         }
       });
     }, 160);
@@ -359,7 +365,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
           delete next.lengthRaw;
         } else {
           const num = Number(raw);
-          if (Number.isFinite(num) && num > 0 && num <= 100000) {
+          if (validLength(num)) {
             next.length_mm = num;
             delete next.lengthRaw;
           } else {
@@ -462,7 +468,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     renderBarStatus();
   }
 
-  function renderInspector() {
+  function renderInspector(previewOnly = false) {
     const box = $('harnessInspector');
     if (!active) {
       box.hidden = true;
@@ -493,6 +499,12 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     const wk = wireKey(leftEnd, rightEnd);
     const spec = state.specs.get(wk) || {};
     const status = problems(previewGraph).get(key(leftEnd))?.status || 'unknown';
+    if (previewOnly && box.querySelector('input:focus')) {
+      const badge = box.querySelector('.hdWireHead .badge');
+      badge.className = 'badge ' + status;
+      badge.textContent = STATUS_TEXT[status];
+      return;
+    }
     const used = new Map();
     for (const [a, b] of state.wires) {
       used.set(key(a), b);
@@ -542,7 +554,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
           <div class="hdGrid">
             <label>线色（IEC / 自定义）<input id="hdColor" type="text" maxlength="40" value="${esc(spec.color || '')}" placeholder="如 BK / RD / 红白"></label>
             <label>线径<input id="hdGauge" type="text" maxlength="32" list="hdGaugeList" value="${esc(spec.gauge || '')}" placeholder="如 22 AWG / 0.5 mm²"></label>
-            <label>长度（mm）<input id="hdLength" type="number" step="any" min="0.1" max="100000" value="${esc(lengthVal)}" placeholder="如 150"></label>
+            <label>长度（mm）<input id="hdLength" type="number" step="any" min="0.01" max="100000" value="${esc(lengthVal)}" placeholder="如 150"></label>
             <label class="hdSpan3">装配备注<input id="hdNote" type="text" maxlength="160" value="${esc(spec.note || '')}" placeholder="如 双绞、压接端子型号、测试假设"></label>
           </div>
           <p class="hdBound">线色、线径、长度与备注仅作装配记录，不作为电气额定值或载流能力依据。</p>
@@ -559,7 +571,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     const bindInput = (id, keyName) => {
       const el = $(id);
       if (!el) return;
-      el.oninput = () => updateWireSpec(wk, {[keyName]: el.value},
+      el.oninput = () => updateWireSpec(wk, {[keyName]: el.validity.badInput ? '?' : el.value},
         {coalesce: true, tag: wk + ':' + keyName, keepInspector: true});
       el.onblur = () => { activeEditTag = ''; };
     };
@@ -577,7 +589,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   }
 
   async function save() {
-    if (!active || saving) return;
+    if (!active || saving || !previewReady || !isDirty()) return;
     const localErr = validateLocalSpecs();
     if (localErr) {
       previewError = localErr;
@@ -585,6 +597,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       return;
     }
     saving = true;
+    document.querySelector('.shell').inert = true;
     renderBarStatus();
     const payload = serializeState(state);
     const chosenPair = [currentLeft().id, currentRight().id].sort().join('|');
@@ -602,6 +615,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
       previewReady = false;
     } finally {
       saving = false;
+      document.querySelector('.shell').inert = false;
       if (active) renderBarStatus();
     }
   }
@@ -642,8 +656,10 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
   }
 
   function close(silent = false) {
-    if (!active) return;
+    if (!active) return true;
+    if (!silent && (saving || (isDirty() && !confirm('线束修改尚未保存，确定放弃并退出设计吗？')))) return false;
     clearTimeout(previewTimer);
+    ++revision;
     active = false;
     pendingPin = pendingSide = selectedWire = null;
     drag = null;
@@ -652,6 +668,7 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
     $('harnessInspector').hidden = true;
     $('harnessInspector').replaceChildren();
     if (!silent) onExit();
+    return true;
   }
 
   function handleCanvasClick(e) {
@@ -813,6 +830,8 @@ export function createHarnessEditor({api, icon, say, onRedraw, onSave, onExit}) 
 
   return {
     isActive: () => active,
+    isDirty,
+    isPending: () => active && !previewReady,
     open,
     close,
     flipPort,

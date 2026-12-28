@@ -1,4 +1,4 @@
-import {esc, key} from './diagram.js';
+import {esc, key, portId, wireKey} from './diagram.js';
 
 const $ = id => document.getElementById(id);
 const json = data => JSON.stringify(data,null,2);
@@ -143,7 +143,8 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
             const page=Object.entries(snap.pageRefs||{}).find(([,refs])=>refs.includes(ref))?.[0]||
               (snap.pages?.length===1?snap.pages[0]:'图页未知');
             const used=ep=>ep[0]===board.id && ep[1]===ref;
-            const locked=spec.wires.some(w=>w.some(used)) || spec.declarations?.some(d=>used(d.endpoint));
+            const locked=spec.wires.some(w=>w.some(used)) || spec.declarations?.some(d=>used(d.endpoint))
+              || !!spec.harness?.views?.[portId([board.id,ref])];
             return `<label><input type="checkbox" data-port="${i}" value="${j}"
               ${spec.boards[i].connectors.includes(ref)?'checked':''} ${locked?'disabled':''}>
               <span><b>${esc(ref)}</b> · ${esc(page)} · ${pins.length} 针
@@ -249,7 +250,14 @@ export function openWizard({api,dialog,close,readFile,select,icon},previous) {
     $('matchPins').onclick=()=>{for(const [a,b] of pairs())add(a,b);refresh();};
     $('wireList').onclick=e=>{
       const remove=e.target.closest('[data-remove]');
-      if(remove){spec.wires.splice(+remove.dataset.remove,1);refresh();}
+      if(remove){
+        const [wire]=spec.wires.splice(+remove.dataset.remove,1);
+        if(spec.harness?.wires){
+          const removed=wireKey(...wire);
+          spec.harness.wires=spec.harness.wires.filter(r=>wireKey(...r.endpoints)!==removed);
+        }
+        refresh();
+      }
     };
     portOptions();
   }

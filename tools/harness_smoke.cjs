@@ -84,6 +84,8 @@ async function run() {
     await click('#designMode');
     await el('#harnessBar:not([hidden])').waitFor();
     assert.ok(await el('#properties').isDisabled());
+    assert.ok(await el('#exports').isDisabled());
+    assert.ok(await el('#full').isHidden());
     assert.ok(await el('#solve').isDisabled());
     assert.equal(await el('[data-flip-port="comm/J1"]').getAttribute('aria-pressed'), 'true');
 
@@ -108,13 +110,26 @@ async function run() {
     const wire1Key = JSON.stringify(['comm', 'J1', '1']) + '|' + JSON.stringify(['main', 'J1', '1']);
     await click(`.wire-handle[data-design-wire='${wire1Key}']`);
     await click('[data-color="BK"]');
-    await el('#hdGauge').fill('22 AWG');
+    // A preview can arrive between keystrokes. It must not detach the active field.
+    await el('#hdGauge').focus();
+    await page.keyboard.type('22 AWG', {delay: 240});
+    await el('#hdSave:enabled').waitFor();
+    assert.equal(await el('#hdGauge').inputValue(), '22 AWG');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'hdGauge');
+    await el('#hdLength').fill('0.001');
+    await el('#hdStatus .hdErr').waitFor();
+    assert.ok(await el('#hdSave').isDisabled());
     await el('#hdLength').fill('-10');
     await el('#hdStatus .hdErr').waitFor();
     assert.ok(await el('#hdSave').isDisabled());
     await el('#hdLength').fill('150');
     await el('#hdNote').fill('主地测试样线');
     await el('#hdSave:enabled').waitFor();
+    let prompted = false;
+    page.once('dialog', async d => { prompted = true; await d.dismiss(); });
+    await click('#hdCancel');
+    assert.ok(prompted);
+    assert.equal(await el('#hdNote').inputValue(), '主地测试样线');
 
     const wire2SwappedKey = JSON.stringify(['comm', 'J1', '3']) + '|' + JSON.stringify(['main', 'J1', '2']);
     await click(`.wire-handle[data-design-wire='${wire2SwappedKey}']`);
@@ -186,6 +201,33 @@ async function run() {
     assert.equal(parsed.harness.wires.length, 3);
     assert.equal(parsed.declarations.length, 8);
 
+    // A saved rear-view drawing must not be served as a front-view export.
+    await click('[data-flip-port="comm/J1"]');
+    await click('#exports');
+    assert.equal(await el('a.export[href$="/assembly.html"],a.export[href$="/harness.csv"]').count(), 0);
+    await click('#genAssembly');
+    await ready();
+    const frontHref = await el('a.export[href$="/assembly.html"]').getAttribute('href');
+    assert.match(await (await page.request.get(new URL(frontHref, url.origin).href)).text(), /comm\/J1 · 正视 · 插接面/);
+    const frontCsv = await el('a.export[href$="/harness.csv"]').getAttribute('href');
+    assert.doesNotMatch(await (await page.request.get(new URL(frontCsv, url.origin).href)).text(), /背视 · 进线面/);
+    await click('#close');
+
+    // View-only edits must preserve custom solve constraints.
+    await click('#scope');
+    await el('#lockMode').selectOption('file');
+    const custom = await el('#jsonText').inputValue();
+    await click('#confirm');
+    await click('#designMode');
+    await el('#hdSave:enabled').waitFor();
+    await click('#hdSave');
+    await el('#harnessBar').waitFor({state: 'hidden'});
+    await ready();
+    await click('#scope');
+    assert.equal(await el('#lockMode').inputValue(), 'file');
+    assert.equal(await el('#jsonText').inputValue(), custom);
+    await click('#close');
+
     // Verify original built-in example remained untouched.
     await load('主控改版');
     assert.equal(await el('#rows .error').count(), 2);
@@ -248,6 +290,7 @@ async function run() {
     await dpin(['main', 'J2', '1']).click();
     await dpin(['sensor', 'J1', '1']).click();
     await el('#hdStatus:has-text("5 根线")').waitFor();
+    assert.match(await el('#meta').innerText(), /5 根导线/);
 
     // Keyboard Delete removes the newly selected wire; Ctrl+Z restores it.
     await page.keyboard.press('Delete');
