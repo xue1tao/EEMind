@@ -17,6 +17,7 @@ from .selection import analyze_selection, export_selection
 from .ampacity import analyze_ampacity, export_ampacity
 from .routing import analyze_routing, export_routing
 from .drawing import export_drawing
+from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .compare import power_locks
 from .contracts import constraint_parts, parse_json, read_json
 from .eco import export_eco
@@ -49,7 +50,9 @@ CASES = [
 FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html", "eco.json", "changes.csv",
          "topology.html", "topology.json", "solution.html", "solution.json", "solved.json", "wiring.csv",
          "before.html", "before.json", "selection.json", "bom_draft.csv", "ampacity.json", "ampacity.csv",
-         "routing.json", "routing.csv", "drawing.html", "drawing.json")
+         "routing.json", "routing.csv", "drawing.html", "drawing.json",
+         "procurement_bom.csv", "cut_list.csv", "crimp_table.csv", "wire_labels.csv",
+         "assembly_sop.html", "manufacturing.json")
 
 
 def _input(text, name):
@@ -378,6 +381,25 @@ class Workbench:
         folder.mkdir()
         model = export_drawing(folder, graph, views)
         return dict(self._save(Session(spec, base.snapshots, folder, base.source)), drawing=model)
+
+    def manufacture(self, request):
+        """Evaluate P7.12 manufacturing readiness and export verified production files."""
+        base = self._get(request.get("id"))
+        views = request.get("views")
+        graph = build(base.spec, base.snapshots)
+        graph["review"] = review(graph)
+        mode = request.get("mode", "preview")
+        if mode == "preview":
+            return {"manufacturing": evaluate_manufacturing(graph, views)}
+        confirmed_only = mode == "confirmed"
+        # Validate gate before creating output directory!
+        pkg = evaluate_manufacturing(graph, views)
+        if confirmed_only and not pkg["confirmed_ready"]:
+            raise ValueError(f"{pkg['release_label']}：{'；'.join(pkg['conflicts'] or pkg['incomplete'])}")
+        folder = base.directory / datetime.now().strftime("mfg-%Y%m%d-%H%M%S-%f")
+        folder.mkdir()
+        exported = export_manufacturing(folder, graph, views, confirmed_only=confirmed_only)
+        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), manufacturing=exported)
 
     def solve(self, request):
         original = self._get(request.get("id"))

@@ -17,12 +17,15 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
   let routeExport = null;
   let dwgData = null;
   let procDraft = structuredClone(active().graph.harness?.process || {});
+  let mfgData = null;
+  let mfgExport = null;
 
   const tabs = [
     {id: 'selection', code: 'P7.8', label: '连接器选型与 BOM'},
     {id: 'ampacity', code: 'P7.9', label: '载流与压降'},
     {id: 'routing', code: 'P7.10', label: '长度与空间规划'},
     {id: 'drawing', code: 'P7.11', label: '专业线束工程图'},
+    {id: 'manufacturing', code: 'P7.12', label: '生产文件包'},
   ];
 
   function fileUrl(res, file) { return `/files/${res.id}/${file}`; }
@@ -84,6 +87,7 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
       else if (tab === 'ampacity') await loadAmpacity(false);
       else if (tab === 'routing') await loadRouting(false);
       else if (tab === 'drawing') await loadDrawing();
+      else if (tab === 'manufacturing') await loadManufacturing('preview');
     } catch (e) {
       $('engBody').innerHTML = `<div class="engNotice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
@@ -746,6 +750,91 @@ export function openEngineering({api, icon, say, active, current, onClose, onSav
     $('dwgSaveCopy').onclick = async () => {
       collectProcDraft();
       await saveHarnessPatch({process: procDraft}, '已将图纸与工艺说明写入新工程副本');
+    };
+  }
+
+  async function loadManufacturing(mode) {
+    const res = await api('manufacture', {id: active().id, mode});
+    mfgData = res;
+    if (mode !== 'preview') mfgExport = res;
+    renderManufacturing();
+  }
+
+  function renderManufacturing() {
+    const pkg = mfgData.manufacturing;
+    const noticeCls = pkg.confirmed_ready ? 'ok' : pkg.release_status === 'blocked_conflict' ? 'err' : 'warn';
+    const blockers = [...pkg.conflicts.map(x => ({t: '冲突拦截', text: x, cls: 'error'})),
+      ...pkg.incomplete.map(x => ({t: '资料不全', text: x, cls: 'insufficient'}))];
+    const blockerHtml = blockers.length
+      ? `<div class="engCard"><div class="bar"><b>${icon('error')}生产放行拦截项（${blockers.length} 项）</b></div>
+         <div class="tablewrap"><table><thead><tr><th>类型</th><th>阻断原因（补齐前禁止作为已确认生产文件导出）</th></tr></thead>
+         <tbody>${blockers.map(b => `<tr><td><span class="engBadge ${b.cls}">${b.t}</span></td><td>${esc(b.text)}</td></tr>`).join('')}</tbody></table></div></div>`
+      : '';
+
+    const cutRows = pkg.cut_list.map(r => `<tr>
+      <td class="code"><strong>${esc(r.wire_id)}</strong></td>
+      <td class="code">${esc(r.endpoint_a)} ↔ ${esc(r.endpoint_b)}</td>
+      <td>${esc(r.color || '—')}</td>
+      <td class="code">${esc(r.gauge || '—')}</td>
+      <td class="code">${r.cut_mm ? r.cut_mm + ' mm' : '—'}</td>
+      <td>${esc(r.strip_a)} / ${esc(r.strip_b)}</td>
+      <td><span class="engBadge ${r.cut_class.includes('不裁线') ? 'direct_mate' : 'ok'}">${esc(r.cut_class)}</span></td>
+    </tr>`).join('');
+
+    const verHtml = mfgExport?.manufacturing?.verification
+      ? `<div class="engNotice ok"><strong>回读交叉核对通过</strong><span>${esc(mfgExport.manufacturing.verification.checks.join(' · '))}</span></div>`
+      : '';
+
+    const downloads = mfgExport ? `<div class="engDownloads">
+      <span class="engMuted">已输出至 ${esc(mfgExport.directory)}</span>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'procurement_bom.csv')}">${icon('download')}采购 BOM <code>procurement_bom.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'cut_list.csv')}">${icon('download')}裁线表 <code>cut_list.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'crimp_table.csv')}">${icon('download')}压接表 <code>crimp_table.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'wire_labels.csv')}">${icon('download')}线号标签 <code>wire_labels.csv</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'assembly_sop.html')}">${icon('external')}装配工艺单 <code>assembly_sop.html</code></a>
+      <a target="_blank" rel="noopener" href="${fileUrl(mfgExport, 'drawing.html')}">${icon('external')}工程图纸 <code>drawing.html</code></a>
+    </div>` : '';
+
+    $('engBody').innerHTML = `
+      <div class="engNotice ${noticeCls}">
+        <strong>${esc(pkg.release_label)}</strong>
+        <span>涵盖采购 BOM、裁线表、压接表、线号标签与装配工艺单，导出后自动回读校验数量和长度</span>
+      </div>
+      ${verHtml}
+      <div class="engKpis">
+        <div class="engKpi"><small>BOM 物料项</small><strong>${pkg.counts.bom_items}</strong></div>
+        <div class="engKpi"><small>常规裁线数</small><strong>${pkg.counts.cuttable_wires}</strong></div>
+        <div class="engKpi"><small>直接对插（不裁线）</small><strong>${pkg.counts.direct_mate_contacts}</strong></div>
+        <div class="engKpi"><small>总裁线长度</small><strong>${pkg.counts.total_cut_length_mm} mm</strong></div>
+        <div class="engKpi"><small>压接 / 标签数</small><strong>${pkg.counts.crimp_operations} / ${pkg.counts.label_count}</strong></div>
+      </div>
+      <div class="engCard">
+        <div class="bar">
+          <b>${icon('file')}生产文件导出控制</b>
+          <div class="barActions">
+            <button id="mfgConfirmed" class="primary" ${pkg.confirmed_ready ? '' : 'disabled'} title="${pkg.confirmed_ready ? '导出已确认生产包' : '存在冲突或关键资料不全，禁止作为已确认生产文件导出'}">
+              ${icon('download')}导出已确认生产文件包</button>
+            <button id="mfgDraft">${icon('file')}导出带草稿警示复核包</button>
+          </div>
+        </div>
+        ${downloads}
+        <div class="tablewrap">
+          <table><thead><tr><th>线号</th><th>端点</th><th>线色</th><th>线径</th><th>裁线长度</th><th>剥线 A / B</th><th>裁线类别</th></tr></thead>
+          <tbody>${cutRows}</tbody></table>
+        </div>
+      </div>
+      ${blockerHtml}
+    `;
+
+    $('mfgConfirmed').onclick = async () => {
+      try {
+        await loadManufacturing('confirmed');
+        say('已确认生产文件包导出并回读校验通过');
+      } catch (e) { say(e.message); }
+    };
+    $('mfgDraft').onclick = async () => {
+      await loadManufacturing('draft');
+      say('已导出带草稿警示的复核包并完成回读核对');
     };
   }
 

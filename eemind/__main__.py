@@ -18,6 +18,7 @@ from .selection import analyze_selection, export_selection
 from .ampacity import analyze_ampacity, export_ampacity
 from .routing import analyze_routing, export_routing
 from .drawing import build_drawing_model, export_drawing
+from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .paths import output_root
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
@@ -37,10 +38,28 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture"):
             output.mkdir(parents=True)
+    if args.mode == "manufacture":
+        graph = build(spec, snapshots)
+        graph["review"] = review(graph)
+        pkg = evaluate_manufacturing(graph)
+        if args.strict:
+            if pkg["release_status"] == "blocked_conflict":
+                print(f"严格模式拦截：{'；'.join(pkg['conflicts'])}")
+                return 2
+            if pkg["release_status"] != "confirmed":
+                print(f"严格模式拦截：{'；'.join(pkg['incomplete'])}")
+                return 3
+        output.mkdir(parents=True, exist_ok=True)
+        exported = export_manufacturing(output, graph, confirmed_only=args.strict)
+        print("Manufacturing:", (output / "manufacturing.json").resolve())
+        print("SOP:", (output / "assembly_sop.html").resolve())
+        print("Status:", exported["release_status"], "verified:", exported["verification"]["passed"],
+              "cut_mm:", exported["verification"]["cut_total_mm"])
+        return 0
     if args.mode == "drawing":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
@@ -227,7 +246,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -295,7 +314,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode != "solve":
         parser.error("--constraints requires solve")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)
