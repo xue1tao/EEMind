@@ -86,6 +86,8 @@ def _pair(item, layouts, peers, members, groups):
         for ep in members[port]:
             partner = peers.get(tuple(ep))
             if partner and "/".join(partner[:2]) != other:
+                # Mark both ends so an external-first wire cannot look cleared.
+                endpoints.append(partner)
                 add("FIT-03", f"{port}/{ep[2]} 已接到其他连接器 {'/'.join(partner)}")
     a, b = layouts.get(pa), layouts.get(pb)
     if not a or not b:
@@ -153,6 +155,7 @@ def _pair(item, layouts, peers, members, groups):
               "unknown" if issues else "no_conflict")
     if not issues:
         add("FIT-00", f"已核对 {len(mapping)} 个对位及声明的配接条件", "info")
+    issues.sort(key=lambda f: f["level"] != "error")
     return dict(kind="mating", ports=item["ports"], rotation_deg=angle,
                 groups=sorted({groups[tuple(ep)] for ep in endpoints}), endpoints=endpoints,
                 status=status, findings=issues, mapping=mapping, alternative_angles=alternatives)

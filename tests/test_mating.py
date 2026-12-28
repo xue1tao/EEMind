@@ -109,7 +109,10 @@ class TestMating(unittest.TestCase):
     def test_external_contact(self):
         self.spec["boards"].append(dict(id="spare", project="Demo-Socket"))
         self.spec["wires"][0][1][0] = "spare"
+        self.spec["wires"][0].reverse()
         self.assertIn("FIT-03", self.codes())
+        self.assertEqual(assembly_csv_rows(self.graph())[1][13], "冲突")
+        self.assertIn("FIT-03", assembly_csv_rows(self.graph())[1][14])
 
     def add_second_pair(self):
         part = self.data["Demo-Pin"]["netlist"]["components"]

@@ -117,11 +117,12 @@ function pinRoleTag(pin) {
   return {text, color: ROLE_COLORS[p] || '#94b2d4'};
 }
 
-function specIndex(graph, override) {
-  if (override instanceof Map) return override;
-  const map = new Map();
-  for (const item of graph.harness?.wires || []) {
-    map.set(wireKey(item.endpoints[0], item.endpoints[1]), item);
+function specIndex(graph, override, design) {
+  const direct=new Set((design?.mates || graph.harness?.mates || []).flatMap(m=>m.ports));
+  const records=override instanceof Map ? override.values() : (graph.harness?.wires || []);
+  const map=new Map();
+  for (const item of records) {
+    if (!item.endpoints.some(ep=>direct.has(portId(ep)))) map.set(wireKey(...item.endpoints),item);
   }
   return map;
 }
@@ -270,7 +271,7 @@ const palette = {no_conflict:'#36d9bc', error:'#ff6e76', unknown:'#ffc057'};
 
 export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) {
   const views = opts.views || graph.harness?.views || {};
-  const specs = specIndex(graph, opts.wireSpecs);
+  const specs = specIndex(graph, opts.wireSpecs, opts.design);
   const design = opts.design || null;
 
   if (design) {
