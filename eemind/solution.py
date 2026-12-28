@@ -146,5 +146,5 @@ a{color:#006e66;font-weight:600;margin-right:20px}p{overflow-wrap:anywhere}small
                  '<a href="solution.json">查看求解依据</a></p>')
     for f in result["before"]:
         parts.append(f'<p>{escape(f["code"])}　{escape(f["reason"])}</p>')
-    parts.append("<small>仅复核清单声明与已实现的电气规则。装配前请核对实际针号、电平、额定值和配接方向。</small></main></html>")
+    parts.append("<small>仅复核清单声明与已实现的规则。装配前请核对实际针号、电平、额定值和配接方向。</small></main></html>")
     return "".join(parts)

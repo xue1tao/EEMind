@@ -7,9 +7,10 @@ from math import isfinite
 
 from .netlist import require_text
 from .layout import check_binding, validate_layout
+from .mating import validate_mates
 
 VIEW_SIDES = {"front", "rear"}
-HARNESS_FIELDS = {"views", "wires", "layouts"}
+HARNESS_FIELDS = {"views", "wires", "layouts", "mates"}
 WIRE_SPEC_FIELDS = {"endpoints", "color", "gauge", "length_mm", "note"}
 WIRE_ATTR_FIELDS = ("color", "gauge", "length_mm", "note")
 
@@ -89,7 +90,8 @@ def validate_harness_structure(harness):
         raise ValueError("harness 必须是 JSON 对象")
     extra = set(harness) - HARNESS_FIELDS
     if extra:
-        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 views、wires 和 layouts")
+        raise ValueError(f"harness 含未知字段 {sorted(extra)}，仅允许 views、wires、layouts 和 mates")
+    mates = validate_mates(harness.get("mates", []), _port_key)
     layouts = harness.get("layouts", {})
     if not isinstance(layouts, dict):
         raise ValueError("harness.layouts 必须是以连接器为键的对象")
@@ -119,7 +121,7 @@ def validate_harness_structure(harness):
                 raise ValueError(f"harness.wires 存在重复的导线记录 {record['endpoints']}")
             seen.add(wk)
             wires.append(record)
-    return {"views": views, "wires": wires, "layouts": layouts}
+    return {"views": views, "wires": wires, "layouts": layouts, "mates": mates}
 
 
 def attach_harness(pins, links, harness):
@@ -130,6 +132,10 @@ def attach_harness(pins, links, harness):
         ports.setdefault((p["board"], p["ref"]), []).append(p)
     for port, layout in parsed["layouts"].items():
         check_binding(layout, port, ports.get(_port_key(port)))
+    for item in parsed["mates"]:
+        for port in item["ports"]:
+            if _port_key(port) not in ports:
+                raise ValueError(f"harness.mates 引用了未知连接器 {port!r}")
     for port_name in parsed["views"]:
         if _port_key(port_name) not in ports:
             raise ValueError(f"harness.views 引用了未知连接器 {port_name!r}")
@@ -141,6 +147,8 @@ def attach_harness(pins, links, harness):
             raise ValueError(f"harness.wires 引用了未在 wires 中声明的导线 {record['endpoints']}")
         bound.append({**record, "endpoints": [list(wire_map[wk][0]), list(wire_map[wk][1])]})
     result = {"views": dict(sorted(parsed["views"].items())), "wires": bound}
+    if parsed["mates"]:
+        result["mates"] = parsed["mates"]
     if parsed["layouts"]:
         result["layouts"] = dict(sorted(parsed["layouts"].items()))
     return result
@@ -151,6 +159,8 @@ def clean_harness(harness):
     if not harness:
         return None
     out = {}
+    if harness.get("mates"):
+        out["mates"] = harness["mates"]
     if harness.get("layouts"):
         out["layouts"] = dict(sorted(harness["layouts"].items()))
     if harness.get("views"):

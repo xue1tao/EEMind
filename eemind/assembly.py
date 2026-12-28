@@ -35,6 +35,17 @@ def _port_id(ep):
     return f"{ep[0]}/{ep[1]}"
 
 
+def _direct_ports(graph):
+    return {p for mate in graph.get("harness", {}).get("mates", []) for p in mate["ports"]}
+
+
+def _record(a, b, specs, direct_ports):
+    spec = specs.get(wire_key((a, b)), {})
+    if _port_id(a) in direct_ports or _port_id(b) in direct_ports:
+        return {"note": "直接对插 · 不裁线" + (" · " + spec["note"] if spec.get("note") else "")}
+    return spec
+
+
 def _ep_label(ep):
     return "/".join(ep)
 
@@ -78,8 +89,10 @@ def _pin_status(graph):
         group_ids = row.get("groups") or [row["group"]]
         status = row["status"]
         reasons = [f"{f['code']} {f['reason']}" for f in row["findings"] if f["level"] != "info"]
-        for gid in group_ids:
-            for ep in graph["groups"][gid - 1]:
+        affected = ([row["endpoints"]] if row.get("kind") == "mating" else
+                    [graph["groups"][gid - 1] for gid in group_ids])
+        for group in affected:
+            for ep in group:
                 k = tuple(ep)
                 prev = by_pin.get(k)
                 if prev is None or STATUS_RANK[status] > STATUS_RANK[prev["status"]]:
@@ -343,6 +356,8 @@ def render_assembly(graph, views_override=None):
         wire_num_by_ep[tuple(b)] = idx
 
     pairs = _connector_pairs(graph["wires"])
+    direct = _direct_ports(graph)
+    wire_specs = {wire_key(w): _record(*w, wire_specs, direct) for w in graph["wires"]}
     used_ports = []
     for pa, pb in (k for k, _ in pairs):
         for p in (pa, pb):
@@ -351,12 +366,12 @@ def render_assembly(graph, views_override=None):
 
     if summary["status"] == "error":
         banner_cls = "banner error"
-        banner_title = f"存在电气冲突（{summary['errors']} 项）· 禁止按此图直接装配"
-        banner_note = "以下线束图仅用于定位与排错，未通过电气审查，不能作为可上电装配依据。"
+        banner_title = f"存在审查冲突（{summary['errors']} 项）· 禁止按此图直接装配"
+        banner_note = "以下线束图仅用于定位与排错，不能作为可上电装配依据。"
     elif summary["status"] == "unknown":
         banner_cls = "banner unknown"
         banner_title = f"审查待确认（{summary['unknown']} 项）· 信息不足，装配前须补全声明"
-        banner_note = "部分端子缺少有效电气声明或存在命名不一致，请核实原理图与器件规格后再装配。"
+        banner_note = "请核实原理图、配接关系与器件规格后再装配。"
     else:
         banner_cls = "banner ok"
         banner_title = f"已实现规则未见冲突（{summary['no_conflict']} 项已核对）"
@@ -370,6 +385,12 @@ def render_assembly(graph, views_override=None):
 
     faces = _faces(graph, views)
     layouts = graph.get("harness", {}).get("layouts", {})
+    mate_html = ""
+    for mate in graph.get("harness", {}).get("mates", []):
+        pa, pb = map(escape, mate["ports"])
+        source = escape(mate.get("source", "未标注"))
+        mate_html += (f'<p><b>直接对插 · 不裁线</b>　{pa} ↔ {pb} · 以 {pa} 为准，'
+                      f'将 {pb} 的插接面左右镜像后顺时针转 {mate["rotation_deg"]}°。依据：{source}</p>')
     face_html = ""
     if faces:
         cards = []
@@ -387,7 +408,7 @@ def render_assembly(graph, views_override=None):
         pa, pb = pair_key
         diagrams_html.append(
             f'<div class="card pair-card"><div class="card-head"><strong>{escape(pa)} ↔ {escape(pb)}</strong>'
-            f'<span>{len(entries)} 根导线 · 左端 {VIEW_LABELS[views.get(pa, "front")]} · '
+            f'<span>{len(entries)} 条连接 · 左端 {VIEW_LABELS[views.get(pa, "front")]} · '
             f'右端 {VIEW_LABELS[views.get(pb, "front")]}</span></div>'
             f'<div class="svg-wrap">'
             + _pair_svg(pair_key, entries, pins_by_port, boards_by_id, wire_specs, pin_status, views, all_wire_peer, faces)
@@ -399,7 +420,7 @@ def render_assembly(graph, views_override=None):
     spec_groups = defaultdict(lambda: {"count": 0, "length_sum": 0.0, "length_known": 0})
     for idx, (a, b) in enumerate(graph["wires"], 1):
         pa, pb = pins_by_ep[tuple(a)], pins_by_ep[tuple(b)]
-        spec = wire_specs.get(wire_key((a, b)), {})
+        spec = wire_specs[wire_key((a, b))]
         st_info = pin_status.get(tuple(a), {"status": "unknown", "reasons": []})
         st = st_info["status"]
         color_code = spec.get("color", "")
@@ -538,11 +559,11 @@ footer{{margin-top:22px;color:#5d7086;font-size:12.5px}}
 <main>
 <header>
   <div><b>EEMind / ASSEMBLY</b><h1>多板线束装配图</h1></div>
-  <div class="meta">{len(graph['boards'])} 块板卡 · {len(used_ports)} 个在用连接器 · {len(graph['wires'])} 根跨板导线</div>
+  <div class="meta">{len(graph['boards'])} 块板卡 · {len(used_ports)} 个在用连接器 · {len(graph['wires'])} 条跨板连接</div>
 </header>
 <div class="{banner_cls}"><strong>{escape(banner_title)}</strong><div>{escape(banner_note)}</div>{issues_html}</div>
 <div class="note-box">装配边界说明：观察方向切换仅改变图示排布，不改变物理针号与接线；线色、线径、长度与备注仅作装配记录，不作为载流能力、耐压或器件额定值依据。</div>
-{face_html}
+{mate_html}{face_html}
 <h2>连接器装配示意</h2>
 {''.join(diagrams_html)}
 <h2>逐根接线与裁线清单</h2>
@@ -564,6 +585,7 @@ def assembly_csv_rows(graph, views_override=None):
     pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wire_specs = {wire_key(w["endpoints"]): w for w in (graph.get("harness") or {}).get("wires", [])}
     pin_status = _pin_status(graph)
+    direct = _direct_ports(graph)
     rows = [["线号", "端 A", "端 A 网络", "端 A 角色", "端 A 视角",
              "端 B", "端 B 网络", "端 B 角色", "端 B 视角",
              "线色", "线径", "长度(mm)", "备注", "审查状态", "审查说明"]]
@@ -573,7 +595,7 @@ def assembly_csv_rows(graph, views_override=None):
             rows[0].extend(f"端 {side} {field}" for field in ("行", "列", "X(mm)", "Y(mm)", "键位"))
     for idx, (a, b) in enumerate(graph["wires"], 1):
         pa, pb = pins_by_ep[tuple(a)], pins_by_ep[tuple(b)]
-        spec = wire_specs.get(wire_key((a, b)), {})
+        spec = _record(a, b, wire_specs, direct)
         st = pin_status.get(tuple(a), {"status": "unknown", "reasons": []})
         rows.append([
             f"W{idx:02d}",

@@ -44,7 +44,7 @@ def analyze(args):
         unknown = sum(r["status"] == "unknown" for r in graph["review"])
         if args.strict:
             if errors:
-                print(f"严格模式拒绝导出装配图：存在 {errors} 项电气冲突。")
+                print(f"严格模式拒绝导出装配图：存在 {errors} 项审查冲突。")
                 return 2
             if unknown or not graph["wires"] or not graph["review"]:
                 print(f"严格模式拒绝导出装配图：存在 {unknown} 项待确认或未声明跨板导线。")
@@ -90,7 +90,8 @@ def analyze(args):
     if not graph["wires"]:
         print("未声明跨板导线，无法完成跨板检查。")
     for row in graph["review"]:
-        prefix = (f"I2C({'+'.join(f'G{g:02}' for g in row['groups'])})"
+        prefix = (f"对插({row['rotation_deg']}°)" if row.get("kind") == "mating" else
+                  f"I2C({'+'.join(f'G{g:02}' for g in row['groups'])})"
                   if row.get("kind") == "i2c_bus" else f"G{row['group']:02}")
         for item in row["findings"]:
             print(f"{prefix} {item['code']} {item['reason']}")

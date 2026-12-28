@@ -51,11 +51,11 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
     results = graph.get("review", [])
     if results:
         counts = {k:sum(row["status"] == k for row in results) for k in states}
-        unit = "项" if any(row.get("kind") == "i2c_bus" for row in results) else "组"
+        unit = "项" if any(row.get("kind") for row in results) else "组"
         blocks.append(" ".join(f'<strong class="{k}">{v}　{counts[k]} {unit}</strong>'
                                for k,v in states.items()))
         if not graph["wires"]:
-            blocks.append("<p>未声明跨板导线，以下仅有板内检查结果。</p>")
+            blocks.append("<p>未声明跨板导线，无法完成跨板电气审查。</p>")
         blocks.append("<p>按已接线端子和显式声明的设备核对。未见冲突仅限已实现规则，不代表整机可以上电。"
                       "点击组号查看组内全部针脚。</p>")
         rows = []
@@ -63,7 +63,10 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
             status = row["status"]
             badge = f'<strong class="{status}">{states[status]}</strong>'
             why = "<br>".join(text(f["code"]+"　"+f["reason"]) for f in row["findings"])
-            if row.get("kind") == "i2c_bus":
+            if row.get("kind") == "mating":
+                ends = "直接对插 " + " ↔ ".join(map(text, row["ports"]))
+                rows.append((f"镜像后 {row['rotation_deg']}°", badge, ends, why))
+            elif row.get("kind") == "i2c_bus":
                 ref_links = " / ".join(f'<a href="#g{g}">G{g:02}</a>' for g in row["groups"])
                 ends = "I2C 总线：" + "、".join(text(d) for d in row["devices"])
                 rows.append((ref_links, badge, ends, why or "已核对声明"))
@@ -71,6 +74,14 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
                 ends = "<br>".join(terminal(e)+"　"+text(pins[tuple(e)]["net"]) for e in row["endpoints"])
                 rows.append((link(row["endpoints"][0]), badge, ends, why or "已核对声明"))
         blocks.append(panel("跨板检查", ["组号","结果","线束端点与网络","依据或待办"], rows))
+        for row in results:
+            if row.get("kind") != "mating" or not row["mapping"]:
+                continue
+            blocks.append(panel("直接对插 · " + " ↔ ".join(map(text, row["ports"])),
+                                ["A 面格位", "A 端", "B 端应接", "清单声明"],
+                                [(m["slot"], terminal(m["left"]), terminal(m["expected"]),
+                                  terminal(m["declared"]) if m["declared"] else "未声明")
+                                 for m in row["mapping"]]))
     else:
         blocks.append("<p>本报告没有跨板检查结果。</p>")
     rows = [(text(b["id"]), text(b["project"]), text(", ".join(b.get("pages") or [])),

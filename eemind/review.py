@@ -3,6 +3,7 @@ from .i2c import review_i2c_devices
 from .digital import spi_ports, review_spi, review_gpio
 from .power import review_power
 from .levels import review_levels
+from .mating import review_mates
 from .resistors import can_profiles, review_can, review_pullups
 
 
@@ -99,4 +100,5 @@ def review(graph):
         if levels:
             rows[-1]["levels"] = levels
     rows.extend(review_i2c_devices(graph, rows))
+    rows.extend(review_mates(graph))
     return rows

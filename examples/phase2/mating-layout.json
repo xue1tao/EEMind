@@ -1,0 +1,220 @@
+{
+  "boards": [
+    {
+      "id": "main",
+      "project": "Demo-Pin"
+    },
+    {
+      "id": "comm",
+      "project": "Demo-Socket"
+    }
+  ],
+  "wires": [
+    [
+      [
+        "main",
+        "J1",
+        "1"
+      ],
+      [
+        "comm",
+        "J1",
+        "1"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "2"
+      ],
+      [
+        "comm",
+        "J1",
+        "3"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "3"
+      ],
+      [
+        "comm",
+        "J1",
+        "2"
+      ]
+    ],
+    [
+      [
+        "main",
+        "J1",
+        "4"
+      ],
+      [
+        "comm",
+        "J1",
+        "4"
+      ]
+    ]
+  ],
+  "declarations": [
+    {
+      "endpoint": [
+        "main",
+        "J1",
+        "1"
+      ],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "Demo pin"
+    },
+    {
+      "endpoint": [
+        "main",
+        "J1",
+        "2"
+      ],
+      "net": "UART_RX",
+      "protocol": "UART",
+      "signal": "RX",
+      "source": "Demo pin"
+    },
+    {
+      "endpoint": [
+        "main",
+        "J1",
+        "3"
+      ],
+      "net": "UART_TX",
+      "protocol": "UART",
+      "signal": "TX",
+      "source": "Demo pin"
+    },
+    {
+      "endpoint": [
+        "main",
+        "J1",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SOURCE",
+      "source": "Demo pin",
+      "range_v": [
+        3.2,
+        3.4
+      ]
+    },
+    {
+      "endpoint": [
+        "comm",
+        "J1",
+        "1"
+      ],
+      "net": "GND",
+      "protocol": "POWER",
+      "signal": "GND",
+      "source": "Demo socket"
+    },
+    {
+      "endpoint": [
+        "comm",
+        "J1",
+        "2"
+      ],
+      "net": "UART_RX",
+      "protocol": "UART",
+      "signal": "RX",
+      "source": "Demo socket"
+    },
+    {
+      "endpoint": [
+        "comm",
+        "J1",
+        "3"
+      ],
+      "net": "UART_TX",
+      "protocol": "UART",
+      "signal": "TX",
+      "source": "Demo socket"
+    },
+    {
+      "endpoint": [
+        "comm",
+        "J1",
+        "4"
+      ],
+      "net": "VCC_3V3",
+      "protocol": "POWER",
+      "signal": "SINK",
+      "source": "Demo socket",
+      "range_v": [
+        3,
+        3.6
+      ]
+    }
+  ],
+  "harness": {
+    "layouts": {
+      "main/J1": {
+        "grid": [
+          [
+            "1",
+            "2"
+          ],
+          [
+            "3",
+            "4"
+          ]
+        ],
+        "pitch_mm": [
+          2,
+          2.54
+        ],
+        "key_edge": "top",
+        "source": "Demo pin",
+        "footprint": "DEMO-2X2-PIN"
+      },
+      "comm/J1": {
+        "grid": [
+          [
+            "1",
+            "3"
+          ],
+          [
+            "2",
+            "4"
+          ]
+        ],
+        "pitch_mm": [
+          2,
+          2.54
+        ],
+        "key_edge": "top",
+        "source": "Demo socket",
+        "footprint": "DEMO-2X2-SOCKET"
+      }
+    },
+    "mates": [
+      {
+        "ports": [
+          "main/J1",
+          "comm/J1"
+        ],
+        "rotation_deg": 0,
+        "contacts": [
+          "pin",
+          "socket"
+        ],
+        "families": [
+          "DEMO-22",
+          "DEMO-22"
+        ],
+        "source": "Demo fixture"
+      }
+    ]
+  }
+}

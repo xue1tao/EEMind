@@ -139,7 +139,7 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
         return stop("unknown", "候选存在待确认项，不能确定唯一最优映射", issues=pending)
     if best is None:
         if rejected:
-            return stop("unsatisfiable", "所有完整配对均存在电气冲突", issues=rejected)
+            return stop("unsatisfiable", "所有完整配对均存在审查冲突", issues=rejected)
         return stop("unsatisfiable", "兼容端子不足，无法一一配对",
                     candidates=[{"left": list(a), "right": [list(b) for b in choices[a]]} for a in left])
     if tied:
