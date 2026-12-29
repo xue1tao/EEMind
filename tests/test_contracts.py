@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from eemind.contracts import attach, read_json
+from eemind.contracts import attach, parse_json, read_json
 from eemind.interfaces import annotate
 
 
@@ -12,6 +12,12 @@ class ContractTests(unittest.TestCase):
         annotate([self.pin])
         self.fact = dict(endpoint=["a", "J1", "1"], net="VCC_5V", protocol="POWER",
                          signal="SOURCE", source="fixture spec", range_v=[4.8, 5.2])
+
+    def test_json_number_overflow_and_underflow(self):
+        for raw in ("1e309", "-1e500", "1e-999", "-1.0e-400"):
+            with self.assertRaisesRegex(ValueError, "Invalid JSON number"):
+                parse_json(raw)
+        self.assertEqual(parse_json("[0e999,0.0e-999,1.5e-3]"), [0, 0, .0015])
 
     def test_source_and_bounds(self):
         attach([self.pin], [self.fact])

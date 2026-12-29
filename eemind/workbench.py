@@ -87,6 +87,21 @@ def _input(text, name):
     return data
 
 
+def _optional_json(request, key, expected, label):
+    if key not in request:
+        return None
+    value = request[key]
+    if isinstance(value, str):
+        try:
+            value = parse_json(value)
+        except ValueError as exc:
+            raise ValueError(f"{label}格式有误 · {exc}") from exc
+    if not isinstance(value, expected):
+        kind = "对象" if expected is dict else "数组"
+        raise ValueError(f"{label}必须是 JSON {kind}")
+    return value
+
+
 def _example(name):
     if name not in [c[0] for c in CASES]:
         raise ValueError("未知示例")
@@ -446,7 +461,7 @@ class Workbench:
         graph = build(base.spec, base.snapshots) if hardware else None
         report, candidate = preview(request.get("ioc"), request.get("locks", []), graph=graph,
                                     snapshots=base.snapshots if hardware else None,
-                                    controller=request.get("controller"), targets=request.get("targets"))
+                                    controller=request.get("controller"), targets=_optional_json(request, "targets", dict, "目标配置"))
         if action == "preview":
             return {"muxrepair": report}
         folder = base.directory / datetime.now().strftime("muxrepair-%Y%m%d-%H%M%S-%f")
@@ -463,7 +478,7 @@ class Workbench:
         else:
             graph = build(base.spec, base.snapshots)
             result = analyze_ioc(request.get("ioc"), graph, base.snapshots, request.get("controller"),
-                                 request.get("targets"))
+                                 _optional_json(request, "targets", dict, "目标配置"))
         if request.get("export") is True:
             folder = base.directory / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
             export_cubemx(folder, result)
@@ -497,7 +512,7 @@ class Workbench:
     def datasheet(self, request):
         """Run P8.2 datasheet extraction, accept/reject preview, save copy, or export."""
         base = self._analysis_session(request)
-        extra_docs = request.get("datasheets")
+        extra_docs = _optional_json(request, "datasheets", list, "资料摘录")
         decisions = request.get("decisions") or {}
         action = request.get("action", "preview")
         spec = dict(base.spec)

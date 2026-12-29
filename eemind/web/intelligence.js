@@ -177,7 +177,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       try {
         const response = await api('cubemx', {
           id: active().id, ioc: cubeText, matrix_only: matrixOnly, controller: mcu.value.trim() || undefined,
-          targets: !matrixOnly && targets.value.trim() ? JSON.parse(targets.value) : undefined, export: doExport
+          targets: !matrixOnly && targets.value.trim() ? targets.value : undefined, export: doExport
         });
         if (!result.isConnected || revision !== token) return;
         const report = response.cubemx;
@@ -235,7 +235,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           id: active().id, ioc: cubeText, hardware,
           locks: locks.value.split(/[\s,，、]+/).filter(Boolean),
           controller: hardware ? mcu.value.trim() || undefined : undefined,
-          targets: hardware && targets.value.trim() ? JSON.parse(targets.value) : undefined,
+          targets: hardware && targets.value.trim() ? targets.value : undefined,
           action: previewId ? 'apply' : 'preview', confirmed: Boolean(previewId), preview_id: previewId
         });
         if (!result.isConnected || token !== revision) return;
@@ -533,7 +533,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <div class="barActions"><button id="p8DsParse">重新提取核查</button></div>
         </div>
         <div class="p8Pad p8Field">
-          <textarea id="p8DsJson" rows="5" placeholder='[{"part_number":"AMS1117-3.3","package":"SOT-223","doc_version":"Rev.2024","parameters":[...]}]' spellcheck="false">${esc(dsCustomDocs ? JSON.stringify(dsCustomDocs, null, 2) : '')}</textarea>
+          <textarea id="p8DsJson" rows="5" placeholder='[{"part_number":"AMS1117-3.3","package":"SOT-223","doc_version":"Rev.2024","parameters":[...]}]' spellcheck="false">${esc(dsCustomDocs ?? '')}</textarea>
         </div>
       </div>
     `;
@@ -552,7 +552,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       const txt = $('p8DsJson').value.trim();
       try {
         dsExport = null;
-        dsCustomDocs = txt ? JSON.parse(txt) : null;
+        dsCustomDocs = txt || null;
         dsDecisions = {};
         await loadDatasheets(false);
         say('已重新解析器件资料摘录');

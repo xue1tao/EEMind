@@ -272,6 +272,10 @@ async function run() {
     await click('[data-p8-tab="cubemx"]');
     await el('#cubeText').fill(remap);
     await el('#cubeScope').selectOption('hardware');
+    await el('#cubeTargets').fill('{"PB6":[],"PB6":["comm","J1","2"]}');
+    await click('#cubeRepair');
+    await el('#cubeResult:has-text("Duplicate JSON key PB6")').waitFor();
+    assert.equal(await el('#cubeApply').count(),0);
     await el('#cubeTargets').fill('{"PB6":["comm","J1","2"]}');
     await click('#cubeRepair');
     await el('#cubeEndpoints:has-text("PA9 → comm/J1/2")').waitFor();

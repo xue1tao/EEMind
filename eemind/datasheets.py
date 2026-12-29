@@ -191,6 +191,13 @@ def validate_datasheets_spec(items):
             raise ValueError(f"datasheets[{idx}].parameters 必须是列表")
         if "pins" in item and item["pins"] is not None and not isinstance(item["pins"], dict):
             raise ValueError(f"datasheets[{idx}].pins 必须是对象")
+        if any(not isinstance(p, dict) for p in item.get("parameters") or []):
+            raise ValueError(f"datasheets[{idx}].parameters 每项必须是对象")
+        if any(not isinstance(p, dict) for p in (item.get("pins") or {}).values()):
+            raise ValueError(f"datasheets[{idx}].pins 每个引脚都需要对象")
+        if "raw_lines" in item and (not isinstance(item["raw_lines"], list)
+                                    or not all(isinstance(line, str) for line in item["raw_lines"])):
+            raise ValueError(f"datasheets[{idx}].raw_lines 必须是字符串数组")
         cleaned.append(entry)
     return cleaned
 

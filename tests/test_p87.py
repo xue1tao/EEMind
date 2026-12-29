@@ -111,6 +111,19 @@ class ReliabilityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, candidate["id"]):
                 self.work.datasheet(dict(request, action="apply", decisions={candidate["id"]: "accept"}))
 
+    def test_strict_json_on_interactive_inputs(self):
+        doc = self.spec["datasheets"][0]
+        good = self.work.datasheet(dict(id=self.session, datasheets=json.dumps([doc])))
+        self.assertEqual(good, self.work.datasheet(dict(id=self.session, datasheets=[doc])))
+        for bad in ('[{"part_number":"a","part_number":"b"}]', "null", "{}", [{"part_number":"x","pins":{"1":0}}],
+                    [{"part_number":"x","parameters":[None]}], [{"part_number":"x","raw_lines":"bad"}]):
+            with self.assertRaises(ValueError):
+                self.work.datasheet(dict(id=self.session, datasheets=bad))
+        for route in (self.work.cubemx, self.work.muxrepair):
+            for text in ('{"PA9":[],"PA9":[]}', 'null', '[1]', '{} garbage'):
+                with self.assertRaisesRegex(ValueError, "目标配置"):
+                    route(dict(id=self.session, hardware=True, targets=text, ioc="bad"))
+
     def test_custom_document_is_used_for_preview_apply_and_compact_reimport(self):
         doc = dict(self.spec["datasheets"][0], doc_id="UPDATED")
         request = dict(id=self.session, datasheets=[doc])

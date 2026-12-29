@@ -33,7 +33,14 @@ def parse_json(text):
     def invalid_number(value):
         raise ValueError(f"Invalid JSON number {value}")
 
-    return json.loads(text.lstrip("\ufeff"), object_pairs_hook=_unique, parse_constant=invalid_number)
+    def finite_float(token):
+        number = float(token)
+        if not isfinite(number) or (number == 0 and any(c in "123456789" for c in token.lower().split("e")[0])):
+            invalid_number(token)
+        return number
+
+    return json.loads(text.lstrip("\ufeff"), object_pairs_hook=_unique, parse_constant=invalid_number,
+                      parse_float=finite_float)
 
 
 def read_json(path):

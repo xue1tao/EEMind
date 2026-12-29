@@ -44,6 +44,8 @@ def cubemx_cli(args):
         snapshots = read_json(args.snapshots or args.system.with_name(default))
         graph = build(spec, snapshots)
     targets = read_json(args.targets) if args.targets else None
+    if args.targets and not isinstance(targets, dict):
+        raise ValueError("目标配置必须是 JSON 对象")
     if args.repair_mux:
         from .muxrepair import preview, export_repair
         report, candidate = preview(text, args.lock_pin, graph=graph, snapshots=snapshots,
