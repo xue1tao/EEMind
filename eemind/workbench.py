@@ -64,6 +64,7 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
+         "muxrepair.json", "muxrepair.html", "repaired.ioc",
          "cubemx.json", "cubemx.csv", "cubemx.html", "pinmap.json",
          "pincheck.json", "pincheck.csv", "pincheck.html",
          "recognition.json", "recognition.csv", "recognition.html",
@@ -432,6 +433,26 @@ class Workbench:
             report = export_test_package(folder, graph, records)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), testplan=report)
         return {"testplan": evaluate_test_plan(graph, records)}
+
+    def muxrepair(self, request):
+        from .muxrepair import preview, export_repair
+        base = self._get(request.get("id"))
+        action = request.get("action", "preview")
+        if action not in ("preview", "apply"):
+            raise ValueError("未知复用修复操作")
+        hardware = request.get("hardware", False)
+        if type(hardware) is not bool:
+            raise ValueError("hardware 必须为 JSON 布尔值")
+        graph = build(base.spec, base.snapshots) if hardware else None
+        report, candidate = preview(request.get("ioc"), request.get("locks", []), graph=graph,
+                                    snapshots=base.snapshots if hardware else None,
+                                    controller=request.get("controller"), targets=request.get("targets"))
+        if action == "preview":
+            return {"muxrepair": report}
+        folder = base.directory / datetime.now().strftime("muxrepair-%Y%m%d-%H%M%S-%f")
+        saved = export_repair(folder, report, candidate, apply=True,
+                              confirmed=request.get("confirmed"), preview_id=request.get("preview_id"))
+        return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), muxrepair=saved)
 
     def cubemx(self, request):
         from .cubemx import analyze_ioc, export_cubemx

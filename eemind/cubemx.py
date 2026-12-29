@@ -274,7 +274,7 @@ def read_ioc(path):
         path = files[0]
     if path.suffix.lower() != ".ioc":
         raise ValueError("请选择 .ioc 文件或工程目录")
-    return path.read_text(encoding="utf-8-sig")
+    return path.read_bytes().decode("utf-8")
 
 
 def export_cubemx(folder, report):

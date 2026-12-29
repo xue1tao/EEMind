@@ -44,6 +44,18 @@ def cubemx_cli(args):
         snapshots = read_json(args.snapshots or args.system.with_name(default))
         graph = build(spec, snapshots)
     targets = read_json(args.targets) if args.targets else None
+    if args.repair_mux:
+        from .muxrepair import preview, export_repair
+        report, candidate = preview(text, args.lock_pin, graph=graph, snapshots=snapshots,
+                                    controller=args.controller, targets=targets)
+        folder = output_root() / datetime.now().strftime("muxrepair-%Y%m%d-%H%M%S-%f")
+        export_repair(folder, report, candidate, apply=args.apply, confirmed=args.confirm,
+                      preview_id=args.preview_id)
+        print("STM32:", report["status"], report["reason"], (folder / "muxrepair.html").resolve())
+        if report.get("preview_id"):
+            print("Preview ID:", report["preview_id"])
+        codes = {"ready": 0, "unchanged": 0, "blocked": 2, "unknown": 3}
+        return codes[report["status"]] if args.strict else 0
     report = analyze_ioc(text, graph, snapshots, args.controller, targets, matrix_only=args.matrix_only)
     folder = output_root() / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
     export_cubemx(folder, report)
@@ -471,12 +483,24 @@ def main():
     parser.add_argument("--config", type=Path)
     parser.add_argument("--pinmap", type=Path, help="Pincheck role and endpoint bindings JSON")
     parser.add_argument("--firmware", type=Path, help="Override pinmap constants with a UTF-8 declarations file")
+    parser.add_argument("--repair-mux", action="store_true", help="Preview STM32 pin reassignment")
+    parser.add_argument("--lock-pin", action="append", default=[], help="Reserve a pin for --repair-mux")
+    parser.add_argument("--preview-id", help="Confirm a specific STM32 reassignment preview")
     parser.add_argument("--matrix-only", action="store_true", help="Check STM32 package and alternate functions without board data")
     parser.add_argument("--ioc", type=Path, help="STM32CubeMX file or project directory")
     parser.add_argument("--controller", help="CubeMX board ID / MCU reference")
     parser.add_argument("--targets", type=Path, help="CubeMX explicit pin-to-endpoint JSON")
     args = parser.parse_args()
+    if args.repair_mux and args.mode != "cubemx":
+        parser.error("--repair-mux requires cubemx")
+    if not args.repair_mux and (args.lock_pin or args.preview_id):
+        parser.error("--lock-pin and --preview-id require --repair-mux")
     if args.mode == "cubemx":
+        if args.repair_mux and args.matrix_only:
+            parser.error("--repair-mux already checks the matrix")
+        if (args.apply or args.confirm or args.preview_id) and not (
+                args.repair_mux and args.apply and args.confirm and args.preview_id):
+            parser.error("Use --repair-mux --apply --confirm --preview-id ID together")
         if not args.ioc or args.from_eda or args.netlist or args.project or args.connector or args.constraints:
             parser.error("cubemx requires --ioc and uses offline snapshots")
         if args.matrix_only and (args.system or args.snapshots or args.controller or args.targets):

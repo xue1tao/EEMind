@@ -1,10 +1,16 @@
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from eemind.contracts import read_json
 from eemind.cubemx import analyze_ioc, parse_ioc
 from eemind.muxrepair import preview
 from eemind.topology import build
+from eemind.workbench import Workbench
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "examples/p8"
@@ -86,3 +92,46 @@ class ReassignTests(unittest.TestCase):
         result, candidate = preview(source, ["PA5"])
         self.assertEqual(result["status"], "blocked")
         self.assertIsNone(candidate)
+
+    def test_cli_preview_confirm_and_input_immutability(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "测试.ioc"
+            original = self.text.replace("\n", "\r\n").encode("utf8")
+            source.write_bytes(original)
+            args = [sys.executable, "-X", "utf8", "-m", "eemind", "cubemx", "--repair-mux",
+                    "--strict", "--ioc", source]
+            def run(*extra):
+                return subprocess.run([*args, *extra], cwd=ROOT, capture_output=True,
+                                      env=dict(os.environ, EEMIND_OUTPUT_DIR=str(root / "out")))
+            self.assertEqual(run().returncode, 0)
+            folder, = (root / "out").iterdir()
+            self.assertFalse((folder / "repaired.ioc").exists())
+            pid = read_json(folder / "muxrepair.json")["preview_id"]
+            self.assertNotEqual(run("--apply", "--preview-id", pid).returncode, 0)
+            apply = ["--apply", "--confirm", "--preview-id", pid]
+            self.assertNotEqual(run(*apply, "--lock-pin", "PB6").returncode, 0)
+            self.assertEqual(len(list((root / "out").iterdir())), 1)
+            self.assertEqual(run(*apply).returncode, 0)
+            copy, = (root / "out").glob("*/repaired.ioc")
+            self.assertEqual(source.read_bytes(), original)
+            self.assertIn(b"PA9.Signal=USART1_TX\r\n", copy.read_bytes())
+            self.assertEqual(run("--lock-pin", "PA10", "--lock-pin", "PB6").returncode, 2)
+
+    def test_workbench_rejects_changed_inputs_and_nonboolean_confirmation(self):
+        with TemporaryDirectory() as tmp:
+            work = Workbench(None, Path(tmp))
+            sid = work.review(dict(source="offline", system=(DATA / "p8-normal.json").read_text(encoding="utf8"),
+                                   snapshots=(DATA / "p8-boards.json").read_text(encoding="utf8")))["id"]
+            req = dict(id=sid, ioc=self.text, hardware=True)
+            result = work.muxrepair(req)["muxrepair"]
+            apply = dict(req, action="apply", preview_id=result["preview_id"], confirmed=True)
+            for override in (dict(confirmed="false"), dict(ioc=self.text + "# change"),
+                             dict(hardware=False), dict(locks=["PB6"])):
+                with self.assertRaises(ValueError):
+                    work.muxrepair(dict(apply, **override))
+            self.assertEqual(list(Path(tmp).rglob("*.ioc")), [])
+            saved = work.muxrepair(apply)
+            copy = work.artifact(saved["id"], "repaired.ioc")
+            self.assertEqual(preview(copy.read_text())[0]["status"], "unchanged")
+            self.assertTrue(read_json(work.artifact(saved["id"], "muxrepair.json"))["applied"])

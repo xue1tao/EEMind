@@ -2,11 +2,15 @@
 from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import json
 import re
 
 from .cubemx import PORT, analyze_ioc, parse_ioc
 from .stm32 import audit_matrix
+from .solution import _json
 
 MOVABLE = re.compile(r"(?:USART|UART|LPUART|SPI|I2C|TIM|CAN|FDCAN|ADC)\d*_\w+")
 RESERVED = {"PA13", "PA14"}
@@ -246,3 +250,60 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
     body = json.dumps([report, graph, snapshots, controller, targets], sort_keys=True, ensure_ascii=False)
     report["preview_id"] = sha256(body.encode()).hexdigest()
     return report, candidate
+
+def export_repair(folder, report, candidate, *, apply=False, confirmed=False, preview_id=None):
+    """Publish a complete report directory only after validating the requested copy."""
+    if type(apply) is not bool or type(confirmed) is not bool:
+        raise ValueError("应用及确认必须为 JSON 布尔值")
+    if apply:
+        if not confirmed or not candidate or report["status"] != "ready":
+            raise ValueError("需要可应用的预览和明确确认")
+        if not preview_id or preview_id != report.get("preview_id"):
+            raise ValueError("预览已过期，请重新生成")
+        if sha256(candidate.encode()).hexdigest() != report["output_sha256"]:
+            raise ValueError("副本与预览不一致")
+    if folder.exists():
+        raise FileExistsError(folder)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    record = dict(report, applied=apply)
+    with TemporaryDirectory(dir=folder.parent) as temp:
+        stage = Path(temp) / "report"
+        stage.mkdir()
+        if apply:
+            path = stage / "repaired.ioc"
+            path.write_bytes(candidate.encode("utf8"))
+            saved = path.read_bytes()
+            if sha256(saved).hexdigest() != record["output_sha256"]:
+                raise OSError("副本校验失败")
+            verified = audit_matrix(parse_ioc(saved.decode("utf8")))
+            if verified["status"] != "ok" or verified["counts"] != record["after"]:
+                raise ValueError("副本重导入失败")
+        _json(stage / "muxrepair.json", record)
+        rows = []
+        for change in record["changes"]:
+            columns = [change["signal"], change["previous"], change["proposed"], change["pad"],
+                       change["old_af"] or "—", change["new_af"] or "—", "、".join(change["options"])]
+            rows.append("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in columns) + "</tr>")
+        scope = "网表与接线" if record["scope"] == "hardware" else "芯片矩阵"
+        title = "修复副本" if apply else "修复预览"
+        link = '<a href="repaired.ioc" download>下载副本</a>' if apply else ""
+        page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>STM32 · {title}</title>
+<style>
+body{{font:16px/1.6 system-ui;background:#f1f5fa;color:#16304d;margin:5vw;overflow-wrap:anywhere}}
+header{{background:#112741;color:white;border-radius:16px;padding:18px}}h1{{font-size:24px}}
+a{{color:#64efcf}}div{{overflow:auto}}table{{background:white;border-collapse:collapse;width:100%}}
+td,th{{padding:12px;text-align:left;border-bottom:1px solid #cddce9;min-width:5em}}
+</style><header><h1>STM32 · {title}</h1><p>{escape(record["model"])}　{scope}　{escape(record["reason"])}</p>
+<a href="muxrepair.json">审查数据</a>　{link}</header>
+<p>锁定引脚　{escape("、".join(record["locked"]) or "无")}　移动 {record.get("moved", 0)} 个引脚</p>
+<div><table><tr><th>信号</th><th>原引脚</th><th>新引脚</th><th>封装脚号</th>
+<th>原 AF</th><th>新 AF</th><th>复用选项</th></tr>{''.join(rows)}</table></div>
+<p>预览编号　{escape(record.get("preview_id", "—"))}</p>
+<p>移动引脚后请核对实际连接，并在 CubeMX 中重新打开副本检查配置。</p></html>"""
+        html = stage / "muxrepair.html"
+        html.write_text(page, encoding="utf8")
+        if html.read_text(encoding="utf8") != page:
+            raise OSError("修复报告回读失败")
+        stage.rename(folder)
+    return record

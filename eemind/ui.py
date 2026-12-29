@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                 raw = path.read_bytes()
             except (ValueError, OSError):
                 return self.respond(404, {"error": "结果已过期或文件不存在"})
-            mime = {".csv": "text/csv", ".json": "application/json", ".html": "text/html"}[path.suffix]
+            mime = {".csv": "text/csv", ".json": "application/json", ".html": "text/html", ".ioc": "text/plain"}[path.suffix]
             return self.respond(200, raw, mime, None if path.suffix == ".html" else filename)
         self.respond(404, {"error": "未知资源"})
 
@@ -107,6 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/drawing": self.server.workspace.drawing,
                   "/api/manufacture": self.server.workspace.manufacture,
                   "/api/testplan": self.server.workspace.testplan,
+                  "/api/muxrepair": self.server.workspace.muxrepair,
                   "/api/cubemx": self.server.workspace.cubemx,
                   "/api/pincheck": self.server.workspace.pincheck,
                   "/api/recognize": self.server.workspace.recognize,
