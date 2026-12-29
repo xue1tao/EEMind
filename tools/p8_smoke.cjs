@@ -142,6 +142,27 @@ async function run() {
     await click('[data-p8-tab="datasheets"]');
     await el('#p8Body:has-text("MP1584EN")').waitFor();
     assert.match(await el('#p8Body').innerText(), /绝对最大额定值/);
+    // A draft invalidates prior decisions and downloads, including after leaving the tab.
+    await click('[data-ds-id="DS-001"][data-ds-act="accept"]');
+    await el('#p8DsApply:enabled').waitFor();
+    await click('#p8DsExport');
+    await el('.p8Downloads a[href$="/datasheet_extract.csv"]').waitFor();
+    const badDoc = '[{"part_number":"A","part_number":"B"}]';
+    await el('#p8DsJson').fill(badDoc);
+    assert.ok(await el('#p8DsApply').isDisabled());
+    assert.ok(await el('#p8DsExport').isDisabled());
+    assert.equal(await el('.p8Downloads').count(),0);
+    await click('#p8DsParse');
+    await el('#dsDraftStatus:has-text("Duplicate JSON key")').waitFor();
+    await click('[data-p8-tab="cubemx"]');
+    await click('[data-p8-tab="datasheets"]');
+    await el('#p8DsJson').waitFor();
+    assert.equal(await el('#p8DsJson').inputValue(),badDoc);
+    assert.ok(await el('#p8DsApply').isDisabled());
+    await el('#p8DsJson').fill('');
+    await click('#p8DsParse');
+    await el('#p8DsExport:enabled').waitFor();
+    assert.ok(await el('#p8DsApply').isDisabled());
     // First attempt to accept DS-002 (abs max) -> blocked error banner!
     await click('[data-ds-id="DS-002"][data-ds-act="accept"]');
     await el('#p8Body:has-text("拦截写入")').waitFor();
@@ -291,7 +312,7 @@ async function run() {
     await el('#cubeTargets').fill('{}');
     assert.equal(await el('#cubeVerify').count(),0);
     assert.deepEqual(errors, []);
-    console.log('PASS: target tampering and hardware replay, CubeMX reassignment, import and mapping, P9.3 pincheck, P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
+    console.log('PASS: datasheet draft invalidation, target tampering and hardware replay, CubeMX reassignment, import and mapping, P9.3 pincheck, P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
   } catch (e) {
     console.error(errors);
     await shot('p8-failed');

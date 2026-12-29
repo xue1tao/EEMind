@@ -124,6 +124,18 @@ class ReliabilityTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "目标配置"):
                     route(dict(id=self.session, hardware=True, targets=text, ioc="bad"))
 
+    def test_invalid_or_unwritable_decisions_cannot_publish(self):
+        before = set(self.folder.rglob("*"))
+        req = dict(id=self.session, action="apply")
+        for decisions in ([], {"DS-9999": "accept"}):
+            with self.assertRaises(ValueError):
+                self.work.datasheet(dict(req, decisions=decisions))
+        doc = deepcopy(self.spec["datasheets"][0])
+        doc["parameters"][0].update(target_field="power_mw", unit="mW")
+        with self.assertRaisesRegex(ValueError, "不支持字段"):
+            self.work.datasheet(dict(req, decisions={"DS-001":"accept"}, datasheets=[doc]))
+        self.assertEqual(set(self.folder.rglob("*")), before)
+
     def test_custom_document_is_used_for_preview_apply_and_compact_reimport(self):
         doc = dict(self.spec["datasheets"][0], doc_id="UPDATED")
         request = dict(id=self.session, datasheets=[doc])

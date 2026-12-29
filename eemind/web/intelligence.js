@@ -7,6 +7,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
   const host = $('intelligence');
   let tab = 'recognize';
   let recData = null, recExport = null;
+  let dsDraft = null, dsRevision = 0;
   let dsData = null, dsExport = null, dsDecisions = {}, dsCustomDocs = null;
   let ptData = null, ptExport = null, ptDraft = null;
   let diagData = null, diagExport = null;
@@ -26,7 +27,8 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
 
   function resetCopy() {
     invalidateReports();
-    ptDraft = dsCustomDocs = null;
+    ptDraft = dsDraft = dsCustomDocs = null;
+    dsRevision++;
     powerEdited = false;
     dsDecisions = {};
     repExtraLocked.clear();
@@ -459,10 +461,18 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
   }
 
   // ==================== P8.2 Datasheets & Electrical Attributes ====================
-  async function loadDatasheets(doExport) {
+  async function loadDatasheets(doExport, parseDraft = false) {
+    const token = ++dsRevision;
+    const body = $('p8Body');
+    const docs = parseDraft ? (dsDraft?.trim() || null) : dsCustomDocs;
     const req = {id: active().id, decisions: dsDecisions, export: doExport};
-    if (dsCustomDocs !== null) req.datasheets = dsCustomDocs;
+    if (docs !== null) req.datasheets = docs;
     const res = await api('datasheet', req);
+    if (!body.isConnected || token !== dsRevision) return;
+    if (parseDraft) {
+      dsCustomDocs = docs;
+      dsDraft = null;
+    }
     dsData = res.datasheet;
     if (doExport) dsExport = res;
     renderDatasheets();
@@ -472,7 +482,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     const r = dsData;
     const c = r.counts;
     const nCls = r.overall_status === 'verified' ? 'ok' : r.overall_status === 'conflict' ? 'err' : 'warn';
-    const acceptedCount = Object.values(dsDecisions).filter(v => v === 'accept').length;
+    const acceptedCount = r.decision_errors.length ? 0 : c.accepted;
 
     const candRows = r.candidates.map(item => {
       const dec = dsDecisions[item.id] || item.decision || 'pending';
@@ -533,15 +543,30 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <div class="barActions"><button id="p8DsParse">重新提取核查</button></div>
         </div>
         <div class="p8Pad p8Field">
-          <textarea id="p8DsJson" rows="5" placeholder='[{"part_number":"AMS1117-3.3","package":"SOT-223","doc_version":"Rev.2024","parameters":[...]}]' spellcheck="false">${esc(dsCustomDocs ?? '')}</textarea>
+          <div id="dsDraftStatus" role="status" hidden></div>
+          <textarea id="p8DsJson" rows="5" placeholder='[{"part_number":"AMS1117-3.3","package":"SOT-223","doc_version":"Rev.2024","parameters":[...]}]' spellcheck="false">${esc(dsDraft ?? dsCustomDocs ?? '')}</textarea>
         </div>
       </div>
     `;
 
+    const draft = $('p8DsJson'), status = $('dsDraftStatus');
+    function invalidateDraft() {
+      dsRevision++;
+      dsDraft = draft.value;
+      dsDecisions = {};
+      dsExport = null;
+      $('p8Body').querySelectorAll('[data-ds-id], #p8DsApply, #p8DsExport').forEach(btn => btn.disabled = true);
+      $('p8Body').querySelector('.p8Downloads')?.remove();
+      status.hidden = false;
+      status.textContent = '资料已编辑，上方是上次提取结果。请重新提取并逐项确认。';
+    }
+    draft.oninput = invalidateDraft;
+    if (dsDraft !== null) invalidateDraft();
     $('p8Body').querySelectorAll('[data-ds-id]').forEach(btn => {
       btn.onclick = async () => {
         const id = btn.dataset.dsId, act = btn.dataset.dsAct;
         dsExport = null;
+        $('p8DsApply').disabled = true;
         dsDecisions[id] = act;
         await loadDatasheets(false);
         if (act === 'reject') say(`已拒绝候选 ${id}，原工程保持不变`);
@@ -549,15 +574,13 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     });
     $('p8DsExport').onclick = () => loadDatasheets(true);
     $('p8DsParse').onclick = async () => {
-      const txt = $('p8DsJson').value.trim();
+      invalidateDraft();
+      const token = dsRevision + 1;
       try {
-        dsExport = null;
-        dsCustomDocs = txt || null;
-        dsDecisions = {};
-        await loadDatasheets(false);
-        say('已重新解析器件资料摘录');
+        await loadDatasheets(false, true);
+        if (token === dsRevision && dsDraft === null) say('已重新解析器件资料摘录');
       } catch (e) {
-        say('资料 JSON 格式错误：' + e.message);
+        if (token === dsRevision && status.isConnected) status.textContent = e.message;
       }
     };
     $('p8DsApply').onclick = async () => {

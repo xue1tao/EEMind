@@ -303,6 +303,8 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
         extra_docs: optional list of datasheet excerpt dicts (e.g. from spec['datasheets'] or --datasheet)
         decisions: optional dict mapping candidate_id -> 'accept' | 'reject'
     """
+    if decisions is not None and not isinstance(decisions, dict):
+        raise ValueError("资料决策必须是 JSON 对象")
     decisions = dict(decisions or {})
     pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
 
@@ -616,7 +618,8 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
                     g["issues"].append(desc)
 
     # Apply per-item accept / reject decisions safely
-    decision_errors = []
+    unknown_ids = set(decisions) - {c["id"] for c in candidates}
+    decision_errors = [f"不存在的候选编号 {key}" for key in sorted(unknown_ids)]
     for c in candidates:
         dec = decisions.get(c["id"], "pending")
         if dec not in ("pending", "accept", "reject", "accepted", "rejected"):
@@ -712,6 +715,9 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
         field = c["target_field"]
         val = c["normalized_value"]
 
+        if field not in ("range_v", "max_current_ma", "load_ma", "voh_min_mv", "vol_max_mv",
+                         "vih_min_mv", "vil_max_mv", "vin_max_mv"):
+            raise ValueError(f"候选 {c['id']} 仅供参考，声明不支持字段 {field}")
         existing = decl_by_ep.get(key)
         if existing is None:
             proto = c.get("protocol") or "POWER"

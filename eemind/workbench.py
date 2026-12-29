@@ -513,7 +513,7 @@ class Workbench:
         """Run P8.2 datasheet extraction, accept/reject preview, save copy, or export."""
         base = self._analysis_session(request)
         extra_docs = _optional_json(request, "datasheets", list, "资料摘录")
-        decisions = request.get("decisions") or {}
+        decisions = request.get("decisions", {})
         action = request.get("action", "preview")
         spec = dict(base.spec)
         if extra_docs is not None:
