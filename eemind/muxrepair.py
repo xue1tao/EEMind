@@ -29,7 +29,7 @@ class Choice:
 def _attributes(text):
     """Keep every pin-local key, including settings that the matrix does not interpret."""
     attrs = {}
-    for line in text.splitlines():
+    for line in text.lstrip("\ufeff").splitlines():
         key, sep, value = line.partition("=")
         if not sep or key.lstrip().startswith(("#", "!")):
             continue
@@ -98,7 +98,7 @@ def _rewrite(text, pins, choices):
             match = PORT.match(clean.split(".", 1)[0])
             if match and match[1].upper() in changes:
                 choice = changes[match[1].upper()]
-                prefix = key.split(".", 1)[0]
+                prefix = key.lstrip("\ufeff").split(".", 1)[0]
                 key = key.replace(prefix.strip(), choice.name.replace(" ", "\\ "), 1)
                 if clean.endswith(".GPIO_AF"):
                     value = value.replace(value.strip(), choice.af, 1)

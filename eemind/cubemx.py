@@ -13,7 +13,7 @@ from .netlist import pins_for
 from .stm32 import audit_matrix
 
 PORT = re.compile(r"^(P[A-K](?:1[0-5]|[0-9]))(?:$|[ (/-])", re.I)
-FIELDS = re.compile(r"^(.+)\.(Signal|GPIO_Label|Mode|GPIO_AF)$")
+FIELDS = re.compile(r"^(.+)\.(Signal|GPIO_Label|Mode|GPIO_AF|Locked)$")
 BUS = re.compile(r"(USART|UART|LPUART|I2C|SPI)([0-9]+)_(TX|RX|CTS|RTS|SCL|SDA|SCK|MISO|MOSI|NSS)")
 PEER = {"TX": "RX", "RX": "TX", "RTS": "CTS", "CTS": "RTS"}
 SYSTEM = ("SYS_", "RCC_", "DEBUG_")
@@ -69,6 +69,9 @@ def parse_ioc(text):
         raw = indexed[i]
         match = PORT.match(raw)
         if not match:
+            if raw in used:
+                raise ValueError(f"资源 {raw} 被列出多次")
+            used.add(raw)
             (virtual if raw.startswith("VP_") else other).append(raw)
             continue
         pin = match[1].upper()
@@ -129,9 +132,14 @@ def _controller(info, graph, snapshots, requested):
     return controller, "ok", ""
 
 
+def _function(row):
+    """Use the resolved signal for routing, retaining the alias in the report."""
+    return row["functions"][0] if len(row["functions"]) == 1 else row["signal"]
+
+
 def _target(row, pins, board):
     """Choose expected endpoints from declarations only, never from the wires under test."""
-    signal = row["signal"].upper()
+    signal = _function(row).upper()
     bus = BUS.fullmatch(signal)
     direction = "any"
     selected = []
@@ -180,7 +188,7 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None,
         selected, status, note = _controller(info, graph, snapshots, controller)
     bindings, linked = [], []
     for row in info["pins"]:
-        signal = row["signal"]
+        signal = _function(row)
         row.update(status="unknown", reason=note, targets=[])
         if not signal:
             row["reason"] = "未提供 Signal 配置"
@@ -228,7 +236,7 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None,
                 row.update(status="conflict", reason="信号接入已声明的电源或地线")
             # A pin name can list several alternate functions. A single label alone
             # cannot prove which AF is configured. Check the board's declared port.
-            bus = BUS.fullmatch(row["signal"].upper())
+            bus = BUS.fullmatch(_function(row).upper())
             if not bus or not verdict["net"]:
                 continue
             protocol = "UART" if bus[1] in ("UART", "USART", "LPUART") else bus[1]

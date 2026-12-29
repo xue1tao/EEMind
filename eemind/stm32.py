@@ -74,7 +74,7 @@ def _check_pin(pin, device):
             return row
     choices = entry["signals"][signal] if len(functions) == 1 else []
     row["choices"] = list(choices)
-    exti = re.fullmatch(r"GPIO_EXTI(\d+)", pin["signal"].upper())
+    exti = re.fullmatch(r"GPIO_EXTI(\d+)", functions[0].upper())
     if exti and exti[1] != name[2:]:
         _issue(row, "MUX-04", f"{name} 对应 EXTI{name[2:]}，配置为 EXTI{exti[1]}")
     if pin["af"]:
@@ -124,13 +124,15 @@ def _check_shared(rows):
 def _check_modes(rows, modes):
     groups = defaultdict(list)
     for row in rows:
-        bus = re.fullmatch(r"((?:USART|LPUART|UART|I2C|SPI)\d+)_(\w+)", row["signal"].upper())
+        if len(row["functions"]) != 1:
+            continue
+        bus = re.fullmatch(r"((?:USART|LPUART|UART|I2C|SPI)\d+)_(\w+)", row["functions"][0].upper())
         if bus:
             groups[bus[1]].append(row)
     for name, members in groups.items():
         mode = modes.get(name + ".Mode", "")
         direction = modes.get(name + ".Direction", "")
-        roles = {r["signal"].upper().split("_", 1)[1] for r in members}
+        roles = {r["functions"][0].upper().split("_", 1)[1] for r in members}
         required = set()
         if mode in ("MODE_TX_RX", "UART_MODE_TX_RX", "USART_MODE_TX_RX"):
             required = {"TX", "RX"}
@@ -142,9 +144,9 @@ def _check_modes(rows, modes):
         if missing:
             for row in members:
                 _issue(row, "MUX-07", f"{name} 缺少 {'、'.join(sorted(missing))}，请核对外设模式", "unknown")
-        if mode in ("MODE_TX", "UART_MODE_TX", "MODE_RX", "UART_MODE_RX"):
+        if mode in ("MODE_TX", "UART_MODE_TX", "MODE_RX", "UART_MODE_RX", "USART_MODE_RX", "USART_MODE_TX"):
             for row in members:
-                if row["signal"].upper().endswith("_RX" if mode.endswith("_TX") else "_TX"):
+                if row["functions"][0].upper().endswith("_RX" if mode.endswith("_TX") else "_TX"):
                     _issue(row, "MUX-07", f"{name} 的 {mode} 与 {row['signal']} 矛盾")
 
 
@@ -154,7 +156,7 @@ def audit_matrix(info):
     _check_shared(rows)
     _check_modes(rows, info["peripheral_modes"])
     issues = []
-    active = {r["signal"].upper().split("_")[0] for r in rows}
+    active = {fn.upper().split("_")[0] for r in rows for fn in r["functions"]}
     for key, value in info["peripheral_modes"].items():
         if key.endswith(".Mode") and value in ("MODE_TX_RX", "UART_MODE_TX_RX", "USART_MODE_TX_RX"):
             name = key.split(".")[0]

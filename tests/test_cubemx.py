@@ -35,6 +35,16 @@ class CubeTests(unittest.TestCase):
         self.assertEqual(data["status"], "unknown")
         self.assertIsNone(data["pinmap"])
 
+    def test_shared_uart_checks_real_peer_and_preserves_alias(self):
+        baseline = self.analyze()
+        self.text = self.text.replace("=USART1_TX", "=S_TX") + "\nSH.S_TX.0=USART1_TX,Async\nSH.S_TX.ConfNb=1"
+        result = self.analyze()
+        self.assertEqual(result["pins"][0]["signal"], "S_TX")
+        self.assertEqual(result["pinmap"], baseline["pinmap"])
+        self.assertEqual(result["status"], "ok")
+        self.spec = read_json(DATA / "p8-e2e-workbench.json")
+        self.assertEqual(self.analyze()["counts"], {"ok": 2, "conflict": 2})
+
     def test_invalid_index_or_pin(self):
         for old, new in (("Mcu.Pin2=", "Mcu.Pin0="), ("Mcu.PinsNb=5", "Mcu.PinsNb=4"),
                          ("Mcu.Pin1=PA10", "Mcu.Pin1=PA9"), ("PA9.Signal=", "PA8.Signal="),

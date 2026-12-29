@@ -14,6 +14,34 @@ BOARD = next((ROOT / "examples/p97").glob("*.ioc"))
 
 
 class CubeCompatTests(unittest.TestCase):
+    def test_first_line_lock_and_signal_preserve_bom(self):
+        text = (ROOT / "examples/p95/remap-conflict.ioc").read_text(encoding="utf8")
+        plan, copy = preview("\ufeffPB6.Locked=true\n" + text)
+        self.assertEqual(plan["changes"][0]["previous"], "PA10")
+        self.assertTrue(copy.startswith("\ufeffPB6.Locked=true\n"))
+        first = "PB6.Signal=USART1_TX\n"
+        _, copy = preview("\ufeff" + first + text.replace(first, ""))
+        self.assertTrue(copy.startswith("\ufeffPA9.Signal=USART1_TX\n"))
+        with self.assertRaisesRegex(ValueError, "重复定义"):
+            preview(text + "\nPB6.Locked=true\nPB6.Locked=false")
+
+    def test_shared_mode_and_interrupt_line(self):
+        text = (ROOT / "examples/p95/remap-conflict.ioc").read_text(encoding="utf8")
+        text = text.replace("PB6", "PA9").replace("=USART1_RX", "=S_RX")
+        text += "\nSH.S_RX.0=USART1_RX,Async\nSH.S_RX.ConfNb=1"
+        self.assertEqual(analyze_ioc(text, matrix_only=True)["status"], "ok")
+        for mode in ("MODE_TX", "USART_MODE_TX"):
+            bad = text.replace("MODE_TX_RX", mode)
+            self.assertEqual(analyze_ioc(bad, matrix_only=True)["status"], "conflict")
+            self.assertEqual(preview(bad)[0]["status"], "blocked")
+        wrong = text.replace("USART1_RX,Async", "GPIO_EXTI9,EXTI")
+        self.assertEqual(analyze_ioc(wrong, matrix_only=True)["pins"][1]["status"], "conflict")
+
+    def test_repeated_virtual_resource(self):
+        text = "Mcu.CPN=STM32G071RBT6\nMcu.Pin0=VP_SYS\nMcu.Pin1=VP_SYS"
+        with self.assertRaisesRegex(ValueError, "被列出多次"):
+            analyze_ioc(text, matrix_only=True)
+
     def test_board_config_and_locks(self):
         text = read_ioc(BOARD)
         report = analyze_ioc(text, matrix_only=True)
