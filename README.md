@@ -6,6 +6,8 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
+**P9.7 STM32CubeMX 真实工程**　用 `python -m eemind cubemx --ioc examples/p97 --matrix-only --strict` 复验 ST 官方板级模板。 [工程来源、HAL 对照和副本验证](docs/p97.md)
+
 **P9.6 STM32 引脚重分配**　用 `python -m eemind cubemx --ioc examples/p95/remap-conflict.ioc --repair-mux --strict` 预览最少改动方案。 [锁定、确认和复查](docs/p96.md)
 
 **P9.5 STM32 引脚复用**　用 `python -m eemind cubemx --ioc examples/p95/remap-conflict.ioc --matrix-only --strict` 复现 USART1 重映射冲突。 [支持型号、数据来源和复验步骤](docs/p95.md)
