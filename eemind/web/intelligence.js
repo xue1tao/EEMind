@@ -33,14 +33,14 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
   }
 
   let pinConfig = '', pinSource = '', overrideSource = false;
-  let cubeText = '', cubeController = '', cubeTargets = '';
+  let cubeText = '', cubeController = '', cubeTargets = '', cubeLocks = '', cubeScope = 'matrix';
   const tabs = [
     {id: 'recognize', code: 'P8.1', label: '智能接口识别'},
     {id: 'datasheets', code: 'P8.2', label: '器件资料与属性'},
     {id: 'powertree', code: 'P8.3', label: '跨板电源树'},
     {id: 'diagnose', code: 'P8.4', label: '智能故障诊断'},
     {id: 'assistant', code: 'P8.5', label: '可选多模型助手'},
-    {id: 'cubemx', code: 'P9.5', label: 'CubeMX 映射与复用'},
+    {id: 'cubemx', code: 'P9.6', label: 'CubeMX 映射与复用'},
     {id: 'pincheck', code: 'P9.3', label: '引脚一致性'},
     {id: 'repair', code: 'P8.6', label: '工程自动修复'},
   ];
@@ -101,6 +101,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         <div class="bar"><b>STM32CubeMX 工程</b>
           <div class="barActions">
             <button id="cubeMatrix">仅查复用</button>
+            <button id="cubeRepair">预览重分配</button>
             <button class="primary" id="cubeRun">解析并核对</button>
             <button id="cubeExport">核对并导出</button>
           </div>
@@ -118,11 +119,21 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
               <textarea id="cubeTargets" rows="5" spellcheck="false" placeholder='{"PA9":["comm","J1","2"]}'></textarea>
             </label>
             <small>仅查复用时只读取 .ioc。接线核对使用当前工程的网表、接口声明与线束。</small>
+            <label class="p8Field">重分配锁定引脚
+              <input id="cubeLocks" placeholder="PB6, PA10" spellcheck="false">
+            </label>
+            <label class="p8Field">重分配核对范围
+              <select id="cubeScope"><option value="matrix">仅芯片矩阵</option>
+              <option value="hardware">芯片矩阵、当前网表与线束</option></select>
+            </label>
           </div>
         </div>
       </div>
       <div id="cubeResult" aria-live="polite"></div>`;
     const source = $('cubeText'), mcu = $('cubeMCU'), targets = $('cubeTargets'), result = $('cubeResult');
+    const locks = $('cubeLocks'), scope = $('cubeScope');
+    locks.value = cubeLocks;
+    scope.value = cubeScope;
     source.value = cubeText;
     mcu.value = cubeController;
     targets.value = cubeTargets;
@@ -131,10 +142,12 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       cubeText = source.value;
       cubeController = mcu.value;
       cubeTargets = targets.value;
+      cubeLocks = locks.value;
+      cubeScope = scope.value;
       revision++;
       result.replaceChildren();
     }
-    source.oninput = mcu.oninput = targets.oninput = invalidate;
+    source.oninput = mcu.oninput = targets.oninput = locks.oninput = scope.onchange = invalidate;
     $('cubeFile').onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
@@ -203,6 +216,44 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         if (token === revision) result.textContent = err.message;
       }
     }
+    async function repair(previewId) {
+      const token = ++revision;
+      result.textContent = '正在核对引脚分配…';
+      try {
+        const hardware = scope.value === 'hardware';
+        const response = await api('muxrepair', {
+          id: active().id, ioc: source.value, hardware,
+          locks: locks.value.split(/[\s,，、]+/).filter(Boolean),
+          controller: hardware ? mcu.value.trim() || undefined : undefined,
+          targets: hardware && targets.value.trim() ? JSON.parse(targets.value) : undefined,
+          action: previewId ? 'apply' : 'preview', confirmed: Boolean(previewId), preview_id: previewId
+        });
+        if (!result.isConnected || token !== revision) return;
+        const plan = response.muxrepair;
+        const outcome = {ready:'可生成副本', unchanged:'无需重分配', blocked:'无法修复', unknown:'待核实'};
+        const title = plan.applied ? '副本已生成' : outcome[plan.status];
+        const changes = plan.changes.map(change => `<tr>
+          <td>${esc(change.signal)} · L${change.line}</td>
+          <td>${esc(change.previous)} → ${esc(change.proposed)}</td><td>${esc(change.pad)}</td>
+          <td>${esc(change.old_af || '—')} → ${esc(change.new_af || '—')}</td>
+          <td>${esc(change.options.join('、'))}</td></tr>`).join('');
+        const downloads = plan.applied ? response.files.map(f =>
+          `<a href="${fileUrl(response, f)}" download>${esc(f)}</a>`).join(' ') : '';
+        result.innerHTML = `<div class="p8Card">
+          <div class="bar"><b>${title} · ${esc(plan.model)}</b>
+          ${plan.status === 'ready' && !plan.applied ? '<button class="primary" id="cubeApply">确认生成 .ioc 副本</button>' : ''}</div>
+          <div class="p8Pad"><p>${esc(plan.reason)} · ${hardware ? '含网表和线束' : '仅芯片矩阵'}</p>
+          <p>锁定引脚　${esc(plan.locked.join('、') || '无')}　移动 ${plan.moved || 0} 个引脚</p>
+          ${plan.status === 'ready' ? '<p>请核对实际接线，并用 CubeMX 重新打开副本检查配置。</p>' : ''}</div>
+          ${changes ? `<div class="p8TableWrap"><table><thead><tr><th>信号</th><th>引脚变化</th>
+          <th>封装脚号</th><th>显式 AF</th><th>复用选项</th></tr></thead><tbody>${changes}</tbody></table></div>` : ''}
+          ${downloads ? `<div class="p8Downloads">${downloads}</div>` : ''}</div>`;
+        if ($('cubeApply')) $('cubeApply').onclick = () => repair(plan.preview_id);
+      } catch (error) {
+        if (revision === token) result.textContent = error.message;
+      }
+    }
+    $('cubeRepair').onclick = () => repair();
     $('cubeMatrix').onclick = () => analyze(true, true);
     $('cubeRun').onclick = () => analyze(false);
     $('cubeExport').onclick = () => analyze(true);
