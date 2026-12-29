@@ -213,6 +213,10 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
         if any(p["status"] != "reserved" and p["pin"] not in expected for p in original["pins"]):
             return stop("部分信号缺少唯一目标，需补充端点", "unknown")
 
+    def moved_targets(choices):
+        return {PORT.match(c.name)[1].upper(): expected[p["pin"]] for p, c in zip(pins, choices)
+                if p["pin"] in expected}
+
     def verify(choices):
         candidate = _rewrite(text, pins, choices)
         parsed = parse_ioc(candidate)
@@ -225,9 +229,7 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
             return False
         if graph is None:
             return True
-        remapped = {c.name.split(" ")[0]: expected[p["pin"]] for p, c in zip(pins, choices)
-                    if p["pin"] in expected}
-        return analyze_ioc(candidate, graph, snapshots, controller, remapped)["status"] == "ok"
+        return analyze_ioc(candidate, graph, snapshots, controller, moved_targets(choices))["status"] == "ok"
 
     try:
         choices, visits = _search(pins, options, verify, max_nodes)
@@ -247,11 +249,14 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
     report.update(status="ready", reason="已通过复用复查" if graph is None else "已通过复用与接线复查",
                   moved=sum(c["previous"] != c["proposed"] for c in report["changes"]),
                   after=after["counts"], output_sha256=sha256(candidate.encode()).hexdigest())
+    if graph is not None:
+        report["wiring"] = dict(controller="/".join(original["controller"]), targets=moved_targets(choices))
     body = json.dumps([report, graph, snapshots, controller, targets], sort_keys=True, ensure_ascii=False)
     report["preview_id"] = sha256(body.encode()).hexdigest()
     return report, candidate
 
-def export_repair(folder, report, candidate, *, apply=False, confirmed=False, preview_id=None):
+def export_repair(folder, report, candidate, *, apply=False, confirmed=False, preview_id=None,
+                  graph=None, snapshots=None):
     """Publish a complete report directory only after validating the requested copy."""
     if type(apply) is not bool or type(confirmed) is not bool:
         raise ValueError("应用及确认必须为 JSON 布尔值")
@@ -278,6 +283,17 @@ def export_repair(folder, report, candidate, *, apply=False, confirmed=False, pr
             verified = audit_matrix(parse_ioc(saved.decode("utf8")))
             if verified["status"] != "ok" or verified["counts"] != record["after"]:
                 raise ValueError("副本重导入失败")
+            if record["scope"] == "hardware":
+                if graph is None or snapshots is None:
+                    raise ValueError("缺少副本复查所需的网表和接线")
+                wiring = record["wiring"]
+                _json(stage / "targets.json", wiring["targets"])
+                replay = analyze_ioc(saved.decode("utf8"), graph, snapshots,
+                                     wiring["controller"], wiring["targets"])
+                if replay["status"] != "ok" or not replay["pinmap"]:
+                    raise ValueError("副本网表与接线复查未通过")
+                record["wiring_replay"] = dict(status="ok", counts=replay["counts"],
+                                                bindings=replay["pinmap"]["bindings"])
         _json(stage / "muxrepair.json", record)
         rows = []
         for change in record["changes"]:
@@ -287,6 +303,9 @@ def export_repair(folder, report, candidate, *, apply=False, confirmed=False, pr
         scope = "网表与接线" if record["scope"] == "hardware" else "芯片矩阵"
         title = "修复副本" if apply else "修复预览"
         link = '<a href="repaired.ioc" download>下载副本</a>' if apply else ""
+        if "wiring_replay" in record:
+            link += '　<a href="targets.json" download>下载移动后的目标映射</a>'
+            scope += f" · 落盘复查匹配 {len(record['wiring_replay']['bindings'])} 个端点"
         page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>STM32 · {title}</title>
 <style>

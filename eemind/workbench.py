@@ -64,7 +64,7 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
-         "muxrepair.json", "muxrepair.html", "repaired.ioc",
+         "muxrepair.json", "muxrepair.html", "repaired.ioc", "targets.json",
          "cubemx.json", "cubemx.csv", "cubemx.html", "pinmap.json",
          "pincheck.json", "pincheck.csv", "pincheck.html",
          "recognition.json", "recognition.csv", "recognition.html",
@@ -451,7 +451,8 @@ class Workbench:
             return {"muxrepair": report}
         folder = base.directory / datetime.now().strftime("muxrepair-%Y%m%d-%H%M%S-%f")
         saved = export_repair(folder, report, candidate, apply=True,
-                              confirmed=request.get("confirmed"), preview_id=request.get("preview_id"))
+                              confirmed=request.get("confirmed"), preview_id=request.get("preview_id"),
+                              graph=graph, snapshots=base.snapshots if hardware else None)
         return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), muxrepair=saved)
 
     def cubemx(self, request):

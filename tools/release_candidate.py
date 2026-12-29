@@ -66,6 +66,9 @@ def check_reports(folder):
     replay = judge.read(repair / "recheck/report/cubemx.json")
     if (preview["applied"] or not saved["applied"] or preview["preview_id"] != saved["preview_id"]
             or saved["scope"] != "hardware" or saved["moved"] != 1 or locked["status"] != "blocked"
+            or saved["wiring"] != preview["wiring"] or saved["wiring"]["controller"] != "host/U1"
+            or saved["wiring"]["targets"] != judge.read(repair / "applied/report/targets.json")
+            or saved["wiring_replay"] != dict(status="ok", counts={"ok": 2}, bindings=replay["pinmap"]["bindings"])
             or sha256(copy.read_bytes()).hexdigest() != saved["output_sha256"]
             or len(list(repair.rglob("*.ioc"))) != 1 or replay["counts"] != {"ok": 2}):
         raise ValueError("Invalid STM32 reassignment review")

@@ -50,7 +50,7 @@ def cubemx_cli(args):
                                     controller=args.controller, targets=targets)
         folder = output_root() / datetime.now().strftime("muxrepair-%Y%m%d-%H%M%S-%f")
         export_repair(folder, report, candidate, apply=args.apply, confirmed=args.confirm,
-                      preview_id=args.preview_id)
+                      preview_id=args.preview_id, graph=graph, snapshots=snapshots)
         print("STM32:", report["status"], report["reason"], (folder / "muxrepair.html").resolve())
         if report.get("preview_id"):
             print("Preview ID:", report["preview_id"])

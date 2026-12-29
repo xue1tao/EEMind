@@ -8,7 +8,7 @@ import unittest
 
 from eemind.contracts import read_json
 from eemind.cubemx import analyze_ioc, parse_ioc
-from eemind.muxrepair import preview
+from eemind.muxrepair import export_repair, preview
 from eemind.topology import build
 from eemind.workbench import Workbench
 
@@ -76,6 +76,27 @@ class ReassignTests(unittest.TestCase):
         healthy = (DATA / "host.ioc").read_text()
         self.assertEqual(preview(healthy, graph=wrong, snapshots=boards)[0]["status"], "blocked")
 
+    def test_disk_replay_moves_manual_targets_and_rejects_changed_wiring(self):
+        boards = read_json(DATA / "p8-boards.json")
+        normal = build(read_json(DATA / "p8-normal.json"), boards)
+        crossed = build(read_json(DATA / "p8-e2e-workbench.json"), boards)
+        tx, rx = ["comm", "J1", "2"], ["comm", "J1", "3"]
+        plan, candidate = preview(self.text, graph=normal, snapshots=boards, targets={"PB6": tx})
+        self.assertEqual(plan["wiring"], {"controller": "host/U1", "targets": {"PA9": tx, "PA10": rx}})
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "copy"
+            def save(graph):
+                return export_repair(dest, plan, candidate, apply=True, confirmed=True,
+                                     preview_id=plan["preview_id"], graph=graph, snapshots=boards)
+            for bad in (None, crossed):
+                with self.assertRaisesRegex(ValueError, "复查"):
+                    save(bad)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+            result = save(normal)
+            self.assertEqual(read_json(dest / "targets.json"), {"PA9": tx, "PA10": rx})
+            self.assertEqual(result["wiring_replay"]["counts"], {"ok": 2})
+            self.assertEqual([b["target"] for b in result["wiring_replay"]["bindings"]], [tx, rx])
+
     def test_unsupported_info_and_search_limit(self):
         self.assertEqual(preview(self.text.replace("LQFP48", "LQFP64"))[0]["status"], "unknown")
         self.assertEqual(preview(self.text.replace("USART1_RX", "USART1_TX"))[0]["status"], "blocked")
@@ -132,6 +153,8 @@ class ReassignTests(unittest.TestCase):
                     work.muxrepair(dict(apply, **override))
             self.assertEqual(list(Path(tmp).rglob("*.ioc")), [])
             saved = work.muxrepair(apply)
+            self.assertIn("targets.json", saved["files"])
+            self.assertEqual(read_json(work.artifact(saved["id"], "targets.json"))["PA9"], ["comm", "J1", "2"])
             copy = work.artifact(saved["id"], "repaired.ioc")
             self.assertEqual(preview(copy.read_text())[0]["status"], "unchanged")
             self.assertTrue(read_json(work.artifact(saved["id"], "muxrepair.json"))["applied"])

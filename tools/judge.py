@@ -182,7 +182,10 @@ def cube_replay(command, data, dest):
     blocked = execute("locked", 2, args + ["--lock-pin", "PB6", "--lock-pin", "PA10"])
     require(not (blocked / "repaired.ioc").exists(), "锁定冲突仍生成了副本")
     applied = execute("applied", 0, args + ["--apply", "--confirm", "--preview-id", plan["preview_id"]])
-    replay = execute("recheck", 0, ["cubemx", "--strict", "--ioc", applied / "repaired.ioc",
+    mapping = applied / "targets.json"
+    require(read(mapping) == {"PA9": ["comm", "J1", "2"], "PA10": ["comm", "J1", "3"]},
+            "移动后的目标映射不符合预期")
+    replay = execute("recheck", 0, ["cubemx", "--targets", mapping, "--strict", "--ioc", applied / "repaired.ioc",
                                     "--system", p8 / "p8-normal.json", *evidence])
     require(read(replay / "cubemx.json")["counts"] == {"ok": 2}, "修复副本回读检查失败")
     board = data.parent / "p97"
