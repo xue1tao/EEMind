@@ -448,7 +448,7 @@ class Workbench:
             new_spec, new_graph, report, applied = apply_datasheet_decisions(
                 base.spec, base.snapshots, decisions,
                 extra_docs=extra_docs if extra_docs is not None and not base.spec.get("datasheets") else None,
-                overwrite_existing=bool(request.get("overwrite_existing", False)),
+                overwrite_existing=request.get("overwrite_existing", False),
             )
             if extra_docs is not None:
                 new_spec["datasheets"] = docs
@@ -522,9 +522,9 @@ class Workbench:
             request.get("query") or "总结当前工程审查与诊断结果",
             spec=base.spec,
             snapshots=base.snapshots,
-            enabled=bool(request.get("enabled", False)),
+            enabled=request.get("enabled", False),
             adapter=request.get("adapter") or "offline_rule",
-            allow_external_upload=bool(request.get("allow_external_upload", False)),
+            allow_external_upload=request.get("allow_external_upload", False),
             api_key=request.get("api_key"),
             endpoint=request.get("endpoint"),
             model=request.get("model"),
@@ -575,7 +575,7 @@ class Workbench:
             folder = self.artifacts / datetime.now().strftime("repair-%Y%m%d-%H%M%S-%f")
             applied = apply_repair(
                 base.spec, base.snapshots, prev,
-                confirmed=bool(request.get("confirmed", False)),
+                confirmed=request.get("confirmed", False),
                 applied_preview_ids=self.applied_previews,
                 export_dir=folder,
             )

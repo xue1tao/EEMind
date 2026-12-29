@@ -651,6 +651,8 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
     Rejected, pending, absolute-maximum, contradictory, package-mismatched, missing-data,
     or invalid-unit candidates are NEVER written. Returns (new_spec, new_graph, report, applied_changes).
     """
+    if type(overwrite_existing) is not bool:
+        raise ValueError("overwrite_existing 必须为 JSON 布尔值")
     base_graph = build(spec, snapshots)
     docs = list(spec.get("datasheets") or [])
     if extra_docs:

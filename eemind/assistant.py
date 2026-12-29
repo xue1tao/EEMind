@@ -584,6 +584,8 @@ def ask_assistant(
 
     Never mutates `graph` or `spec`. Never writes credentials to return value or logs.
     """
+    if type(enabled) is not bool or type(allow_external_upload) is not bool:
+        raise ValueError("enabled 和 allow_external_upload 必须为 JSON 布尔值")
     query_str = str(query or "").strip() or "总结当前工程审查与诊断结果"
     ctx = build_engineering_context(graph, spec, snapshots, external_text=external_text)
 

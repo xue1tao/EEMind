@@ -680,7 +680,7 @@ def apply_repair(
       - lock_conflict / blocked_new_risk / unsolvable -> raises RepairError(preview['status'])
       - export or read-back failure -> cleans up staging atomically and leaves export_dir untouched!
     """
-    if not confirmed:
+    if confirmed is not True:
         raise RepairError("cancelled", "用户未确认或已取消应用，原工程与当前会话均未改动")
 
     pid = preview.get("preview_id")
