@@ -187,6 +187,8 @@ def verify(package, temp):
     remap = export(2, "cubemx", "--matrix-only", "--strict", "--ioc", root / "examples/p95/remap-conflict.ioc")
     require(read(remap / "cubemx.json")["matrix"]["counts"] == {"conflict": 2}, "Mixed remap was accepted")
     require((root / "eemind/data/STM32-LICENSE.txt").is_file(), "Missing ST license")
+    official = export(0, "cubemx", "--matrix-only", "--strict", "--ioc", root / "examples/p97")
+    require(read(official / "cubemx.json")["counts"] == {"ok": 9}, "ST board import did not match")
     repair_args = ["cubemx", "--repair-mux", "--strict", "--ioc", root / "examples/p95/remap-conflict.ioc"]
     preview = export(0, *repair_args, "--lock-pin", "PB6")
     plan = read(preview / "muxrepair.json")

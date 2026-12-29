@@ -65,6 +65,14 @@ async function run() {
     await page.setViewportSize({width:1440,height:1000});
 
     await click('[data-p8-tab="cubemx"]');
+    const board = path.join(__dirname,'../examples/p97/M01_Nucleo_NUCLEO-G071RB_STM32G071RB_Board_AllConfig.ioc');
+    await el('#cubeFile').setInputFiles(board);
+    await page.waitForFunction(()=>document.querySelector('#cubeText').value.includes('boardIOC=true'));
+    await click('#cubeMatrix');
+    await el('#cubeResult:has-text("匹配 9")').waitFor();
+    await click('#cubeRepair');
+    await el('#cubeResult:has-text("无需重分配")').waitFor();
+    assert.equal(await el('#cubeApply').count(),0);
     await el('#cubeFile').setInputFiles(path.join(__dirname,'../examples/p95/remap-conflict.ioc'));
     await page.waitForFunction(()=>document.querySelector('#cubeText').value.includes('PB6.Signal'));
     await click('#cubeRepair');

@@ -68,6 +68,11 @@ def check_reports(folder):
             or sha256(copy.read_bytes()).hexdigest() != saved["output_sha256"]
             or len(list(repair.rglob("*.ioc"))) != 1 or replay["counts"] != {"ok": 2}):
         raise ValueError("Invalid STM32 reassignment review")
+    official = judge.read(repair / "board/report/cubemx.json")
+    original = judge.read(repair / "board-original/report/muxrepair.json")
+    if (official["counts"] != {"ok": 9} or len(original["locked"]) != 9
+            or original["status"] != "unchanged" or original["applied"]):
+        raise ValueError("Incomplete ST board configuration replay")
     if not extra.get("robot_revision"):
         raise ValueError("Missing robot revision")
     robot = folder / "robot"

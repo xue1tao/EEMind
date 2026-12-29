@@ -184,6 +184,15 @@ def cube_replay(command, data, dest):
     replay = execute("recheck", 0, ["cubemx", "--strict", "--ioc", applied / "repaired.ioc",
                                     "--system", p8 / "p8-normal.json"])
     require(read(replay / "cubemx.json")["counts"] == {"ok": 2}, "修复副本回读检查失败")
+    board = data.parent / "p97"
+    official = execute("board", 0, ["cubemx", "--matrix-only", "--strict", "--ioc", board])
+    report = read(official / "cubemx.json")
+    require(report["counts"] == {"ok": 9} and report["model"] == "STM32G071RBTx"
+            and report["virtual"] == ["VP_SYS_VS_Systick"], "ST 板级配置复验失败")
+    unchanged = execute("board-original", 0, ["cubemx", "--repair-mux", "--strict", "--ioc", board])
+    plan = read(unchanged / "muxrepair.json")
+    require(plan["status"] == "unchanged" and len(plan["locked"]) == 9
+            and not (unchanged / "repaired.ioc").exists(), "ST 板级锁定或原始配置异常")
     return {"normal": 4, "swapped": 2}
 
 
@@ -242,6 +251,9 @@ def render(records, mode, stamp, extra):
         <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
         <p>STM32F103 · PB6 和 PA10 分别支持 USART1 的发送和接收，但要求两种互斥的重映射。
         <a href="cubemx/remap/report/cubemx.html">查看复用冲突 ↗</a></p>
+        <p>ST NUCLEO-G071RB 板级配置 · EEMind 离线核对 9 个物理引脚和 1 个虚拟资源。
+        <a href="cubemx/repair/board/report/cubemx.html">官方模板</a> ·
+        <a href="cubemx/repair/board-original/report/muxrepair.html">锁定状态</a></p>
         <p>引脚重分配 · 只移动 TX，沿用现有网表和线束复查。锁住两针后无解。
         <a href="cubemx/repair/preview/report/muxrepair.html">预览</a> ·
         <a href="cubemx/repair/locked/report/muxrepair.html">锁定反例</a> ·
