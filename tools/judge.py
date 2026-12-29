@@ -148,6 +148,17 @@ def cube_replay(command, data, dest):
         maps.append(mapping)
         folder.rename(output / "report")
     require(maps[0] == maps[1], "线束变化影响预期映射")
+    output = dest / "cubemx" / "remap"
+    proc = subprocess.run([*command, "cubemx", "--matrix-only", "--strict", "--ioc",
+                           data.parent / "p95/remap-conflict.ioc"], cwd=ROOT, capture_output=True,
+                          encoding="utf8", timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
+    require(proc.returncode == 2, "F103 重映射冲突未拦截")
+    folder, = output.iterdir()
+    report = read(folder / "cubemx.json")
+    rows = report["matrix"]["pins"]
+    require({r["pin"] for r in rows if any(i["code"] == "MUX-06" for i in r["issues"])}
+            == {"PB6", "PA10"} and not (folder / "pinmap.json").exists(), "F103 重映射证据不符")
+    folder.rename(output / "report")
     return {"normal": 4, "swapped": 2}
 
 
@@ -204,6 +215,8 @@ def render(records, mode, stamp, extra):
         detail = """<p>STM32CubeMX · 用同一份示例配置核对两套接线。预期映射一致，接反时定位 PA9 和 PA10。
         <a href="cubemx/normal/report/cubemx.html">正常接线</a> ·
         <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
+        <p>STM32F103 · PB6 和 PA10 分别支持 USART1 的发送和接收，但要求两种互斥的重映射。
+        <a href="cubemx/remap/report/cubemx.html">查看复用冲突 ↗</a></p>
         <p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
         <p>两块真实开源 PCB，60 个封装。实际线束与负载待核实，复验通过仅表示工具行为符合预期。</p>
         <p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>

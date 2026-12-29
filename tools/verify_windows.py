@@ -182,6 +182,11 @@ def verify(package, temp):
     swapped = export(2, *cube_args, "--system", p8 / "p8-e2e-workbench.json")
     require(read(normal / "pinmap.json") == read(swapped / "pinmap.json"), "Mapping depended on wiring")
     require(read(swapped / "cubemx.json")["counts"] == {"ok": 2, "conflict": 2}, "CubeMX wiring mismatch")
+    matrix = export(0, *cube_args, "--matrix-only")
+    require(read(matrix / "cubemx.json")["matrix"]["counts"] == {"ok": 4}, "Matrix evidence missing")
+    remap = export(2, "cubemx", "--matrix-only", "--strict", "--ioc", root / "examples/p95/remap-conflict.ioc")
+    require(read(remap / "cubemx.json")["matrix"]["counts"] == {"conflict": 2}, "Mixed remap was accepted")
+    require((root / "eemind/data/STM32-LICENSE.txt").is_file(), "Missing ST license")
     pin_args = ["pincheck", "--strict", "--pinmap", p8 / "pinmap.json", "--system"]
     pins = export(0, *pin_args, p8 / "p8-normal.json")
     require(read(pins / "pincheck.json")["counts"]["ok"] == 2, "Expected two UART matches")

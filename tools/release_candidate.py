@@ -52,6 +52,11 @@ def check_reports(folder):
         maps.append(mapping)
     if maps[0] != maps[1]:
         raise ValueError("Inconsistent CubeMX mappings")
+    remap = folder / "cubemx/remap/report"
+    matrix = judge.read(remap / "cubemx.json")["matrix"]
+    if (matrix["counts"] != {"conflict": 2} or (remap / "pinmap.json").exists()
+            or not all((remap / f"cubemx.{ext}").stat().st_size for ext in ("csv", "html"))):
+        raise ValueError("Invalid STM32 remap report")
     if not extra.get("robot_revision"):
         raise ValueError("Missing robot revision")
     robot = folder / "robot"
