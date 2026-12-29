@@ -197,8 +197,8 @@ def _nominal_v(range_v=None, voltage_v=None):
 
 def analyze_power_tree(graph, spec=None, power_tree_override=None):
     """Build and evaluate the complete cross-board, multi-stage power tree."""
-    raw_pt = power_tree_override if power_tree_override is not None else (spec or {}).get("power_tree")
-    pt = validate_power_tree(raw_pt) if raw_pt else {"sources": [], "converters": [], "loads": [], "protections": []}
+    raw_pt = power_tree_override if power_tree_override is not None else (spec if spec is not None else graph).get("power_tree")
+    pt = validate_power_tree(raw_pt) if raw_pt is not None else {"sources": [], "converters": [], "loads": [], "protections": []}
 
     pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wire_list = graph.get("wires", [])
@@ -431,6 +431,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     def add_finding(level, code, domain_id, reason, **extra):
         findings.append({"level": level, "code": code, "domain": domain_id, "reason": reason, **extra})
 
+    def outside(value, bounds):
+        return value is not None and bounds is not None and not bounds[0] <= value <= bounds[1]
+
+    for did, dom in domains.items():
+        for src in dom["sources"]:
+            if outside(src.get("voltage_v"), src.get("range_v")):
+                add_finding("error", "PT-SOURCE-RANGE", did,
+                            f"电源 {src['id']} 标称值 {src['voltage_v']} V 超出供电范围 {src['range_v']} V")
+
     # 4. Detect cycles in directed converter graph (DFS 3-color)
     color = {did: 0 for did in domains}
     cycle_nodes = set()
@@ -541,6 +550,17 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             topo = conv["topology"]
             c_issues = []
 
+            # Do not use a contradictory operating point to reduce the upstream budget.
+            for value, bounds, label, code, domain in (
+                (vin, dom.get("supply_range_v"), "上游供电", "PT-VIN-RANGE", did),
+                (vin, conv.get("vin_range_v"), "输入", "PT-VIN-RANGE", did),
+                (vout, conv.get("vout_range_v"), "输出", "PT-VOUT-RANGE", out_did),
+            ):
+                if outside(value, bounds):
+                    msg = f"变换级 {conv['id']} 标称值 {value} V 超出{label}范围 {bounds} V"
+                    c_issues.append(msg)
+                    add_finding("error", code, domain, msg, converter=conv["id"])
+
             # Check input voltage range
             if conv.get("vin_range_v") and dom.get("supply_range_v"):
                 sr = dom["supply_range_v"]
@@ -554,6 +574,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 msg = f"LDO {conv['id']} 输入电压 {vin} V 低于输出电压 {vout} V"
                 c_issues.append(msg)
                 add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
+
+            voltage_invalid = bool(c_issues)
 
             # Check converter output capacity
             cap_ma = conv.get("max_current_ma")
@@ -584,7 +606,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             eff_used = eff
             formula = ""
 
-            if child_ma is None:
+            if voltage_invalid:
+                missing_reasons.append(f"变换级 {conv['id']} 电压矛盾，无法折算上游电流")
+            elif child_ma is None:
                 missing_reasons.append(f"变换级 {conv['id']} 下游负载未确定")
             elif vin is None or vout is None:
                 msg = f"变换级 {conv['id']} ({conv['part_number']}) 缺少输入或输出标称电压，无法进行跨电压域换算"

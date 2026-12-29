@@ -14,6 +14,7 @@ import json
 from .catalog import UNQUERIED_COMMERCIAL, WIRE_BY_AWG, parse_awg
 from .drawing import build_drawing_model, render_drawing_model, write_drawing_model
 from .harness import wire_key
+from .powertree import analyze_power_tree
 from .routing import analyze_routing
 from .selection import STATUS_LABELS as SEL_LABELS, analyze_selection
 from .solution import csv_cell, write_csv
@@ -39,6 +40,13 @@ def evaluate_manufacturing(graph, views_override=None):
 
     conflicts = []
     incomplete = []
+
+    # Legacy harnesses without an explicit tree retain their original release criteria.
+    if graph.get("power_tree"):
+        for item in analyze_power_tree(graph)["findings"]:
+            if item["level"] in ("error", "unknown"):
+                bucket = conflicts if item["level"] == "error" else incomplete
+                bucket.append(f"{item['code']} · {item['reason']}")
 
     # 1. Electrical & mating review gate
     if drawing["review_summary"]["errors"]:

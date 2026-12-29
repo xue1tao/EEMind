@@ -42,7 +42,10 @@ def plan_id(graph, origin):
     harness = graph.get("harness") or {}
     design = {k: v for k, v in harness.items() if k not in ("views", "test_records")}
     pins = sorted((p["board"], p["ref"], p["number"], p.get("net")) for p in graph["pins"])
-    body = json.dumps([origin, graph["wires"], pins, design], sort_keys=True, separators=(",", ":"))
+    revision = [origin, graph["wires"], pins, design]
+    if graph.get("power_tree"):
+        revision.append(graph["power_tree"])
+    body = json.dumps(revision, sort_keys=True, separators=(",", ":"))
     return sha256(body.encode()).hexdigest()
 
 

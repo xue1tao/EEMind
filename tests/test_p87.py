@@ -1,11 +1,18 @@
 """Independent regressions for the P8 handoff findings."""
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from eemind.contracts import read_json
+from eemind.diagnose import diagnose
+from eemind.powertree import analyze_power_tree
+from eemind.testing import plan_id
+from eemind.topology import build
 from eemind.repair import RepairError
 from eemind.workbench import Workbench
 
@@ -45,3 +52,49 @@ class ReliabilityTests(unittest.TestCase):
             resolve.assert_not_called()
         self.assertEqual(set(self.folder.rglob("*")), before)
         self.assertFalse(self.work.applied_previews)
+
+    def test_voltage_contradictions_do_not_reduce_a_real_overload_to_healthy(self):
+        normal = read_json(P8 / "p8-normal.json")
+        tree = normal["power_tree"]
+        tree["sources"][0]["max_current_ma"] = 310
+        baseline = analyze_power_tree(build(normal, self.boards))
+        self.assertEqual(baseline["converters"][0]["input_current_ma"], 220)
+        self.assertIn("PT-OVERLOAD", [f["code"] for f in baseline["findings"]])
+        for key, value, code in (("vin_v", 12, "PT-VIN-RANGE"), ("vout_v", 1.2, "PT-VOUT-RANGE")):
+            with patch.dict(tree["converters"][0], {key: value}):
+                graph = build(normal, self.boards)
+                report = analyze_power_tree(graph)
+                self.assertIn(code, [f["code"] for f in report["findings"]])
+                self.assertIsNone(report["converters"][0]["input_current_ma"])
+                self.assertEqual(diagnose(graph, normal, self.boards)["overall_status"], "fault")
+
+    def test_manufacturing_blocks_explicit_power_faults_and_unknowns(self):
+        phase = ROOT / "examples/phase2"
+        spec = read_json(phase / "p7-e2e-harness.json")
+        snapshots = phase / "p7-e2e-boards.json"
+        boards = read_json(snapshots)
+        original = plan_id(build(spec, boards), "test")
+        spec["power_tree"] = dict(
+            sources=[dict(id="SRC", board="main", net="VCC_3V3", voltage_v=3.3, max_current_ma=10)],
+            loads=[dict(id="L", board="main", net="VCC_3V3", load_ma=900)])
+        self.assertNotEqual(plan_id(build(spec, boards), "test"), original)
+        for rc, code in ((2, "PT-OVERLOAD"), (3, "PT-MISSING-LOAD")):
+            if rc == 3:
+                spec["power_tree"]["loads"][0].pop("load_ma")
+                spec["power_tree"]["sources"][0]["max_current_ma"] = 10000
+            sid = self.work.review(dict(system=json.dumps(spec), snapshots=json.dumps(boards),
+                                        source="offline"))["id"]
+            before = set(self.folder.rglob("*"))
+            with self.assertRaisesRegex(ValueError, code):
+                self.work.manufacture(dict(id=sid, mode="confirmed"))
+            self.assertEqual(set(self.folder.rglob("*")), before)
+            src = self.folder / "input.json"
+            src.write_text(json.dumps(spec), encoding="utf8")
+            dest = self.folder / "strict"
+            result = subprocess.run(
+                [sys.executable, "-X", "utf8", "-m", "eemind", "manufacture", "--strict",
+                 "--system", str(src), "--snapshots", str(snapshots)], cwd=ROOT,
+                env=dict(os.environ, EEMIND_OUTPUT_DIR=str(dest)), capture_output=True, encoding="utf8")
+            self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
+            self.assertIn(code, result.stdout)
+            self.assertFalse(any(p.is_file() for p in dest.rglob("*")))
