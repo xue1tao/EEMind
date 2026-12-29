@@ -11,8 +11,22 @@ from tools.build_windows import app_resources
 ROOT = Path(__file__).resolve().parents[1]
 
 
+BOARD_SHA256 = "dd962d5c746dfaf6a3519ce98d230cdef4c1aa00da95a93a5154916e79a18925"
+
+
+def check_board(archive, prefix=""):
+    boards = [name for name in archive.namelist()
+              if name.startswith(prefix + "examples/p97/") and name.endswith(".ioc")]
+    if len(boards) != 1 or sha256(archive.read(boards[0])).hexdigest() != BOARD_SHA256:
+        raise ValueError(f"ST board template checksum mismatch: {prefix or 'source'}")
+    if not archive.read(prefix + "eemind/data/STM32-LICENSE.txt").strip():
+        raise ValueError("Empty ST license")
+
+
 def check_inventory(source, binary):
     prefix = "EEMind-Windows-x64/"
+    check_board(source)
+    check_board(binary, prefix)
     expected = {prefix + path.as_posix() for path in app_resources(source.namelist())}
     actual = {p for p in binary.namelist() if p.startswith((prefix+"eemind/", prefix+"examples/"))
               and not p.endswith("/")}

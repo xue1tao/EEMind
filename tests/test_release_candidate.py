@@ -14,6 +14,21 @@ class CandidateTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_pinned_board_requires_original_bytes_and_license(self):
+        board, = (rc.ROOT / "examples/p97").glob("*.ioc")
+        raw = board.read_bytes()
+        for content, license_text, expected in [(raw, b"license", None),
+                                                (raw.replace(b"\n", b"\r\n"), b"license", "checksum"),
+                                                (raw, b"", "license")]:
+            with ZipFile(self.root / "board.zip", "w") as archive:
+                archive.writestr("examples/p97/test.ioc", content)
+                archive.writestr("eemind/data/STM32-LICENSE.txt", license_text)
+                if expected:
+                    with self.assertRaisesRegex(ValueError, expected):
+                        rc.contest_bundle.check_board(archive)
+                else:
+                    rc.contest_bundle.check_board(archive)
+
     def test_checksum_binds_name_and_bytes(self):
         package = self.root / "app.zip"
         package.write_bytes(b"abc")

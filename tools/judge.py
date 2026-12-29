@@ -130,11 +130,12 @@ def run_case(command, data, dest, case):
 def cube_replay(command, data, dest):
     """Hold the project fixed while changing only the system manifest."""
     p8 = data.parent / "p8"
+    evidence = ["--snapshots", p8 / "p8-boards.json"]
     maps = []
     for case, name, code in (("normal", "p8-normal", 0), ("swapped", "p8-e2e-workbench", 2)):
         output = dest / "cubemx" / case
         proc = subprocess.run([*command, "cubemx", "--ioc", p8 / "host.ioc", "--strict",
-                               "--system", p8 / (name + ".json")], cwd=ROOT, capture_output=True,
+                               "--system", p8 / (name + ".json"), *evidence], cwd=ROOT, capture_output=True,
                               encoding="utf8", timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
         require(proc.returncode == code, proc.stdout + proc.stderr)
         folder, = output.iterdir()
@@ -162,7 +163,7 @@ def cube_replay(command, data, dest):
     # Recheck the generated copy with a second invocation and the original board evidence.
     base = dest / "cubemx" / "repair"
     source = data.parent / "p95/remap-conflict.ioc"
-    args = ["cubemx", "--repair-mux", "--strict", "--ioc", source, "--system", p8 / "p8-normal.json"]
+    args = ["cubemx", "--repair-mux", "--strict", "--ioc", source, "--system", p8 / "p8-normal.json", *evidence]
 
     def execute(name, code, params):
         target = base / name
@@ -182,7 +183,7 @@ def cube_replay(command, data, dest):
     require(not (blocked / "repaired.ioc").exists(), "锁定冲突仍生成了副本")
     applied = execute("applied", 0, args + ["--apply", "--confirm", "--preview-id", plan["preview_id"]])
     replay = execute("recheck", 0, ["cubemx", "--strict", "--ioc", applied / "repaired.ioc",
-                                    "--system", p8 / "p8-normal.json"])
+                                    "--system", p8 / "p8-normal.json", *evidence])
     require(read(replay / "cubemx.json")["counts"] == {"ok": 2}, "修复副本回读检查失败")
     board = data.parent / "p97"
     official = execute("board", 0, ["cubemx", "--matrix-only", "--strict", "--ioc", board])

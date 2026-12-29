@@ -1,0 +1,2 @@
+# Preserve the original ST board template in checkouts and git archive.
+examples/p97/*.ioc -text
