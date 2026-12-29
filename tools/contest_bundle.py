@@ -25,13 +25,13 @@ def check_board(archive, prefix=""):
 
 def check_inventory(source, binary):
     prefix = "EEMind-Windows-x64/"
-    check_board(source)
-    check_board(binary, prefix)
     expected = {prefix + path.as_posix() for path in app_resources(source.namelist())}
     actual = {p for p in binary.namelist() if p.startswith((prefix+"eemind/", prefix+"examples/"))
               and not p.endswith("/")}
     if expected != actual:
         raise ValueError(f"Portable resources differ: {sorted(expected ^ actual)}")
+    check_board(source)
+    check_board(binary, prefix)
     for path in ("EEMind.exe", "runtime/python.exe", "runtime/python314.zip", "runtime/python314._pth",
                  "runtime/python314.dll", "runtime/LICENSE.txt"):
         if not binary.getinfo(prefix + path).file_size:
