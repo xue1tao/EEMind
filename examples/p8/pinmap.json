@@ -1,0 +1,33 @@
+{
+  "firmware": "#define LOG_TX PA9\nconstexpr auto LOG_RX = PA10;",
+  "bindings": [
+    {
+      "role": "调试串口发送",
+      "controller": [
+        "host",
+        "U1"
+      ],
+      "symbol": "LOG_TX",
+      "target": [
+        "comm",
+        "J1",
+        "2"
+      ],
+      "direction": "out"
+    },
+    {
+      "role": "调试串口接收",
+      "controller": [
+        "host",
+        "U1"
+      ],
+      "symbol": "LOG_RX",
+      "target": [
+        "comm",
+        "J1",
+        "3"
+      ],
+      "direction": "in"
+    }
+  ]
+}
