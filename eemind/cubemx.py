@@ -10,9 +10,10 @@ from .solution import _json, write_csv
 
 from .pincheck import check_pins
 from .netlist import pins_for
+from .stm32 import audit_matrix
 
 PORT = re.compile(r"^(P[A-K](?:1[0-5]|[0-9]))(?:$|[ (/-])", re.I)
-FIELDS = re.compile(r"^(.+)\.(Signal|GPIO_Label|Mode)$")
+FIELDS = re.compile(r"^(.+)\.(Signal|GPIO_Label|Mode|GPIO_AF)$")
 BUS = re.compile(r"(USART|UART|LPUART|I2C|SPI)([0-9]+)_(TX|RX|CTS|RTS|SCL|SDA|SCK|MISO|MOSI|NSS)")
 PEER = {"TX": "RX", "RX": "TX", "RTS": "CTS", "CTS": "RTS"}
 SYSTEM = ("SYS_", "RCC_", "DEBUG_")
@@ -24,6 +25,7 @@ def parse_ioc(text):
     if len(text) > 4_000_000:
         raise ValueError("配置超过 400 万字符")
     meta, indexed, fields, seen = {}, {}, {}, set()
+    peripheral_modes = {}
     for line, raw in enumerate(text.lstrip("\ufeff").splitlines(), 1):
         raw = raw.strip()
         if not raw or raw.startswith(("#", "!")):
@@ -37,6 +39,8 @@ def parse_ioc(text):
         field = FIELDS.fullmatch(key)
         if key in ("Mcu.CPN", "Mcu.Name", "Mcu.UserName", "Mcu.Package", "Mcu.PinsNb"):
             meta[key] = value
+        elif re.fullmatch(r"(?:USART|UART|LPUART|SPI|I2C)\d+\.(?:Mode|Direction)", key):
+            peripheral_modes[key] = value
         elif index:
             n = int(index[1])
             if n in indexed or not value:
@@ -69,12 +73,13 @@ def parse_ioc(text):
         used.add(pin)
         attrs = fields.get(pin, {})
         signal, lineno = attrs.get("Signal", ("", None))
-        pins.append(dict(pin=pin, signal=signal, line=lineno,
+        pins.append(dict(pin=pin, raw=raw, signal=signal, line=lineno, af=attrs.get("GPIO_AF", ("",))[0],
                          label=attrs.get("GPIO_Label", ("",))[0], mode=attrs.get("Mode", ("",))[0]))
     dangling = sorted(k for k, v in fields.items() if "Signal" in v and k not in used)
     if dangling:
         raise ValueError(f"信号未列入 Mcu.Pin 序列 {dangling}")
-    return dict(model=model, package=meta.get("Mcu.Package", ""), pins=pins, virtual=virtual, other=other)
+    return dict(model=model, package=meta.get("Mcu.Package", ""), pins=pins, virtual=virtual,
+                other=other, peripheral_modes=peripheral_modes)
 
 
 def _controller(info, graph, snapshots, requested):
@@ -141,6 +146,7 @@ def _target(row, pins, board):
 
 def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None):
     info = parse_ioc(text)
+    matrix = audit_matrix(info)
     overrides = {} if targets is None else targets
     if not isinstance(overrides, dict) or set(overrides) - {p["pin"] for p in info["pins"]}:
         raise ValueError("目标配置必须使用 .ioc 中的物理引脚名")
@@ -225,20 +231,31 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
                     row.update(status="conflict", reason="主控侧接口声明与 CubeMX 功能不符")
                 elif dec and dec.get("status") != "declared" and row["status"] == "ok":
                     row.update(status="unknown", reason="主控侧接口声明过期或矛盾")
+    for row, mux in zip(info["pins"], matrix["pins"]):
+        if mux["status"] == "conflict" or (mux["status"] == "unknown" and row["status"] == "ok"):
+            if row["status"] != "conflict":
+                row["status"] = mux["status"]
+            reasons = [item["code"] + " " + item["reason"] for item in mux["issues"]]
+            row["reason"] = "；".join(filter(None, [row["reason"], *reasons]))
+        if row.get("pad") and mux["pad"] and row["pad"] != mux["pad"]:
+            reason = f"MUX-08 网表焊盘 {row['pad']} 与封装脚号 {mux['pad']} 不符"
+            row.update(status="conflict", reason="；".join(filter(None, [row["reason"], reason])))
     counts = Counter(p["status"] for p in info["pins"])
-    if counts["conflict"]:
+    if counts["conflict"] or matrix["status"] == "conflict":
         status = "conflict"
-    elif status == "ok" and (counts["unknown"] or info["other"] or not bindings):
+    elif status == "ok" and (matrix["status"] != "ok" or counts["unknown"] or info["other"] or not bindings):
         status = "unknown"
+    if matrix["issues"]:
+        note = "；".join(filter(None, [note, *(i["code"] + " " + i["reason"] for i in matrix["issues"])]))
     if not bindings and not note:
         note = "没有可自动映射的物理信号"
     # A valid expected mapping can expose wrong wiring, but must not hide a
     # CubeMX-specific conflict that the generic pincheck format cannot express.
     representable = all(row["status"] == verdict["status"]
                         for row, verdict in zip(linked, checked["rows"])) if checked else False
-    complete = (representable and len(bindings) == len(info["pins"]) - counts["reserved"]
+    complete = (matrix["status"] == "ok" and representable and len(bindings) == len(info["pins"]) - counts["reserved"]
                 and not counts["unknown"] and not info["other"])
-    return dict(schema="cubemx-v1", **info, controller=selected, status=status, note=note,
+    return dict(schema="cubemx-v1", **info, matrix=matrix, controller=selected, status=status, note=note,
                 counts=dict(counts), pinmap=cfg if complete else None, check=checked)
 
 

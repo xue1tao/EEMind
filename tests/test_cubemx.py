@@ -83,7 +83,8 @@ class CubeTests(unittest.TestCase):
 
     def test_wrong_bus_and_missing_master(self):
         self.text = self.text.replace("USART1_TX", "USART2_TX")
-        self.assertEqual(self.analyze()["status"], "unknown")
+        self.assertEqual(self.analyze()["status"], "conflict")
+        self.assertEqual(self.analyze()["matrix"]["pins"][0]["issues"][0]["code"], "MUX-03")
         self.text = self.text.replace("STM32F103C8T6", "STM32G071RBT6")
         self.assertEqual(self.analyze(controller="host/U1")["status"], "conflict")
 
