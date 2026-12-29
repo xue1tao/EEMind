@@ -56,7 +56,10 @@ class CandidateTests(unittest.TestCase):
         from tools.robot_check import export
         export(self.root / "robot")
         revision = rc.judge.read(self.root / "robot/report.json")["revision"]
-        extra = dict(robot_revision=revision, passed=True, production=dict(code=2, files=0),
+        import sys
+        cube = rc.judge.cube_replay([sys.executable, "-X", "utf8", "-m", "eemind"],
+                                    rc.ROOT / "examples/phase2", self.root)
+        extra = dict(cubemx=cube, robot_revision=revision, passed=True, production=dict(code=2, files=0),
                      six_board=dict(cases=dict(preview=dict(codes=["PT-MISSING-LOAD"]))))
         (self.root / "extended.json").write_text(json.dumps(extra), encoding="utf8")
         (self.root / "production.log").write_text("PT-OVERLOAD", encoding="utf8")

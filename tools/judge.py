@@ -127,6 +127,30 @@ def run_case(command, data, dest, case):
     return row
 
 
+def cube_replay(command, data, dest):
+    """Hold the project fixed while changing only the system manifest."""
+    p8 = data.parent / "p8"
+    maps = []
+    for case, name, code in (("normal", "p8-normal", 0), ("swapped", "p8-e2e-workbench", 2)):
+        output = dest / "cubemx" / case
+        proc = subprocess.run([*command, "cubemx", "--ioc", p8 / "host.ioc", "--strict",
+                               "--system", p8 / (name + ".json")], cwd=ROOT, capture_output=True,
+                              encoding="utf8", timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
+        require(proc.returncode == code, proc.stdout + proc.stderr)
+        folder, = output.iterdir()
+        report = read(folder / "cubemx.json")
+        expected = {"ok": 4} if code == 0 else {"ok": 2, "conflict": 2}
+        require(report["counts"] == expected, "CubeMX 统计不符")
+        require({p["pin"] for p in report["pins"] if p["status"] == "conflict"}
+                == ({"PA9", "PA10"} if code else set()), "CubeMX 串口定位错误")
+        mapping = read(folder / "pinmap.json")
+        require(mapping == report["pinmap"] and len(mapping["bindings"]) == 4, "CubeMX 映射不完整")
+        maps.append(mapping)
+        folder.rename(output / "report")
+    require(maps[0] == maps[1], "线束变化影响预期映射")
+    return {"normal": 4, "swapped": 2}
+
+
 def extended_checks(command, data, dest):
     """Run offline checks independently of the seven original cases."""
     python = [sys.executable, "-B", "-X", "utf8"]
@@ -159,7 +183,7 @@ def extended_checks(command, data, dest):
     audit = read(robot / "report.json")
     require(audit["status"] == "incomplete" and "PT-GND-SHORT" in audit["injected"]["swap_supply"]["codes"]
             and (robot / "index.html").stat().st_size, "机器人报告异常")
-    return dict(robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
+    return dict(cubemx=cube_replay(command, data, dest), robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
 
 
 def render(records, mode, stamp, extra):
@@ -177,7 +201,10 @@ def render(records, mode, stamp, extra):
           <td>{report}<a href="{escape(r['log'])}">日志</a></td></tr>""")
     template = Template((ROOT / "tools/judge.html").read_text(encoding="utf8"))
     if extra["passed"]:
-        detail = """<p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
+        detail = """<p>STM32CubeMX · 用同一份示例配置核对两套接线。预期映射一致，接反时定位 PA9 和 PA10。
+        <a href="cubemx/normal/report/cubemx.html">正常接线</a> ·
+        <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
+        <p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
         <p>两块真实开源 PCB，60 个封装。实际线束与负载待核实，复验通过仅表示工具行为符合预期。</p>
         <p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>
         <p>向独立线束案例注入过载，严格制造返回 2，写出 0 个生产文件。

@@ -175,6 +175,13 @@ def verify(package, temp):
     for mode in ("recognize", "datasheet", "powertree", "diagnose"):
         export(2, mode, "--system", p8 / "p8-conflict.json", "--strict")
         export(3, mode, "--system", p8 / "p8-incomplete.json", "--strict")
+    cube_args = ["cubemx", "--strict", "--ioc", p8]
+    standalone = export(3, *cube_args)
+    require(not (standalone / "pinmap.json").exists(), "Standalone CubeMX produced a hardware mapping")
+    normal = export(0, *cube_args, "--system", p8 / "p8-normal.json")
+    swapped = export(2, *cube_args, "--system", p8 / "p8-e2e-workbench.json")
+    require(read(normal / "pinmap.json") == read(swapped / "pinmap.json"), "Mapping depended on wiring")
+    require(read(swapped / "cubemx.json")["counts"] == {"ok": 2, "conflict": 2}, "CubeMX wiring mismatch")
     pin_args = ["pincheck", "--strict", "--pinmap", p8 / "pinmap.json", "--system"]
     pins = export(0, *pin_args, p8 / "p8-normal.json")
     require(read(pins / "pincheck.json")["counts"]["ok"] == 2, "Expected two UART matches")

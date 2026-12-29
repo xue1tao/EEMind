@@ -39,6 +39,19 @@ def check_reports(folder):
             or "PT-OVERLOAD" not in (folder / "production.log").read_text(encoding="utf8")
             or any(p.is_file() for p in (folder / "strict-production").rglob("*"))):
         raise ValueError("Extended offline checks failed")
+    if extra.get("cubemx") != {"normal": 4, "swapped": 2}:
+        raise ValueError("Missing CubeMX replay")
+    maps = []
+    for name, status in (("normal", "ok"), ("swapped", "conflict")):
+        directory = folder / "cubemx" / name / "report"
+        report = judge.read(directory / "cubemx.json")
+        mapping = judge.read(directory / "pinmap.json")
+        if (report["status"] != status or mapping != report["pinmap"] or len(mapping["bindings"]) != 4
+                or not all((directory / f"cubemx.{ext}").stat().st_size for ext in ("csv", "html"))):
+            raise ValueError("Invalid CubeMX report")
+        maps.append(mapping)
+    if maps[0] != maps[1]:
+        raise ValueError("Inconsistent CubeMX mappings")
     if not extra.get("robot_revision"):
         raise ValueError("Missing robot revision")
     robot = folder / "robot"

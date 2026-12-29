@@ -206,7 +206,7 @@ async function run() {
     await click('#p8Back');
     await el('#content:not([hidden])').waitFor();
     assert.deepEqual(errors, []);
-    console.log('PASS: P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
+    console.log('PASS: CubeMX import and mapping, P9.3 pincheck, P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
   } catch (e) {
     console.error(errors);
     await shot('p8-failed');

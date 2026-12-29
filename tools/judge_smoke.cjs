@@ -28,6 +28,11 @@ async function main(){
     }
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.locator('a[href="cubemx/swapped/report/cubemx.html"]').click();
+    assert.match(await page.locator('header').innerText(), /冲突/);
+    assert.equal(await page.locator('table tr').count(),5);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.goBack();
     await page.locator('a[href="robot/index.html"]').click();
     assert.match(await page.locator('main').innerText(), /PT-GND-SHORT/);
     assert.equal(await page.locator('table').first().locator('tr').count(),17);
