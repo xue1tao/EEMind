@@ -159,6 +159,31 @@ def cube_replay(command, data, dest):
     require({r["pin"] for r in rows if any(i["code"] == "MUX-06" for i in r["issues"])}
             == {"PB6", "PA10"} and not (folder / "pinmap.json").exists(), "F103 重映射证据不符")
     folder.rename(output / "report")
+    # Recheck the generated copy with a second invocation and the original board evidence.
+    base = dest / "cubemx" / "repair"
+    source = data.parent / "p95/remap-conflict.ioc"
+    args = ["cubemx", "--repair-mux", "--strict", "--ioc", source, "--system", p8 / "p8-normal.json"]
+
+    def execute(name, code, params):
+        target = base / name
+        result = subprocess.run([*command, *params], cwd=ROOT, capture_output=True, encoding="utf8",
+                                timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(target)))
+        require(result.returncode == code, result.stdout + result.stderr)
+        folder, = target.iterdir()
+        directory = target / "report"
+        folder.rename(directory)
+        return directory
+
+    preview = execute("preview", 0, args)
+    plan = read(preview / "muxrepair.json")
+    require(plan["moved"] == 1 and plan["changes"][0]["proposed"] == "PA9"
+            and not (preview / "repaired.ioc").exists(), "修复预览异常")
+    blocked = execute("locked", 2, args + ["--lock-pin", "PB6", "--lock-pin", "PA10"])
+    require(not (blocked / "repaired.ioc").exists(), "锁定冲突仍生成了副本")
+    applied = execute("applied", 0, args + ["--apply", "--confirm", "--preview-id", plan["preview_id"]])
+    replay = execute("recheck", 0, ["cubemx", "--strict", "--ioc", applied / "repaired.ioc",
+                                    "--system", p8 / "p8-normal.json"])
+    require(read(replay / "cubemx.json")["counts"] == {"ok": 2}, "修复副本回读检查失败")
     return {"normal": 4, "swapped": 2}
 
 
@@ -217,6 +242,11 @@ def render(records, mode, stamp, extra):
         <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
         <p>STM32F103 · PB6 和 PA10 分别支持 USART1 的发送和接收，但要求两种互斥的重映射。
         <a href="cubemx/remap/report/cubemx.html">查看复用冲突 ↗</a></p>
+        <p>引脚重分配 · 只移动 TX，沿用现有网表和线束复查。锁住两针后无解。
+        <a href="cubemx/repair/preview/report/muxrepair.html">预览</a> ·
+        <a href="cubemx/repair/locked/report/muxrepair.html">锁定反例</a> ·
+        <a href="cubemx/repair/applied/report/muxrepair.html">副本</a> ·
+        <a href="cubemx/repair/recheck/report/cubemx.html">复查</a></p>
         <p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
         <p>两块真实开源 PCB，60 个封装。实际线束与负载待核实，复验通过仅表示工具行为符合预期。</p>
         <p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>

@@ -187,6 +187,16 @@ def verify(package, temp):
     remap = export(2, "cubemx", "--matrix-only", "--strict", "--ioc", root / "examples/p95/remap-conflict.ioc")
     require(read(remap / "cubemx.json")["matrix"]["counts"] == {"conflict": 2}, "Mixed remap was accepted")
     require((root / "eemind/data/STM32-LICENSE.txt").is_file(), "Missing ST license")
+    repair_args = ["cubemx", "--repair-mux", "--strict", "--ioc", root / "examples/p95/remap-conflict.ioc"]
+    preview = export(0, *repair_args, "--lock-pin", "PB6")
+    plan = read(preview / "muxrepair.json")
+    require(plan["changes"][0]["proposed"] == "PB7", "Locked TX was moved")
+    require(not (preview / "repaired.ioc").exists(), "Preview produced a copy")
+    run(1, *repair_args, "--apply", "--confirm", "--preview-id", plan["preview_id"])
+    saved = export(0, *repair_args, "--lock-pin", "PB6", "--apply", "--confirm", "--preview-id", plan["preview_id"])
+    export(0, "cubemx", "--matrix-only", "--strict", "--ioc", saved / "repaired.ioc")
+    blocked = export(2, *repair_args, "--lock-pin", "PB6", "--lock-pin", "PA10")
+    require(not (blocked / "repaired.ioc").exists(), "Locked assignment was published")
     pin_args = ["pincheck", "--strict", "--pinmap", p8 / "pinmap.json", "--system"]
     pins = export(0, *pin_args, p8 / "p8-normal.json")
     require(read(pins / "pincheck.json")["counts"]["ok"] == 2, "Expected two UART matches")

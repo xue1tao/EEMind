@@ -28,6 +28,11 @@ async function main(){
     }
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.locator('a[href="cubemx/repair/applied/report/muxrepair.html"]').click();
+    assert.match(await page.locator('table').innerText(), /PA9/);
+    assert.equal(await page.locator('a[href="repaired.ioc"]').count(),1);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.goBack();
     await page.locator('a[href="cubemx/remap/report/cubemx.html"]').click();
     assert.match(await page.locator('table').first().innerText(), /MUX-06/);
     assert.equal(await page.locator('table').first().locator('tr').count(),3);
