@@ -1,0 +1,81 @@
+"""Exercise the evidence boundary between a CubeMX project and a wiring manifest."""
+from copy import deepcopy
+from pathlib import Path
+import unittest
+
+from eemind.contracts import read_json
+from eemind.cubemx import analyze_ioc, parse_ioc
+from eemind.pincheck import check_pins
+from eemind.topology import build
+
+DATA = Path(__file__).resolve().parents[1] / "examples/p8"
+
+
+class CubeTests(unittest.TestCase):
+    def setUp(self):
+        self.text = (DATA / "host.ioc").read_text(encoding="utf8")
+        self.boards = read_json(DATA / "p8-boards.json")
+        self.spec = read_json(DATA / "p8-normal.json")
+
+    def analyze(self, **kwargs):
+        return analyze_ioc(self.text, build(self.spec, self.boards), self.boards, **kwargs)
+
+    def test_standalone_order_and_labels(self):
+        data = analyze_ioc("\ufeff" + self.text.replace("PA9", "PA9 (TX)").replace("LOG_TX", "Log\\ TX"))
+        self.assertEqual(data["pins"][0]["label"], "Log TX")
+        self.assertEqual(data["pins"][0]["line"], 12)
+        self.assertEqual(data["virtual"], ["VP_SYS_VS_Systick"])
+        self.assertEqual(data["status"], "unknown")
+        self.assertIsNone(data["pinmap"])
+
+    def test_invalid_index_or_pin(self):
+        for old, new in (("Mcu.Pin2=", "Mcu.Pin0="), ("Mcu.PinsNb=5", "Mcu.PinsNb=4"),
+                         ("Mcu.Pin1=PA10", "Mcu.Pin1=PA9"), ("PA9.Signal=", "PA8.Signal="),
+                         ("PA9.GPIO_Label=", "PA9.Signal=")):
+            with self.assertRaises(ValueError):
+                parse_ioc(self.text.replace(old, new))
+
+    def test_generated_mapping_replays_without_wiring_feedback(self):
+        good = self.analyze()
+        self.assertEqual(good["counts"], {"ok": 4})
+        self.assertEqual(good["controller"], ["host", "U1"])
+        self.spec = read_json(DATA / "p8-e2e-workbench.json")
+        bad = self.analyze()
+        self.assertEqual(good["pinmap"], bad["pinmap"])
+        self.assertEqual(bad["counts"], {"ok": 2, "conflict": 2})
+        self.assertEqual(check_pins(build(self.spec, self.boards), self.boards, bad["pinmap"]), bad["check"])
+
+    def test_ambiguous_controller_and_package(self):
+        parts = self.boards["P8-PowerHost"]["netlist"]["components"]
+        parts["extra"] = deepcopy(parts["c_u1"])
+        parts["extra"]["props"]["Designator"] = "U9"
+        self.boards["P8-PowerHost"]["pageRefs"]["P1"].append("U9")
+        self.assertEqual(self.analyze()["status"], "unknown")
+        self.assertEqual(self.analyze(controller="host/U1")["status"], "ok")
+        self.text = self.text.replace("LQFP48", "LQFP64")
+        self.assertEqual(self.analyze(controller="host/U1")["status"], "conflict")
+        self.assertIsNone(self.analyze(controller="host/U1")["pinmap"])
+
+    def test_ambiguous_peer_requires_explicit_binding(self):
+        dec = next(d for d in self.spec["declarations"] if d["endpoint"] == ["comm", "J1", "2"])
+        self.spec["declarations"] = [d for d in self.spec["declarations"] if d["endpoint"] != ["sensor", "J3", "1"]]
+        self.spec["declarations"].append(dict(dec, endpoint=["sensor", "J3", "1"], net="UART1_RX"))
+        pin = self.boards["P8-SensorNode"]["netlist"]["components"]["c_j3"]["pinInfoMap"]["1"]
+        pin["net"] = "UART1_RX"
+        result = self.analyze()
+        self.assertEqual(len(result["pins"][0]["targets"]), 2)
+        self.assertIsNone(result["pinmap"])
+        self.assertEqual(self.analyze(targets={"PA9": ["comm", "J1", "2"]})["status"], "ok")
+
+    def test_unknown_signal_and_duplicate_peer(self):
+        self.text = self.text.replace("USART1_RX", "TIM1_CH1")
+        self.assertIsNone(self.analyze()["pinmap"])
+        self.text = self.text.replace("TIM1_CH1", "USART1_TX")
+        self.assertEqual(self.analyze()["status"], "conflict")
+        self.assertIsNone(self.analyze()["pinmap"])
+
+    def test_wrong_bus_and_missing_master(self):
+        self.text = self.text.replace("USART1_TX", "USART2_TX")
+        self.assertEqual(self.analyze()["status"], "unknown")
+        self.text = self.text.replace("STM32F103C8T6", "STM32G071RBT6")
+        self.assertEqual(self.analyze(controller="host/U1")["status"], "conflict")

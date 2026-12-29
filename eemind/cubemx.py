@@ -1,0 +1,214 @@
+"""Read STM32CubeMX text projects without running the generator or firmware."""
+from collections import Counter
+import re
+
+from .pincheck import check_pins
+from .netlist import pins_for
+
+PORT = re.compile(r"^(P[A-K](?:1[0-5]|[0-9]))(?:$|[ (/-])", re.I)
+FIELDS = re.compile(r"^(.+)\.(Signal|GPIO_Label|Mode)$")
+BUS = re.compile(r"(USART|UART|LPUART|I2C|SPI)([0-9]+)_(TX|RX|CTS|RTS|SCL|SDA|SCK|MISO|MOSI|NSS)")
+PEER = {"TX": "RX", "RX": "TX", "RTS": "CTS", "CTS": "RTS"}
+SYSTEM = ("SYS_", "RCC_", "DEBUG_")
+
+
+def parse_ioc(text):
+    if not isinstance(text, str) or not text.strip() or "\x00" in text:
+        raise ValueError("需要非空 UTF-8 .ioc 文本")
+    if len(text) > 4_000_000:
+        raise ValueError("配置超过 400 万字符")
+    meta, indexed, fields, seen = {}, {}, {}, set()
+    for line, raw in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+        raw = raw.strip()
+        if not raw or raw.startswith(("#", "!")):
+            continue
+        key, sep, value = raw.partition("=")
+        if not sep or not key.strip():
+            raise ValueError(f"第 {line} 行缺少配置键或等号")
+        key = key.strip().replace("\\ ", " ")
+        value = value.strip().replace("\\ ", " ").replace("\\:", ":").replace("\\=", "=")
+        index = re.fullmatch(r"Mcu\.Pin([0-9]+)", key)
+        field = FIELDS.fullmatch(key)
+        if key in ("Mcu.CPN", "Mcu.Name", "Mcu.UserName", "Mcu.Package", "Mcu.PinsNb"):
+            meta[key] = value
+        elif index:
+            n = int(index[1])
+            if n in indexed or not value:
+                raise ValueError(f"第 {line} 行针脚索引重复或为空")
+            indexed[n] = value
+        elif field and PORT.match(field[1]):
+            pin = PORT.match(field[1])[1].upper()
+            key = pin + "." + field[2]
+            fields.setdefault(pin, {})[field[2]] = (value, line)
+        else:
+            continue
+        if key in seen:
+            raise ValueError(f"第 {line} 行重复定义 {key}")
+        seen.add(key)
+    model = meta.get("Mcu.CPN") or meta.get("Mcu.UserName") or meta.get("Mcu.Name") or ""
+    if not model.upper().startswith("STM32") or not indexed:
+        raise ValueError("未找到 STM32 型号或 Mcu.Pin 序列")
+    if sorted(indexed) != list(range(len(indexed))) or meta.get("Mcu.PinsNb", str(len(indexed))) != str(len(indexed)):
+        raise ValueError("Mcu.Pin 序列不连续或与 Mcu.PinsNb 不一致")
+    pins, virtual, other, used = [], [], [], set()
+    for i in range(len(indexed)):
+        raw = indexed[i]
+        match = PORT.match(raw)
+        if not match:
+            (virtual if raw.startswith("VP_") else other).append(raw)
+            continue
+        pin = match[1].upper()
+        if pin in used:
+            raise ValueError(f"物理引脚 {pin} 被列出多次")
+        used.add(pin)
+        attrs = fields.get(pin, {})
+        signal, lineno = attrs.get("Signal", ("", None))
+        pins.append(dict(pin=pin, signal=signal, line=lineno,
+                         label=attrs.get("GPIO_Label", ("",))[0], mode=attrs.get("Mode", ("",))[0]))
+    dangling = sorted(k for k, v in fields.items() if "Signal" in v and k not in used)
+    if dangling:
+        raise ValueError(f"信号未列入 Mcu.Pin 序列 {dangling}")
+    return dict(model=model, package=meta.get("Mcu.Package", ""), pins=pins, virtual=virtual, other=other)
+
+
+def _controller(info, graph, snapshots, requested):
+    if requested is not None and (not isinstance(requested, str) or not re.fullmatch(r"[^/]+/[^/]+", requested)):
+        raise ValueError("主控格式为 板实例/位号，例如 host/U1")
+    model = info["model"].upper()
+    if not re.fullmatch(r"STM32[A-Z0-9]{5,22}", model):
+        return None, "unknown", "型号仅给出系列范围，无法绑定具体料号"
+    pattern = model[:-1] + "[A-Z0-9]" if model.endswith("X") else model
+    candidates = []
+    for board in graph["boards"]:
+        for part in snapshots[board["project"]]["netlist"]["components"].values():
+            props = part["props"]
+            ref = props["Designator"]
+            path = board["id"] + "/" + ref
+            mpn = str(props.get("Manufacturer Part") or props.get("Value") or "").strip().upper()
+            if (requested and requested == path) or (not requested and re.fullmatch(pattern, mpn)):
+                candidates.append(([board["id"], ref], mpn, props))
+    if len(candidates) != 1:
+        return None, "unknown", f"主控候选 {len(candidates)} 个，请核实完整快照并指定板实例/位号"
+    controller, part, props = candidates[0]
+    if not part:
+        return None, "unknown", "快照缺少主控料号"
+    if not re.fullmatch(pattern, part):
+        return None, "conflict", f"主控料号 {part} 与配置 {model} 不符"
+    package = re.sub(r"[-_ ]", "", info["package"].upper())
+    footprint = str(props.get("Package") or props.get("FootprintName") or "").upper()
+    actual = re.search(r"(LQFP|TQFP|UFQFPN|UFBGA|WLCSP|QFN)[-_ ]?(\d+)", footprint)
+    if actual and package and "".join(actual.groups()) != package:
+        return None, "conflict", f"主控封装 {footprint} 与配置 {package} 不符"
+    if package and not actual:
+        return None, "unknown", "快照缺少可核对的主控封装"
+    return controller, "ok", ""
+
+
+def _target(row, pins, board):
+    """Choose expected endpoints from declarations only, never from the wires under test."""
+    signal = row["signal"].upper()
+    bus = BUS.fullmatch(signal)
+    direction = "any"
+    selected = []
+    if bus:
+        protocol = "UART" if bus[1] in ("UART", "USART", "LPUART") else bus[1]
+        func = "CS" if bus[3] == "NSS" else bus[3]
+        peer = PEER.get(func, func)
+        direction = {"TX": "out", "RX": "in"}.get(func, "any")
+        if func not in {"UART": {"TX", "RX", "RTS", "CTS"}, "SPI": {"SCK", "CS", "MOSI", "MISO"},
+                        "I2C": {"SCL", "SDA"}}[protocol]:
+            return [], direction, "外设与信号组合不支持"
+        for pin in pins:
+            dec = pin.get("declaration") or {}
+            if (pin["board"] != board and dec.get("status") == "declared"
+                    and dec.get("protocol") == protocol and dec.get("signal") == peer):
+                bus_id = pin["hint"].get("bus", "")
+                if re.search(r"\d+$", bus_id) and bus_id != protocol + bus[2]:
+                    continue
+                selected.append(pin)
+    elif signal in ("GPIO_INPUT", "GPIO_OUTPUT") and row["label"]:
+        selected = [p for p in pins if p["board"] == board and p["net"] == row["label"]]
+    else:
+        return [], direction, "未支持的信号或缺少 GPIO 标签"
+    return [[p["board"], p["ref"], p["number"]] for p in selected], direction, ""
+
+
+def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None):
+    info = parse_ioc(text)
+    overrides = {} if targets is None else targets
+    if not isinstance(overrides, dict) or set(overrides) - {p["pin"] for p in info["pins"]}:
+        raise ValueError("目标配置必须使用 .ioc 中的物理引脚名")
+    for ep in overrides.values():
+        if not isinstance(ep, list) or len(ep) != 3 or not all(isinstance(v, str) and v.strip() for v in ep):
+            raise ValueError("目标配置需要 [板实例, 位号, 针号]")
+    if graph is None:
+        selected, status, note = None, "unknown", "仅解析配置，未提供硬件清单"
+    else:
+        selected, status, note = _controller(info, graph, snapshots, controller)
+    bindings, linked = [], []
+    for row in info["pins"]:
+        signal = row["signal"]
+        row.update(status="unknown", reason=note, targets=[])
+        if signal.startswith(SYSTEM) and row["pin"] not in overrides:
+            row.update(status="reserved", reason="系统功能，保留记录")
+        elif selected:
+            targets, direction, reason = _target(row, graph["pins"], selected[0])
+            if row["pin"] in overrides and signal:
+                targets = [overrides[row["pin"]]]
+                row["manual"] = True
+            row["targets"] = targets
+            if len(targets) != 1:
+                row["reason"] = reason or f"独立目标候选 {len(targets)} 个，需人工指定"
+                continue
+            role = (row["label"] or signal) + " · " + row["pin"]
+            bindings.append(dict(role=role, controller=selected, pin=row["pin"],
+                                 target=targets[0], direction=direction))
+            linked.append(row)
+    # A single declared peer cannot serve two distinct controller pins.
+    duplicates = Counter(tuple(b["target"]) for b in bindings)
+    for binding, row in zip(bindings, linked):
+        if duplicates[tuple(binding["target"])] > 1:
+            row.update(status="conflict", reason="多个主控引脚指向同一目标")
+    pairs = [(b, r) for b, r in zip(bindings, linked) if r["status"] != "conflict"]
+    bindings = [b for b, _ in pairs]
+    linked = [r for _, r in pairs]
+    cfg = {"bindings": bindings}
+    checked = check_pins(graph, snapshots, cfg) if bindings else None
+    if checked:
+        board = next(b for b in graph["boards"] if b["id"] == selected[0])
+        try:
+            mcu = pins_for(snapshots[board["project"]]["netlist"], [selected[1]])
+        except ValueError:
+            # PIN-02 from check_pins already carries the missing evidence.
+            mcu = []
+        names = {p.number: p.name for p in mcu}
+        for row, verdict in zip(linked, checked["rows"]):
+            row.update(status=verdict["status"], pad=verdict["pad"], net=verdict["net"],
+                       reason="；".join(i["code"] + " " + i["reason"] for i in verdict["issues"]))
+            row["reached"] = verdict["reached"]
+            # A pin name can list several alternate functions. A single label alone
+            # cannot prove which AF is configured. Check the board's declared port.
+            bus = BUS.fullmatch(row["signal"].upper())
+            if not bus or not verdict["net"]:
+                continue
+            protocol = "UART" if bus[1] in ("UART", "USART", "LPUART") else bus[1]
+            func = "CS" if bus[3] == "NSS" else bus[3]
+            row["pad_name"] = names[verdict["pad"]]
+            for p in graph["pins"]:
+                if p["board"] != selected[0] or p["net"] != verdict["net"]:
+                    continue
+                dec = p.get("declaration") or {}
+                if dec.get("status") == "declared" and (dec["protocol"], dec["signal"]) != (protocol, func):
+                    row.update(status="conflict", reason="主控侧接口声明与 CubeMX 功能不符")
+                elif dec and dec.get("status") != "declared" and row["status"] == "ok":
+                    row.update(status="unknown", reason="主控侧接口声明过期或矛盾")
+    counts = Counter(p["status"] for p in info["pins"])
+    if counts["conflict"]:
+        status = "conflict"
+    elif status == "ok" and (counts["unknown"] or info["other"] or not bindings):
+        status = "unknown"
+    if not bindings and not note:
+        note = "没有可自动映射的物理信号"
+    complete = bool(bindings) and len(bindings) == len(info["pins"]) - counts["reserved"] and not counts["unknown"] and not info["other"]
+    return dict(schema="cubemx-v1", **info, controller=selected, status=status, note=note,
+                counts=dict(counts), pinmap=cfg if complete else None, check=checked)
