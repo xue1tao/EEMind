@@ -160,6 +160,14 @@ class Workbench:
         self.sessions.move_to_end(key)
         return self.sessions[key]
 
+    def _analysis_session(self, request):
+        """Use the same detached power draft for analysis, previews and saved copies."""
+        base = self._get(request.get("id"))
+        if "power_tree" not in request:
+            return base
+        spec = dict(base.spec, power_tree=deepcopy(request["power_tree"]))
+        return Session(spec, base.snapshots, base.directory, base.source)
+
     def artifact(self, key, filename):
         if filename not in FILES:
             raise ValueError("未知产物")
@@ -437,7 +445,7 @@ class Workbench:
 
     def datasheet(self, request):
         """Run P8.2 datasheet extraction, accept/reject preview, save copy, or export."""
-        base = self._get(request.get("id"))
+        base = self._analysis_session(request)
         extra_docs = request.get("datasheets")
         decisions = request.get("decisions") or {}
         action = request.get("action", "preview")
@@ -477,11 +485,8 @@ class Workbench:
 
     def powertree(self, request):
         """Run P8.3 cross-board power tree analysis with optional parameter override and export."""
-        base = self._get(request.get("id"))
-        pt_override = request.get("power_tree")
-        spec = dict(base.spec)
-        if pt_override is not None:
-            spec["power_tree"] = pt_override
+        base = self._analysis_session(request)
+        spec = base.spec
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
@@ -495,10 +500,8 @@ class Workbench:
 
     def diagnose(self, request):
         """Run P8.4 fresh multi-source fault diagnosis and optional export."""
-        base = self._get(request.get("id"))
-        spec = dict(base.spec)
-        if request.get("power_tree") is not None:
-            spec["power_tree"] = request["power_tree"]
+        base = self._analysis_session(request)
+        spec = base.spec
         graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
@@ -510,7 +513,7 @@ class Workbench:
 
     def assistant(self, request):
         """Run P8.5 optional multi-model assistant (strictly read-only; secrets never stored)."""
-        base = self._get(request.get("id"))
+        base = self._analysis_session(request)
         graph = build(base.spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("action") == "adapters":
@@ -540,7 +543,7 @@ class Workbench:
     def repair(self, request):
         """P8.6 safe auto-repair workflow: propose -> preview -> apply -> undo (isolated copies only)."""
         action = request.get("action", "propose")
-        base = self._get(request.get("id"))
+        base = self._analysis_session(request)
         if action == "propose":
             extra_locked = request.get("extra_locked")
             ds_dec = request.get("datasheet_decisions")

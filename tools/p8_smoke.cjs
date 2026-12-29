@@ -65,7 +65,7 @@ async function run() {
     await el('.p8Downloads a[href$="/datasheet_extract.csv"]').waitFor();
     await shot('p82-datasheets');
 
-    // 4. P8.3 Power Tree: verify 320 mA <= 500 mA (ok), tune 5V limit to 310 -> PT-OVERLOAD, then restore 500!
+    // 4. P8.3 Power Tree: verify 320 mA <= 500 mA (ok), tune 5V limit to 310 -> PT-OVERLOAD, then verify the draft survives downstream actions.
     await click('[data-p8-tab="powertree"]');
     await el('.p8SvgWrap svg').waitFor();
     assert.match(await el('#p8Body').innerText(), /320 mA/);
@@ -75,7 +75,13 @@ async function run() {
     await el('#p8Body:has-text("PT-OVERLOAD")').waitFor();
     assert.match(await el('#p8Body').innerText(), /超出 10/);
     await shot('p83-powertree-overload');
-    await el('[data-pt-src="0"]').fill('500');
+    await click('[data-p8-tab="diagnose"]');
+    await el('#p8Body:has-text("PT-OVERLOAD")').waitFor();
+    await click('[data-p8-tab="repair"]');
+    await click('[data-rep-prev]');
+    await el('#p8RepPreviewCard').waitFor();
+    await click('[data-p8-tab="powertree"]');
+    await el('[data-pt-src="0"]').fill('490');
     await click('#p8PtRecalc');
     await el('#p8Body:has-text("正常（预算充足）")').waitFor();
     await click('#p8PtExport');
@@ -113,6 +119,7 @@ async function run() {
     // 7. P8.6 Auto-Repair: lock conflict check -> preview -> cancel -> preview -> apply -> re-verify -> undo!
     await click('[data-p8-tab="repair"]');
     await el('[data-rep-prev]').first().waitFor();
+    assert.equal(await el('#p8RepPreviewCard').count(), 0);
     // Lock W02 (UART RX-RX) to verify lock conflict blocks apply
     await el('[data-rep-lock="1"]').check();
     await el('#p8Body:has-text("锁定冲突")').waitFor();
@@ -139,6 +146,7 @@ async function run() {
     await click('.p8Downloads a[href$="/repaired_system.json"]');
     const dl = await dlPromise;
     const repaired = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    assert.equal(repaired.power_tree.sources[0].max_current_ma, 490);
     assert.match(repaired.harness.test_records.plan_id, /invalidated-by-p8\.6-repair/);
     // Switch to Diagnose tab -> verify 0 faults!
     await click('[data-p8-tab="diagnose"]');

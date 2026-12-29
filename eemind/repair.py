@@ -696,6 +696,8 @@ def apply_repair(
 
     # Second-line lock verification before applying
     cand_spec = deepcopy(preview["_candidate_spec"])
+    if project_fingerprint(cand_spec, snapshots) != preview.get("candidate_fingerprint"):
+        raise RepairError("stale_preview", "候选副本已变化，请重新生成预览")
     new_wk = {wire_key(w) for w in cand_spec.get("wires", [])}
     for lp in preview.get("_locked_pairs") or []:
         if wire_key(lp) not in new_wk:

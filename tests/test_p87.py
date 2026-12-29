@@ -1,4 +1,5 @@
 """Independent regressions for the P8 handoff findings."""
+from copy import deepcopy
 import json
 import os
 import subprocess
@@ -13,7 +14,7 @@ from eemind.diagnose import diagnose
 from eemind.powertree import analyze_power_tree
 from eemind.testing import plan_id
 from eemind.topology import build
-from eemind.repair import RepairError
+from eemind.repair import RepairError, apply_repair, preview_repair
 from eemind.workbench import Workbench
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,3 +121,35 @@ class ReliabilityTests(unittest.TestCase):
         sid = self.work.review(dict(system=result["system"], snapshots=result["snapshots"],
                                     source="offline"))["id"]
         self.assertEqual(self.work.datasheet(dict(id=sid))["datasheet"]["candidates"][0], item)
+
+    def test_power_draft_binds_analysis_repair_reimport_and_undo(self):
+        tree = deepcopy(self.spec["power_tree"])
+        tree["sources"][0]["max_current_ma"] = 310
+        request = dict(id=self.session, power_tree=tree)
+        self.assertEqual(self.work.powertree(request)["powertree"]["overall_status"], "error")
+        self.assertIn("PT-OVERLOAD", json.dumps(self.work.diagnose(request)))
+        self.assertEqual(self.work.repair(request)["diagnosis_before"]["P0"], 2)
+        with patch("eemind.workbench.ask_assistant", return_value={}) as ask:
+            self.work.assistant(request)
+            self.assertEqual(ask.call_args.kwargs["spec"]["power_tree"], tree)
+        copy = self.work.datasheet(dict(request, action="apply"))
+        self.assertEqual(json.loads(copy["system"])["power_tree"], tree)
+        preview = self.work.repair(dict(request, action="preview"))["preview"]
+        self.assertFalse(preview["manufacturing_after"]["confirmed_ready"])
+        apply = dict(request, action="apply", preview_id=preview["preview_id"], confirmed=True)
+        with self.assertRaises(RepairError) as exc:
+            self.work.repair(dict(apply, power_tree=self.spec["power_tree"]))
+        self.assertEqual(exc.exception.code, "stale_preview")
+        saved = self.work.repair(apply)
+        self.assertEqual(read_json(Path(saved["directory"]) / "repaired_system.json")["power_tree"], tree)
+        self.assertIn("PT-OVERLOAD", json.dumps(self.work.diagnose(dict(id=saved["id"]))))
+        restored = self.work.repair(dict(id=saved["id"], action="undo"))
+        self.assertEqual(json.loads(restored["system"]), dict(self.spec, power_tree=tree))
+        self.assertEqual(self.work.powertree(dict(id=self.session))["powertree"]["overall_status"], "ok")
+
+    def test_candidate_changed_after_preview_cannot_be_applied(self):
+        preview = preview_repair(self.spec, self.boards)
+        preview["_candidate_spec"]["power_tree"]["sources"][0]["max_current_ma"] = 10
+        with self.assertRaises(RepairError) as exc:
+            apply_repair(self.spec, self.boards, preview, confirmed=True)
+        self.assertEqual(exc.exception.code, "stale_preview")

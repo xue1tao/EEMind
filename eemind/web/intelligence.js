@@ -3,7 +3,7 @@ import {esc} from './diagram.js';
 
 const $ = id => document.getElementById(id);
 
-export function openIntelligence({api, icon, say, active, getCurrent, onClose, onSaved, onUndo}) {
+export function openIntelligence({api: send, icon, say, active, getCurrent, onClose, onSaved, onUndo}) {
   const host = $('intelligence');
   let tab = 'recognize';
   let recData = null, recExport = null;
@@ -13,6 +13,24 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
   let aiReply = null, aiExport = null, aiAdapters = [];
   let aiConfig = {enabled: false, adapter: 'offline_rule', allow_external_upload: false, model: '', endpoint: '', timeout_s: 10};
   let repData = null, repPreview = null, repApplied = null, repExtraLocked = new Set();
+
+  let powerEdited = false;
+  function api(route, request) {
+    if (powerEdited && route !== 'recognize') request.power_tree = ptDraft;
+    return send(route, request);
+  }
+
+  function invalidateReports() {
+    recExport = dsExport = ptExport = diagExport = aiExport = aiReply = repPreview = null;
+  }
+
+  function resetCopy() {
+    invalidateReports();
+    ptDraft = dsCustomDocs = null;
+    powerEdited = false;
+    dsDecisions = {};
+    repExtraLocked.clear();
+  }
 
   const tabs = [
     {id: 'recognize', code: 'P8.1', label: '智能接口识别'},
@@ -214,6 +232,7 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
     $('p8Body').querySelectorAll('[data-ds-id]').forEach(btn => {
       btn.onclick = async () => {
         const id = btn.dataset.dsId, act = btn.dataset.dsAct;
+        dsExport = null;
         dsDecisions[id] = act;
         await loadDatasheets(false);
         if (act === 'reject') say(`已拒绝候选 ${id}，原工程保持不变`);
@@ -223,6 +242,7 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
     $('p8DsParse').onclick = async () => {
       const txt = $('p8DsJson').value.trim();
       try {
+        dsExport = null;
         dsCustomDocs = txt ? JSON.parse(txt) : null;
         dsDecisions = {};
         await loadDatasheets(false);
@@ -238,7 +258,8 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
         const saved = await api('datasheet', req);
         await onSaved(saved, '资料补全副本');
         say(`已应用 ${saved.applied.length} 项合规属性到独立副本，原工程未变`);
-        dsDecisions = {};
+        resetCopy();
+        repApplied = null;
         renderShell();
         await loadDatasheets(false);
       } catch (e) {
@@ -251,7 +272,6 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
   // ==================== P8.3 Cross-Board Power Tree ====================
   async function loadPowerTree(doExport) {
     const req = {id: active().id, export: doExport};
-    if (ptDraft !== null) req.power_tree = ptDraft;
     const res = await api('powertree', req);
     ptData = res;
     if (doExport) ptExport = res;
@@ -303,7 +323,7 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
           <input type="number" step="0.01" min="0.01" max="1" data-pt-conv="${i}" value="${esc(cv.efficiency ?? '')}">
         </label>`).join('');
       tuneHtml = `<div class="p8Card">
-        <div class="bar"><b>参数变化联动试算（仅预演，不改动原工程）</b>
+        <div class="bar"><b>重算后用于本次分析和保存副本，退出未保存的试算将丢弃</b>
           <div class="barActions"><button id="p8PtRecalc" class="primary">重算功率预算</button></div>
         </div>
         <div class="p8Pad p8Grid2">${srcInputs}${convInputs}</div>
@@ -344,20 +364,32 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
     $('p8PtExport').onclick = () => loadPowerTree(true);
     if ($('p8PtRecalc')) {
       $('p8PtRecalc').onclick = async () => {
+        const next = structuredClone(ptDraft);
         $('p8Body').querySelectorAll('[data-pt-src]').forEach(inp => {
           const v = inp.value.trim();
           const idx = +inp.dataset.ptSrc;
-          if (v === '') delete ptDraft.sources[idx].max_current_ma;
-          else ptDraft.sources[idx].max_current_ma = Number(v);
+          if (v === '') delete next.sources[idx].max_current_ma;
+          else next.sources[idx].max_current_ma = Number(v);
         });
         $('p8Body').querySelectorAll('[data-pt-conv]').forEach(inp => {
           const v = inp.value.trim();
           const idx = +inp.dataset.ptConv;
-          if (v === '') delete ptDraft.converters[idx].efficiency;
-          else ptDraft.converters[idx].efficiency = Number(v);
+          if (v === '') delete next.converters[idx].efficiency;
+          else next.converters[idx].efficiency = Number(v);
         });
-        await loadPowerTree(false);
-        say('已按最新电源树参数重算功率预算');
+        const previous = ptDraft, wasEdited = powerEdited;
+        ptDraft = next;
+        powerEdited = true;
+        invalidateReports();
+        try {
+          await loadPowerTree(false);
+          say('已按最新电源树参数重算功率预算');
+        } catch (error) {
+          ptDraft = previous;
+          powerEdited = wasEdited;
+          renderPowerTree();
+          say('重算失败，已恢复上次参数。' + error.message);
+        }
       };
     }
   }
@@ -365,7 +397,6 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
   // ==================== P8.4 Intelligent Fault Diagnosis ====================
   async function loadDiagnose(doExport) {
     const req = {id: active().id, export: doExport};
-    if (ptDraft !== null) req.power_tree = ptDraft;
     const res = await api('diagnose', req);
     diagData = res.diagnosis;
     if (doExport) diagExport = res;
@@ -683,7 +714,7 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
             confirmed: true,
           });
           repApplied = saved;
-          repPreview = null;
+          resetCopy();
           await onSaved(saved, 'P8 自动修复副本');
           say('已应用修复到独立副本并完成重导入复查');
           renderShell();
@@ -697,7 +728,7 @@ export function openIntelligence({api, icon, say, active, getCurrent, onClose, o
       $('p8RepUndo').onclick = async () => {
         const undone = await api('repair', {id: active().id, action: 'undo'});
         repApplied = null;
-        repPreview = null;
+        resetCopy();
         await onUndo(undone);
         say('已撤销 P8.6 修复并恢复至修改前副本');
         renderShell();
