@@ -178,7 +178,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           const mux = matrix.pins[i];
           const options = (mux.compatible || mux.choices).join('、');
           return `<tr>
-          <td>${esc(p.pin)} · ${esc(p.line ? 'L'+p.line : '—')}<br>${esc(p.signal)}<br>${esc(p.label)}</td>
+          <td>${esc(p.pin)} · ${esc(p.line ? 'L'+p.line : '—')}<br>${esc(p.signal)}${p.functions.join('') !== p.signal ? ' → ' + esc(p.functions.join('、')) : ''}<br>${esc(p.label)}</td>
           <td>${esc(mux.pad || "—")} · ${esc(options || "—")}<br>${labels[mux.status]} ${esc(mux.issues.map(issue => issue.code).join("、"))}</td>
           ${matrixOnly ? "" : `<td>${esc(p.pad || "—")} · ${esc(p.net || "—")}</td>
           <td>${p.targets.map(ep => esc(ep.join("/"))).join("<br>") || "—"}</td>`}

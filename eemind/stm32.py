@@ -36,8 +36,8 @@ def _issue(row, code, reason, status="conflict"):
 
 def _check_pin(pin, device):
     name, raw = pin["pin"], pin["raw"]
-    signal = _signal(pin["signal"])
-    row = dict(pin=name, signal=pin["signal"], line=pin["line"], pad=None, choices=[],
+    functions = pin["functions"]
+    row = dict(pin=name, signal=pin["signal"], functions=functions, line=pin["line"], pad=None, choices=[],
                status="ok", issues=[])
     if device is None:
         _issue(row, "MUX-01", "缺少对应型号的引脚矩阵", "unknown")
@@ -52,20 +52,27 @@ def _check_pin(pin, device):
         _issue(row, "MUX-02", "该封装没有此引脚或对应的重映射变体")
         return row
     row["pad"] = entry["pad"]
-    if not signal:
-        _issue(row, "MUX-03", "缺少外设信号", "unknown")
+    if not functions or not all(functions):
+        _issue(row, "MUX-03", "缺少外设信号或共享信号定义不完整", "unknown")
         return row
-    if device["package"] == "LQFP48":
-        signal = {"SYS_SWDIO": "SYS_JTMS-SWDIO", "SYS_SWCLK": "SYS_JTCK-SWCLK"}.get(signal, signal)
-    if signal not in entry["signals"]:
-        candidates = [k for k, item in device["pins"].items() if signal in item["signals"]]
-        row["candidates"] = candidates
-        message = f"{name} 不支持 {pin['signal']}"
-        if candidates:
-            message += "，封装可选引脚 " + "、".join(candidates)
-        _issue(row, "MUX-03", message)
+    if len(functions) > 1 and not (pin["signal"] == "SharedAnalog_" + name
+                                   and all(re.fullmatch(r"(?:ADC\d+_IN\d+|DAC\d+_OUT\d+)", f)
+                                           for f in functions)):
+        _issue(row, "MUX-03", "共享功能的组合需人工确认", "unknown")
         return row
-    choices = entry["signals"][signal]
+    for function in functions:
+        signal = _signal(function)
+        if device["package"] == "LQFP48":
+            signal = {"SYS_SWDIO": "SYS_JTMS-SWDIO", "SYS_SWCLK": "SYS_JTCK-SWCLK"}.get(signal, signal)
+        if signal not in entry["signals"]:
+            candidates = [k for k, item in device["pins"].items() if signal in item["signals"]]
+            row["candidates"] = candidates
+            message = f"{name} 不支持 {function}"
+            if candidates:
+                message += "，封装可选引脚 " + "、".join(candidates)
+            _issue(row, "MUX-03", message)
+            return row
+    choices = entry["signals"][signal] if len(functions) == 1 else []
     row["choices"] = list(choices)
     exti = re.fullmatch(r"GPIO_EXTI(\d+)", pin["signal"].upper())
     if exti and exti[1] != name[2:]:
@@ -88,11 +95,12 @@ def _check_shared(rows):
     for row in rows:
         if row["pad"]:
             pads[row["pad"]].append(row)
-        fn = row["signal"].upper()
-        if re.fullmatch(r"(?:USART|UART|LPUART|SPI|I2C|TIM|CAN|FDCAN)\d*_\w+", fn):
-            signals[fn].append(row)
-        if re.fullmatch(r"GPIO_EXTI\d+", fn):
-            exti[fn].append(row)
+        for function in row["functions"]:
+            fn = function.upper()
+            if re.fullmatch(r"(?:USART|UART|LPUART|SPI|I2C|TIM|CAN|FDCAN|ADC|DAC)\d*_\w+", fn):
+                signals[fn].append(row)
+            if re.fullmatch(r"GPIO_EXTI\d+", fn):
+                exti[fn].append(row)
         choices = row["choices"]
         if choices and "_REMAP" in choices[0]:
             remaps[choices[0].split("_REMAP")[0]].append(row)

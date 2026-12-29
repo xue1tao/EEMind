@@ -46,7 +46,7 @@ def _attributes(text):
 def _options(pin, original, catalog, protected, locked):
     """Enumerate package-supported choices, keeping explicitly locked AF values."""
     current = pin["pin"]
-    signal = pin["signal"].upper()
+    signal = pin["functions"][0].upper() if len(pin["functions"]) == 1 else ""
     if current in locked or not MOVABLE.fullmatch(signal):
         if original["status"] == "conflict" and any(
                 i["code"] in ("MUX-02", "MUX-03", "MUX-04") for i in original["issues"]):
@@ -170,7 +170,7 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
         fields = attrs.get(name, [])
         if any(key == "Locked" and value.lower() not in ("false", "0") for _, key, value in fields):
             locked.add(name)
-        if name in protected or not MOVABLE.fullmatch(pin["signal"].upper()):
+        if name in protected or len(pin["functions"]) != 1 or not MOVABLE.fullmatch(pin["functions"][0].upper()):
             locked.add(name)
     report = dict(schema="muxrepair-v1", model=info["model"], package=info["package"],
                   scope="hardware" if graph is not None else "matrix", revision=matrix["revision"],
@@ -192,7 +192,7 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
                 return stop("芯片复用已通过，接线或硬件证据仍需核对",
                             "blocked" if result["status"] == "conflict" else "unknown")
         return stop("复用矩阵已通过", "unchanged")
-    signals = Counter(p["signal"].upper() for p in pins if MOVABLE.fullmatch(p["signal"].upper()))
+    signals = Counter(fn.upper() for p in pins for fn in p["functions"] if MOVABLE.fullmatch(fn.upper()))
     if any(count > 1 for count in signals.values()):
         return stop("同一外设信号重复分配，移动引脚无法消除重复")
     if any(i["code"] == "MUX-07" for row in matrix["pins"] for i in row["issues"]):
@@ -219,7 +219,7 @@ def preview(text, locks=(), *, graph=None, snapshots=None, controller=None, targ
         for old, new, option in zip(pins, parsed["pins"], choices):
             if new["raw"] != option.name or new["af"] != option.af:
                 return False
-            if any(old[key] != new[key] for key in ("signal", "label", "mode")):
+            if any(old[key] != new[key] for key in ("signal", "functions", "label", "mode")):
                 return False
         if audit_matrix(parsed)["status"] != "ok":
             return False

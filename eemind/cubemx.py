@@ -26,6 +26,7 @@ def parse_ioc(text):
         raise ValueError("配置超过 400 万字符")
     meta, indexed, fields, seen = {}, {}, {}, set()
     peripheral_modes = {}
+    shared = {}
     for line, raw in enumerate(text.lstrip("\ufeff").splitlines(), 1):
         raw = raw.strip()
         if not raw or raw.startswith(("#", "!")):
@@ -41,6 +42,9 @@ def parse_ioc(text):
             meta[key] = value
         elif re.fullmatch(r"(?:USART|UART|LPUART|SPI|I2C)\d+\.(?:Mode|Direction)", key):
             peripheral_modes[key] = value
+        elif re.fullmatch(r"SH\.[^.]+\.(?:[0-9]+|ConfNb)", key):
+            _, group, slot = key.split(".")
+            shared.setdefault(group, {})[slot] = value
         elif index:
             n = int(index[1])
             if n in indexed or not value:
@@ -73,7 +77,17 @@ def parse_ioc(text):
         used.add(pin)
         attrs = fields.get(pin, {})
         signal, lineno = attrs.get("Signal", ("", None))
-        pins.append(dict(pin=pin, raw=raw, signal=signal, line=lineno, af=attrs.get("GPIO_AF", ("",))[0],
+        functions = [signal]
+        if signal in shared or signal.startswith(("S_", "SharedAnalog_")) or signal.endswith("_group"):
+            group = shared.get(signal, {})
+            count = len(group) - 1
+            functions = []
+            if count > 0 and group.get("ConfNb") == str(count):
+                functions = [group.get(str(n), "").split(",", 1)[0].strip() for n in range(count)]
+                if not all(functions) or len(set(functions)) != count:
+                    functions = []
+        pins.append(dict(pin=pin, raw=raw, signal=signal, functions=functions, line=lineno,
+                         af=attrs.get("GPIO_AF", ("",))[0],
                          label=attrs.get("GPIO_Label", ("",))[0], mode=attrs.get("Mode", ("",))[0]))
     dangling = sorted(k for k, v in fields.items() if "Signal" in v and k not in used)
     if dangling:
@@ -288,7 +302,10 @@ def export_cubemx(folder, report):
         targets = " · ".join("/".join(ep) for ep in pin["targets"])
         choices = "、".join(mux.get("compatible", mux["choices"]))
         issues = "；".join(i["code"] + " " + i["reason"] for i in mux["issues"])
-        row = [str(pin["line"] or ""), pin["raw"], pin["signal"], pin["label"], pin["mode"],
+        signal = pin["signal"]
+        if pin["functions"] and pin["functions"] != [signal]:
+            signal += " → " + "、".join(pin["functions"])
+        row = [str(pin["line"] or ""), pin["raw"], signal, pin["label"], pin["mode"],
                mux["pad"] or "", choices, labels[mux["status"]], issues]
         if not only:
             row.extend([pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"]])
