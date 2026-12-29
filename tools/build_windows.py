@@ -39,7 +39,7 @@ def resources():
 
 def app_resources(paths):
     allowed = {"eemind": {".py", ".js"}, "eemind/web": {".js", ".css", ".html"},
-               "examples/phase1": {".json"}, "examples/phase2": {".json"}, "examples/p8": {".json"}}
+               "examples/phase1": {".json"}, "examples/phase2": {".json"}, "examples/p8": {".json", ".ioc"}}
     for name in filter(None, paths):
         item = Path(name)
         if item.suffix in allowed.get(item.parent.as_posix(), ()):

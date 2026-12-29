@@ -1,5 +1,10 @@
 """Read STM32CubeMX text projects without running the generator or firmware."""
 from collections import Counter
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .solution import _json, write_csv
 import re
 
 from .pincheck import check_pins
@@ -212,3 +217,59 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
     complete = bool(bindings) and len(bindings) == len(info["pins"]) - counts["reserved"] and not counts["unknown"] and not info["other"]
     return dict(schema="cubemx-v1", **info, controller=selected, status=status, note=note,
                 counts=dict(counts), pinmap=cfg if complete else None, check=checked)
+
+def read_ioc(path):
+    if path.is_dir():
+        files = [p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".ioc"]
+        if len(files) != 1:
+            raise ValueError(f"工程目录应有一份 .ioc，实际找到 {len(files)} 份")
+        path = files[0]
+    if path.suffix.lower() != ".ioc":
+        raise ValueError("请选择 .ioc 文件或工程目录")
+    return path.read_text(encoding="utf-8-sig")
+
+
+def export_cubemx(folder, report):
+    labels = {"ok": "匹配", "conflict": "冲突", "unknown": "待核实", "reserved": "系统功能"}
+    rows = [["行号", "引脚", "功能", "标签", "模式", "焊盘", "网络", "目标", "状态", "依据"]]
+    for pin in report["pins"]:
+        targets = " · ".join("/".join(ep) for ep in pin["targets"])
+        rows.append([str(pin["line"] or ""), pin["pin"], pin["signal"], pin["label"], pin["mode"],
+                     pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"]])
+    table = []
+    for index, row in enumerate(rows):
+        tag = "th" if not index else "td"
+        cells = "".join(f"<{tag}>{escape(cell)}</{tag}>" for cell in row)
+        table.append(f"<tr>{cells}</tr>")
+    mcu = "/".join(report["controller"] or []) or "待指定"
+    link = '<a href="pinmap.json">下载引脚映射</a>' if report["pinmap"] else "映射待补全"
+    page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EEMind · CubeMX 引脚映射</title>
+<style>
+body{{margin:4vw;background:#f1f5fa;color:#172c46;font:16px/1.6 system-ui;overflow-wrap:anywhere}}
+header{{background:#112741;padding:20px;color:white;border-radius:16px}}h1{{font-size:24px;margin:0}}
+a{{color:#64efcf}}div{{overflow:auto;margin-top:20px}}table{{background:white;border-collapse:collapse;width:100%}}
+td,th{{padding:12px;text-align:left;min-width:5em;border-bottom:1px solid #dbe4ee}}th{{background:#dce7f7}}
+</style>
+<header><h1>CubeMX · {labels[report["status"]]}</h1>
+<p>{escape(report["model"])}　{escape(report["package"])}　{escape(mcu)}</p>
+{link}　<a href="cubemx.csv">引脚表</a>　<a href="cubemx.json">核对数据</a></header>
+<p>{escape(report["note"])}　物理引脚 {len(report["pins"])}　虚拟资源 {len(report["virtual"])}　其他 {len(report["other"])}</p>
+<p>目标按接口声明或人工指定生成。映射描述预期连接，审查结论依据当前网表和线束。</p>
+<div><table>{''.join(table)}</table></div></html>"""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    if folder.exists():
+        raise FileExistsError(folder)
+    with TemporaryDirectory(dir=folder.parent) as temp:
+        stage = Path(temp) / "report"
+        stage.mkdir()
+        _json(stage / "cubemx.json", report)
+        write_csv(stage / "cubemx.csv", rows)
+        if report["pinmap"]:
+            _json(stage / "pinmap.json", report["pinmap"])
+        html = stage / "cubemx.html"
+        html.write_text(page, encoding="utf8")
+        if html.read_text(encoding="utf8") != page:
+            raise OSError("CubeMX 报告回读失败")
+        stage.rename(folder)

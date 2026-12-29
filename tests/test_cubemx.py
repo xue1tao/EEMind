@@ -1,5 +1,12 @@
 """Exercise the evidence boundary between a CubeMX project and a wiring manifest."""
 from copy import deepcopy
+import json
+import os
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from eemind.workbench import Workbench
+from eemind.cubemx import read_ioc
 from pathlib import Path
 import unittest
 
@@ -79,3 +86,37 @@ class CubeTests(unittest.TestCase):
         self.assertEqual(self.analyze()["status"], "unknown")
         self.text = self.text.replace("STM32F103C8T6", "STM32G071RBT6")
         self.assertEqual(self.analyze(controller="host/U1")["status"], "conflict")
+
+    def test_directory_and_strict_cli_exports(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "项目.ioc"
+            source.write_text(self.text, encoding="utf8")
+            for code, name in ((0, "normal"), (2, "e2e-workbench"), (3, None)):
+                dest = root / str(code)
+                cmd = [sys.executable, "-X", "utf8", "-m", "eemind", "cubemx", "--ioc", root, "--strict"]
+                if name:
+                    cmd.extend(["--system", DATA / f"p8-{name}.json"])
+                run = subprocess.run(cmd, cwd=DATA.parents[1], capture_output=True,
+                                     env=dict(os.environ, EEMIND_OUTPUT_DIR=str(dest)))
+                self.assertEqual(run.returncode, code, run.stderr)
+                folder, = dest.iterdir()
+                self.assertEqual((folder / "pinmap.json").exists(), code != 3)
+                self.assertEqual(len(list(folder.iterdir())), 3 if code == 3 else 4)
+            (root / "duplicate.ioc").write_text(self.text, encoding="utf8")
+            with self.assertRaises(ValueError):
+                read_ioc(root)
+
+    def test_workbench_is_read_only_and_escapes_labels(self):
+        with TemporaryDirectory() as tmp:
+            work = Workbench(None, Path(tmp))
+            sid = work.review(dict(system=json.dumps(self.spec), snapshots=json.dumps(self.boards),
+                                   source="offline"))["id"]
+            req = dict(id=sid, ioc=self.text.replace("LOG_TX", "=<script>"))
+            result = work.cubemx(req)
+            self.assertEqual(result["cubemx"]["counts"], {"ok": 4})
+            saved = work.cubemx(dict(req, export=True))
+            self.assertEqual(read_json(work.artifact(saved["id"], "pinmap.json")), result["cubemx"]["pinmap"])
+            self.assertNotIn("<script>", work.artifact(saved["id"], "cubemx.html").read_text(encoding="utf8"))
+            self.assertIn("'=<script>", work.artifact(saved["id"], "cubemx.csv").read_text(encoding="utf8"))
+            self.assertEqual(work._get(sid).spec, self.spec)

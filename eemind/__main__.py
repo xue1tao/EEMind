@@ -32,6 +32,25 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "examples/phase1"
 SYSTEM = EXAMPLE.parent / "phase2"
 
 
+def cubemx_cli(args):
+    from datetime import datetime
+    from .cubemx import analyze_ioc, export_cubemx, read_ioc
+
+    text = read_ioc(args.ioc)
+    graph = snapshots = None
+    if args.system:
+        spec = read_json(args.system)
+        default = "p8-boards.json" if args.system.resolve().parent == EXAMPLE.parent / "p8" else "boards.json"
+        snapshots = read_json(args.snapshots or args.system.with_name(default))
+        graph = build(spec, snapshots)
+    targets = read_json(args.targets) if args.targets else None
+    report = analyze_ioc(text, graph, snapshots, args.controller, targets)
+    folder = output_root() / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
+    export_cubemx(folder, report)
+    print("CubeMX:", report["status"], report["counts"], (folder / "cubemx.html").resolve())
+    return {"ok": 0, "conflict": 2, "unknown": 3}[report["status"]] if args.strict else 0
+
+
 def analyze(args):
     spec = read_json(args.system)
     names = projects(spec)
@@ -419,7 +438,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
+    parser.add_argument("mode", choices=["cubemx", "replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -452,7 +471,21 @@ def main():
     parser.add_argument("--config", type=Path)
     parser.add_argument("--pinmap", type=Path, help="Pincheck role and endpoint bindings JSON")
     parser.add_argument("--firmware", type=Path, help="Override pinmap constants with a UTF-8 declarations file")
+    parser.add_argument("--ioc", type=Path, help="STM32CubeMX file or project directory")
+    parser.add_argument("--controller", help="CubeMX board ID / MCU reference")
+    parser.add_argument("--targets", type=Path, help="CubeMX explicit pin-to-endpoint JSON")
     args = parser.parse_args()
+    if args.mode == "cubemx":
+        if not args.ioc or args.from_eda or args.netlist or args.project or args.connector or args.constraints:
+            parser.error("cubemx requires --ioc and uses offline snapshots")
+        if not args.system and (args.snapshots or args.controller or args.targets):
+            parser.error("Hardware mapping requires --system")
+        try:
+            return cubemx_cli(args)
+        except (OSError, ValueError, RuntimeError) as exc:
+            parser.exit(1, f"CubeMX import failed: {exc}\n")
+    if args.ioc or args.controller or args.targets:
+        parser.error("--ioc / --controller / --targets require cubemx")
     if args.mode == "pincheck" and not (args.pinmap and args.system):
         parser.error("pincheck requires --system and --pinmap")
     if args.mode != "pincheck" and (args.pinmap or args.firmware):

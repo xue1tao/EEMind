@@ -107,6 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/drawing": self.server.workspace.drawing,
                   "/api/manufacture": self.server.workspace.manufacture,
                   "/api/testplan": self.server.workspace.testplan,
+                  "/api/cubemx": self.server.workspace.cubemx,
                   "/api/pincheck": self.server.workspace.pincheck,
                   "/api/recognize": self.server.workspace.recognize,
                   "/api/datasheet": self.server.workspace.datasheet,

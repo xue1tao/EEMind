@@ -64,6 +64,7 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
+         "cubemx.json", "cubemx.csv", "cubemx.html", "pinmap.json",
          "pincheck.json", "pincheck.csv", "pincheck.html",
          "recognition.json", "recognition.csv", "recognition.html",
          "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
@@ -431,6 +432,18 @@ class Workbench:
             report = export_test_package(folder, graph, records)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), testplan=report)
         return {"testplan": evaluate_test_plan(graph, records)}
+
+    def cubemx(self, request):
+        from .cubemx import analyze_ioc, export_cubemx
+        base = self._get(request.get("id"))
+        graph = build(base.spec, base.snapshots)
+        result = analyze_ioc(request.get("ioc"), graph, base.snapshots, request.get("controller"),
+                             request.get("targets"))
+        if request.get("export") is True:
+            folder = base.directory / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
+            export_cubemx(folder, result)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), cubemx=result)
+        return {"cubemx": result}
 
     def pincheck(self, request):
         from .pincheck import check_pins, export_pincheck
