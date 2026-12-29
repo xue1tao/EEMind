@@ -4,7 +4,7 @@
 
 **参赛方向**　工具生态赛道（CLI / 脚本）
 
-**源码与记录**　[GitHub 公开仓库](https://github.com/xue1tao/EEMind) · [提交历史](https://github.com/xue1tao/EEMind/commits/main/)
+**源码与记录**　[GitHub 公开仓库](https://github.com/xue1tao/EEMind) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
 
 **项目演示**　[下载本届演示 MP4，约 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4) · [查看字幕](demo/EEMind.srt)
 
@@ -26,7 +26,7 @@
 
 界面通过本机回环服务调用同一套 Python 审查、求解和版本对比逻辑。规则和求解过程无需调用大模型，本版未申报多模型兼容性实测。支持离线回放与本地客户端采集，未向原工程写入变更。
 
-206 项单元测试覆盖接口规则、求解、导出及交付材料。另有 127 个固定审查案例和 144 个独立穷举求解对照。P5.3 三工程改版复验中，便携版与源码版的 11 个导出文件逐项一致。七组离线评审案例同时验证退出码、业务结果和 31 个文件。片中[电平与负载下限两例](levels.md)可在工作台单独复现。详情见[验收表](../ACCEPTANCE.md)和[持续集成记录](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml)。
+自动化测试覆盖接口规则、求解、导出及交付材料。另有 127 个固定审查案例和 144 个独立穷举求解对照。P5.3 三工程改版复验中，便携版与源码版的 11 个导出文件逐项一致。七组离线评审案例同时验证退出码、业务结果和 31 个文件。新增[六板与过载扩展复验](p9.md)，分别检查修复后保留未知负载、过载时无生产文件。片中[电平与负载下限两例](levels.md)可在工作台单独复现。详情见[验收表](../ACCEPTANCE.md)和[持续集成记录](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml)。
 
 当前求解限定于指定点对点连接器。实际器件电气参数、负载、地址、装配方向与机械兼容性仍需人工确认。测试数据来自工程样板或构造用例，尚无实物上电与量产统计。
 
@@ -38,7 +38,7 @@
 
 |要求|复核位置|
 |---|---|
-|公开源码、连续开发记录|[仓库](https://github.com/xue1tao/EEMind) 和 [Git 历史](https://github.com/xue1tao/EEMind/commits/main/)|
+|公开源码、连续开发记录|[仓库](https://github.com/xue1tao/EEMind) 和 [Git 历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)|
 |中文安装、运行命令、预期结果和验收表|[README](../README.md) 与 [目标验收表](../ACCEPTANCE.md)|
 |至少三组可运行案例|[七例复现指南](judges.md) 与 [输入清单](../examples/phase2)，在源码根目录执行 `python -X utf8 -m tools.judge`|
 |目标用户、输入和操作|00:00 机器人多板联调，00:12 导入脱敏快照，00:31 对比主控版本|

@@ -6,6 +6,8 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
+**当前开发版**　见 [六板采集记录与竞赛复验](docs/p9.md)。运行 `python -X utf8 -m tools.judge --open` 可复现七个基础案例及扩展检查。以下 v1.0.1 历史发布包不包含新增功能。
+
 **[下载完整评审包](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
 
 完整评审包已包含免安装版，两个包任选其一。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。

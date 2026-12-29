@@ -16,6 +16,10 @@ async function test(){
     for(const href of await page.locator('a,video').evaluateAll(nodes=>nodes.flatMap(n=>[n.getAttribute('href'),n.getAttribute('src'),n.getAttribute('poster')]).filter(Boolean))){
       if(!href.startsWith('https://'))assert.ok(fs.statSync(path.join(root,href)).size,href);
     }
+    for(const [limit, expected] of [['310','超出 10 mA'],['320','达到上限，余量 0 mA'],['500','余量 180 mA']]){
+      await page.locator('#limit').fill(limit);
+      assert.equal(await page.locator('#margin').innerText(),expected);
+    }
     const chapters=await page.locator('button').all();
     assert.equal(chapters.length,10);
     const duration=await page.locator('video').evaluate(v=>v.duration);
