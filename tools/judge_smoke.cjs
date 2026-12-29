@@ -28,7 +28,11 @@ async function main(){
     }
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
-    console.log('PASS links, filters and mobile layout');
+    await page.locator('a[href="robot/index.html"]').click();
+    assert.match(await page.locator('main').innerText(), /PT-GND-SHORT/);
+    assert.equal(await page.locator('table').first().locator('tr').count(),17);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    console.log('PASS links, filters, robot report and mobile layout');
   }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

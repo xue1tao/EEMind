@@ -53,7 +53,10 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_missing_or_incorrect_judge_output(self):
-        extra = dict(passed=True, production=dict(code=2, files=0),
+        from tools.robot_check import export
+        export(self.root / "robot")
+        revision = rc.judge.read(self.root / "robot/report.json")["revision"]
+        extra = dict(robot_revision=revision, passed=True, production=dict(code=2, files=0),
                      six_board=dict(cases=dict(preview=dict(codes=["PT-MISSING-LOAD"]))))
         (self.root / "extended.json").write_text(json.dumps(extra), encoding="utf8")
         (self.root / "production.log").write_text("PT-OVERLOAD", encoding="utf8")

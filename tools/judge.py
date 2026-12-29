@@ -151,7 +151,15 @@ def extended_checks(command, data, dest):
     (dest / "production.log").write_text(result.stdout + result.stderr, encoding="utf8")
     require(result.returncode == 2 and "PT-OVERLOAD" in result.stdout, "过载未被正确拦截")
     require(not any(p.is_file() for p in out.rglob("*")), "拦截后仍生成生产文件")
-    return dict(six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
+    robot_entry = [ROOT / "tools/robot_check.py"] if sys.flags.isolated else ["-m", "tools.robot_check"]
+    robot = dest / "robot"
+    proc = subprocess.run([*python, *robot_entry, "--out", robot], cwd=ROOT, capture_output=True,
+                          encoding="utf8", timeout=45)
+    require(proc.returncode == 0, proc.stderr or "机器人复验失败")
+    audit = read(robot / "report.json")
+    require(audit["status"] == "incomplete" and "PT-GND-SHORT" in audit["injected"]["swap_supply"]["codes"]
+            and (robot / "index.html").stat().st_size, "机器人报告异常")
+    return dict(robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
 
 
 def render(records, mode, stamp, extra):
@@ -169,7 +177,9 @@ def render(records, mode, stamp, extra):
           <td>{report}<a href="{escape(r['log'])}">日志</a></td></tr>""")
     template = Template((ROOT / "tools/judge.html").read_text(encoding="utf8"))
     if extra["passed"]:
-        detail = """<p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>
+        detail = """<p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
+        <p>两块真实开源 PCB，60 个封装。实际线束与负载待核实，复验通过仅表示工具行为符合预期。</p>
+        <p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>
         <p>向独立线束案例注入过载，严格制造返回 2，写出 0 个生产文件。
         <a href="overload.json">查看输入</a> · <a href="production.log">拦截日志</a></p>"""
     else:

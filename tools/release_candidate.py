@@ -39,6 +39,14 @@ def check_reports(folder):
             or "PT-OVERLOAD" not in (folder / "production.log").read_text(encoding="utf8")
             or any(p.is_file() for p in (folder / "strict-production").rglob("*"))):
         raise ValueError("Extended offline checks failed")
+    if not extra.get("robot_revision"):
+        raise ValueError("Missing robot revision")
+    robot = folder / "robot"
+    audit = judge.read(robot / "report.json")
+    if (audit["revision"] != extra["robot_revision"] or audit["status"] != "incomplete"
+            or audit["injected"]["swap_channels"]["mismatches"] != [4, 5]
+            or not all((robot / name).stat().st_size for name in ("index.html", "system.json", "boards.json"))):
+        raise ValueError("Incomplete robot replay")
     records = judge.read(folder / "summary.json")
     if [r["case"] for r in records] != [case[0] for case in judge.CASES]:
         raise ValueError("Unexpected judge case list")
