@@ -106,3 +106,19 @@ class PinTests(unittest.TestCase):
             self.assertNotIn("<script>", (out / "pincheck.html").read_text(encoding="utf8"))
             self.assertIn("'=<script>", (out / "pincheck.csv").read_text(encoding="utf8"))
             self.assertEqual(work._get(sid).spec, self.spec)
+
+    def test_gpio_adc_alias_and_target_missing(self):
+        pins = self.boards["P8-PowerHost"]["netlist"]["components"]["c_u1"]["pinInfoMap"]
+        pins["30"]["name"] = "GPIO26_ADC0"
+        result = self.check("#define LOG_TX 26")
+        self.assertEqual(result["rows"][0]["status"], "ok")
+        self.cfg["bindings"][1]["target"][0] = "missing"
+        result = self.check("#define LOG_TX 26\n#define LOG_RX GPIO26")
+        self.assertEqual(result["counts"]["conflict"], 2)
+
+    def test_power_net_is_not_a_signal(self):
+        pins = self.boards["P8-PowerHost"]["netlist"]["components"]["c_u1"]["pinInfoMap"]
+        pins["30"]["net"] = "GND"
+        self.cfg["bindings"][0]["target"] = ["host", "J1", "1"]
+        self.assertEqual(self.check()["rows"][0]["issues"][0]["code"], "PIN-06")
+        self.assertEqual(self.check()["status"], "conflict")

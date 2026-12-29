@@ -103,7 +103,7 @@ def check_pins(graph, snapshots, config, firmware=None):
         if not value:
             mark(row, "unknown", "PIN-01", "固件常量缺失、重复或下标无法确定")
             continue
-        if board not in projects or target[0] not in projects:
+        if board not in projects:
             mark(row, "unknown", "PIN-02", "清单缺少板卡实例")
             continue
         try:
@@ -111,7 +111,12 @@ def check_pins(graph, snapshots, config, firmware=None):
         except ValueError as exc:
             mark(row, "unknown", "PIN-02", f"主控证据不足 · {exc}")
             continue
-        matched = [p for p in pins if value.upper() == p.name.split("/")[0].strip().upper()]
+        matched = []
+        for p in pins:
+            primary = p.name.split("/")[0].strip().upper()
+            # Pico labels such as GPIO26_ADC0 still name GPIO26. Do not match arbitrary substrings.
+            if value.upper() in (primary, re.sub(r"^(GPIO[0-9]+)_ADC[0-9]+$", r"\1", primary)):
+                matched.append(p)
         if len(matched) != 1:
             mark(row, "unknown", "PIN-02", "未能唯一定位主控引脚，请核对快照和引脚名称")
             continue
@@ -126,6 +131,9 @@ def check_pins(graph, snapshots, config, firmware=None):
             row["reached"] = graph["groups"][gid]
         if item.get("direction") == "out":
             outputs[("group", gid) if gid is not None else (board, pin.net)].append(row)
+        if target[0] not in projects:
+            mark(row, "unknown", "PIN-03", "清单缺少目标板卡实例")
+            continue
         try:
             dest = next(p for p in component(*target[:2]) if p.number == target[2])
         except (ValueError, StopIteration):
@@ -146,6 +154,11 @@ def check_pins(graph, snapshots, config, firmware=None):
                 continue
         if not linked:
             mark(row, "conflict", "PIN-04", "实际网络未到达预期针脚")
+        if linked and item.get("direction") in ("in", "out") and any(
+                (ports[tuple(ep)].get("declaration") or {}).get("protocol") == "POWER"
+                and ports[tuple(ep)]["declaration"]["status"] == "declared" for ep in row["reached"]):
+            mark(row, "conflict", "PIN-06", "声明的信号针脚接入已标注的电源或地线")
+            continue
         if linked and item.get("direction") in ("in", "out") and target[0] == board:
             mark(row, "unknown", "PIN-06", "本板连接仅核对网络，未验证远端方向")
         if linked and target[0] != board and item.get("direction") in ("in", "out"):

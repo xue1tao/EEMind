@@ -45,7 +45,9 @@ def check_reports(folder):
     audit = judge.read(robot / "report.json")
     if (audit["revision"] != extra["robot_revision"] or audit["status"] != "incomplete"
             or audit["injected"]["swap_channels"]["mismatches"] != [4, 5]
-            or not all((robot / name).stat().st_size for name in ("index.html", "system.json", "boards.json"))):
+            or judge.read(robot / "pincheck.json")["counts"] != {"ok": 12, "unknown": 0, "conflict": 0}
+            or not all((robot / name).stat().st_size for name in (
+                "index.html", "system.json", "boards.json", "pinmap.json", "pincheck.csv", "pincheck.html"))):
         raise ValueError("Incomplete robot replay")
     records = judge.read(folder / "summary.json")
     if [r["case"] for r in records] != [case[0] for case in judge.CASES]:

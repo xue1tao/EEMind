@@ -32,7 +32,11 @@ async function main(){
     assert.match(await page.locator('main').innerText(), /PT-GND-SHORT/);
     assert.equal(await page.locator('table').first().locator('tr').count(),17);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
-    console.log('PASS links, filters, robot report and mobile layout');
+    await page.locator('a[href="pincheck.html"]').click();
+    assert.equal(await page.locator('table tr').count(),13);
+    assert.match(await page.locator('header').innerText(), /匹配 12/);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    console.log('PASS links, filters, robot report, pincheck and mobile layout');
   }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

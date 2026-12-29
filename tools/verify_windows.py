@@ -175,6 +175,15 @@ def verify(package, temp):
     for mode in ("recognize", "datasheet", "powertree", "diagnose"):
         export(2, mode, "--system", p8 / "p8-conflict.json", "--strict")
         export(3, mode, "--system", p8 / "p8-incomplete.json", "--strict")
+    pin_args = ["pincheck", "--strict", "--pinmap", p8 / "pinmap.json", "--system"]
+    pins = export(0, *pin_args, p8 / "p8-normal.json")
+    require(read(pins / "pincheck.json")["counts"]["ok"] == 2, "Expected two UART matches")
+    swapped = export(2, *pin_args, p8 / "p8-e2e-workbench.json")
+    require(read(swapped / "pincheck.json")["counts"]["conflict"] == 2, "UART swap was missed")
+    header = cwd / "引脚.h"
+    header.write_text("#define LOG_TX PA9", encoding="utf8")
+    partial_pins = export(3, *pin_args, p8 / "p8-normal.json", "--firmware", header)
+    require(read(partial_pins / "pincheck.json")["counts"]["unknown"] == 1, "Missing RX was accepted")
     # P8.7: a healthy demo still needs deliberate review of datasheet candidates.
     export(3, "datasheet", "--system", p8 / "p8-normal.json", "--strict")
     bad = read(data / "p7-e2e-harness.json")
