@@ -33,12 +33,14 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
   }
 
   let pinConfig = '', pinSource = '', overrideSource = false;
+  let cubeText = '', cubeController = '', cubeTargets = '';
   const tabs = [
     {id: 'recognize', code: 'P8.1', label: '智能接口识别'},
     {id: 'datasheets', code: 'P8.2', label: '器件资料与属性'},
     {id: 'powertree', code: 'P8.3', label: '跨板电源树'},
     {id: 'diagnose', code: 'P8.4', label: '智能故障诊断'},
     {id: 'assistant', code: 'P8.5', label: '可选多模型助手'},
+    {id: 'cubemx', code: 'P9.4', label: 'CubeMX 映射'},
     {id: 'pincheck', code: 'P9.3', label: '引脚一致性'},
     {id: 'repair', code: 'P8.6', label: '工程自动修复'},
   ];
@@ -84,6 +86,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       else if (tab === 'powertree') await loadPowerTree(false);
       else if (tab === 'diagnose') await loadDiagnose(false);
       else if (tab === 'assistant') await loadAssistantInit();
+      else if (tab === 'cubemx') renderCubeMX();
       else if (tab === 'pincheck') renderPincheck();
       else if (tab === 'repair') await loadRepairProposals();
     } catch (e) {
@@ -92,6 +95,102 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
   }
 
   // P9.3 firmware-to-pad checks
+  function renderCubeMX() {
+    $('p8Body').innerHTML = `
+      <div class="p8Card">
+        <div class="bar"><b>STM32CubeMX 工程</b>
+          <div class="barActions">
+            <button class="primary" id="cubeRun">解析并核对</button>
+            <button id="cubeExport">核对并导出</button>
+          </div>
+        </div>
+        <div class="p8Pad p8Grid2 pinFields">
+          <label class="p8Field">选择 .ioc 文件或粘贴配置
+            <input id="cubeFile" type="file" accept=".ioc">
+            <textarea id="cubeText" rows="9" spellcheck="false" placeholder="Mcu.CPN=STM32F103C8T6"></textarea>
+          </label>
+          <div class="p8Field">
+            <label class="p8Field">主控 · 留空按料号自动查找
+              <input id="cubeMCU" placeholder="host/U1">
+            </label>
+            <label class="p8Field">目标针脚 · 可选，指定有歧义的连接
+              <textarea id="cubeTargets" rows="5" spellcheck="false" placeholder='{"PA9":["comm","J1","2"]}'></textarea>
+            </label>
+            <small>按接口声明推断目标。使用当前工程的完整网表和线束核对实际连接。</small>
+          </div>
+        </div>
+      </div>
+      <div id="cubeResult" aria-live="polite"></div>`;
+    const source = $('cubeText'), mcu = $('cubeMCU'), targets = $('cubeTargets'), result = $('cubeResult');
+    source.value = cubeText;
+    mcu.value = cubeController;
+    targets.value = cubeTargets;
+    let revision = 0;
+    function invalidate() {
+      cubeText = source.value;
+      cubeController = mcu.value;
+      cubeTargets = targets.value;
+      revision++;
+      result.replaceChildren();
+    }
+    source.oninput = mcu.oninput = targets.oninput = invalidate;
+    $('cubeFile').onchange = async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      invalidate();
+      const token = revision;
+      try {
+        const text = await file.text();
+        if (token !== revision || !source.isConnected) return;
+        source.value = text;
+        invalidate();
+      } catch (err) {
+        result.textContent = err.message;
+      }
+    };
+    async function analyze(doExport) {
+      const token = ++revision;
+      result.textContent = '正在核对…';
+      try {
+        const response = await api('cubemx', {
+          id: active().id, ioc: source.value, controller: mcu.value.trim() || undefined,
+          targets: targets.value.trim() ? JSON.parse(targets.value) : undefined, export: doExport
+        });
+        if (!result.isConnected || revision !== token) return;
+        const report = response.cubemx;
+        const labels = {ok:'匹配', conflict:'冲突', unknown:'待核实', reserved:'系统功能'};
+        const rows = report.pins.map(p => `<tr>
+          <td>${esc(p.pin)} · ${esc(p.line ? 'L'+p.line : '—')}<br>${esc(p.signal)}<br>${esc(p.label)}</td>
+          <td>${esc(p.pad || '—')} · ${esc(p.net || '—')}</td>
+          <td>${p.targets.map(ep => esc(ep.join('/'))).join('<br>') || '—'}</td>
+          <td><span class="p8Badge ${p.status}">${labels[p.status]}</span> ${esc(p.reason)}</td></tr>`).join('');
+        const downloads = doExport ? response.files.map(f =>
+          `<a href="${fileUrl(response,f)}" target="_blank" rel="noopener">${esc(f)}</a>`).join(' ') : '';
+        const controller = report.controller?.join('/') || '待指定';
+        result.innerHTML = `<div class="p8Card">
+          <div class="bar"><b>${esc(report.model)} · ${esc(report.package)} · ${esc(controller)}</b>
+            <div class="barActions">${report.pinmap ? '<button id="cubeUse">转入引脚一致性</button>' : ''}</div></div>
+          <div class="p8Pad"><b>${labels[report.status]}</b> · 匹配 ${report.counts.ok || 0} · 冲突 ${report.counts.conflict || 0} · 待核实 ${report.counts.unknown || 0}
+          <p>${esc(report.note)}　虚拟资源 ${report.virtual.length} · 其他 ${esc(report.other.join('、') || '无')}</p></div>
+          <div class="p8TableWrap"><table><thead><tr><th>引脚与功能</th><th>焊盘与网络</th><th>目标候选</th><th>结果与依据</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+          <div class="p8Downloads">${downloads}</div></div>`;
+        if (report.pinmap) $('cubeUse').onclick = () => {
+          pinConfig = JSON.stringify(report.pinmap, null, 2);
+          pinSource = '';
+          overrideSource = false;
+          tab = 'pincheck';
+          renderShell();
+          loadTab();
+        };
+      } catch (err) {
+        if (token === revision) result.textContent = err.message;
+      }
+    }
+    $('cubeRun').onclick = () => analyze(false);
+    $('cubeExport').onclick = () => analyze(true);
+  }
+
   function renderPincheck() {
     const body = $('p8Body');
     body.innerHTML = `

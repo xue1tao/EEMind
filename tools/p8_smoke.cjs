@@ -64,6 +64,23 @@ async function run() {
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1440,height:1000});
 
+    await click('[data-p8-tab="cubemx"]');
+    await el('#cubeFile').setInputFiles(path.join(__dirname,'../examples/p8/host.ioc'));
+    await page.waitForFunction(()=>document.querySelector('#cubeText').value.includes('PA9.Signal'));
+    await click('#cubeExport');
+    await el('#cubeResult a[href$="pinmap.json"]').waitFor();
+    assert.match(await el('#cubeResult').innerText(), /冲突 2/);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.setViewportSize({width:1440,height:1000});
+    await el('#cubeMCU').fill('host/U1');
+    assert.equal(await el('#cubeResult a').count(), 0);
+    await click('#cubeRun');
+    await click('#cubeUse');
+    await click('#pinRun');
+    await el('#pinResult:has-text("冲突 2")').waitFor();
+    assert.match(await el('#pinResult').innerText(), /匹配 2/);
+
     // 3. P8.2 Datasheet extraction: accept valid candidate, reject abs-max, verify block on abs-max!
     await click('[data-p8-tab="datasheets"]');
     await el('#p8Body:has-text("MP1584EN")').waitFor();

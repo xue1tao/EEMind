@@ -80,3 +80,5 @@
 .pinFields input[type=checkbox]{width:auto;min-height:0;vertical-align:middle}
 .pinFields textarea,.pinFields input[type=file]{min-width:0;max-width:100%;box-sizing:border-box}
 #pinResult{min-width:0;overflow-wrap:anywhere}
+#cubeResult{min-width:0;overflow-wrap:anywhere}
+#cubeResult td{max-width:28em}
