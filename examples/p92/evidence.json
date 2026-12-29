@@ -1,0 +1,930 @@
+{
+  "boards": {
+    "main": {
+      "parts": {
+        "A1": {
+          "footprint": "Module:RaspberryPi_Pico_Common_THT",
+          "functions": {
+            "1": "GPIO0",
+            "10": "GPIO7",
+            "11": "GPIO8",
+            "12": "GPIO9",
+            "13": "GND",
+            "14": "GPIO10",
+            "15": "GPIO11",
+            "16": "GPIO12",
+            "17": "GPIO13",
+            "18": "GND",
+            "19": "GPIO14",
+            "2": "GPIO1",
+            "20": "GPIO15",
+            "21": "GPIO16",
+            "22": "GPIO17",
+            "23": "GND",
+            "24": "GPIO18",
+            "25": "GPIO19",
+            "26": "GPIO20",
+            "27": "GPIO21",
+            "28": "GND",
+            "29": "GPIO22",
+            "3": "GND",
+            "30": "RUN",
+            "31": "GPIO26_ADC0",
+            "32": "GPIO27_ADC1",
+            "33": "AGND",
+            "34": "GPIO28_ADC2",
+            "35": "ADC_VREF",
+            "36": "3V3",
+            "37": "3V3_EN",
+            "38": "GND",
+            "39": "VSYS",
+            "4": "GPIO2",
+            "40": "VBUS",
+            "5": "GPIO3",
+            "6": "GPIO4",
+            "7": "GPIO5",
+            "8": "GND",
+            "9": "GPIO6"
+          },
+          "nets": {
+            "1": "/G0",
+            "10": "/G7",
+            "11": "/G8",
+            "12": "/G9",
+            "13": "GND",
+            "14": "/G10",
+            "15": "/G11",
+            "16": "/G12",
+            "17": "/G13",
+            "18": "GND",
+            "19": "/G14",
+            "2": "/G1",
+            "20": "/G15",
+            "21": "/G16",
+            "22": "/G17",
+            "23": "GND",
+            "24": "/G18",
+            "25": "/G19",
+            "26": "/G20",
+            "27": "/G21",
+            "28": "GND",
+            "29": "/G22",
+            "3": "GND",
+            "30": "/RUN",
+            "31": "/G26-A",
+            "32": "/G27-A",
+            "33": "GND",
+            "34": "/G28-A",
+            "35": "/ADC_VREF",
+            "36": "/3V3_OUT",
+            "37": "/3V3_EN",
+            "38": "GND",
+            "39": "/VSYS",
+            "4": "/G2",
+            "40": "/VBUS",
+            "5": "/G3",
+            "6": "/G4",
+            "7": "/G5",
+            "8": "GND",
+            "9": "/G6"
+          },
+          "value": "RaspberryPi_Pico"
+        },
+        "BAT1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+          "nets": {
+            "1": "Net-(BAT1-Pin_1)"
+          },
+          "value": "Conn_01x01"
+        },
+        "Battery1": {
+          "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+          "nets": {
+            "1": "GND",
+            "2": "Net-(BAT1-Pin_1)"
+          },
+          "value": "Conn_01x02"
+        },
+        "Buck_IN+1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+          "nets": {
+            "1": "VCC",
+            "2": "VCC"
+          },
+          "value": "Conn_01x02"
+        },
+        "Buck_IN-1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+          "nets": {
+            "1": "GND",
+            "2": "GND"
+          },
+          "value": "Conn_01x02"
+        },
+        "Buck_OUT+1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+          "nets": {
+            "1": "/BuckOut",
+            "2": "/BuckOut"
+          },
+          "value": "Conn_01x02"
+        },
+        "Buck_OUT-1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+          "nets": {
+            "1": "GND",
+            "2": "GND"
+          },
+          "value": "Conn_01x02"
+        },
+        "GND1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+          "nets": {
+            "1": "GND"
+          },
+          "value": "Conn_01x01"
+        },
+        "GND2": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+          "nets": {
+            "1": "/Charger_gnd"
+          },
+          "value": "Conn_01x01"
+        },
+        "J1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+          "geometry": {
+            "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+            "pads": [
+              {
+                "number": "1",
+                "x_mil": 1050.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "2",
+                "x_mil": 1150.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "3",
+                "x_mil": 1250.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "4",
+                "x_mil": 1350.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "5",
+                "x_mil": 1450.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "6",
+                "x_mil": 1550.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "7",
+                "x_mil": 1650.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "8",
+                "x_mil": 1750.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "9",
+                "x_mil": 1850.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "10",
+                "x_mil": 1950.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "11",
+                "x_mil": 2050.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "12",
+                "x_mil": 2150.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "13",
+                "x_mil": 2250.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "14",
+                "x_mil": 2350.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "15",
+                "x_mil": 2450.393701,
+                "y_mil": -219.291339
+              },
+              {
+                "number": "16",
+                "x_mil": 2550.393701,
+                "y_mil": -219.291339
+              }
+            ],
+            "rotation_deg": 90.0,
+            "side": "top",
+            "source": "pcb"
+          },
+          "nets": {
+            "1": "/3V3_OUT",
+            "10": "/G6",
+            "11": "/G7",
+            "12": "/G8",
+            "13": "/G9",
+            "14": "/G10",
+            "15": "/G11",
+            "16": "/G13",
+            "2": "GND",
+            "3": "/G12",
+            "4": "/G0",
+            "5": "/G1",
+            "6": "/G2",
+            "7": "/G3",
+            "8": "/G4",
+            "9": "/G5"
+          },
+          "value": "Conn_01x16"
+        },
+        "Motor1": {
+          "footprint": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+          "nets": {
+            "1": "/MR+",
+            "2": "unconnected-(Motor1-Pin_2-Pad2)",
+            "3": "unconnected-(Motor1-Pin_3-Pad3)",
+            "4": "unconnected-(Motor1-Pin_4-Pad4)",
+            "5": "unconnected-(Motor1-Pin_5-Pad5)",
+            "6": "/MR-"
+          },
+          "value": "Conn_01x06"
+        },
+        "Motor2": {
+          "footprint": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+          "nets": {
+            "1": "/MR+",
+            "2": "/3V3_OUT",
+            "3": "/G20",
+            "4": "unconnected-(Motor2-Pin_4-Pad4)",
+            "5": "GND",
+            "6": "/MR-"
+          },
+          "value": "Conn_01x06"
+        },
+        "Motor3": {
+          "footprint": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+          "nets": {
+            "1": "/ML+",
+            "2": "unconnected-(Motor3-Pin_2-Pad2)",
+            "3": "unconnected-(Motor3-Pin_3-Pad3)",
+            "4": "unconnected-(Motor3-Pin_4-Pad4)",
+            "5": "unconnected-(Motor3-Pin_5-Pad5)",
+            "6": "/ML-"
+          },
+          "value": "Conn_01x06"
+        },
+        "Motor4": {
+          "footprint": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+          "nets": {
+            "1": "/ML+",
+            "2": "/3V3_OUT",
+            "3": "/G21",
+            "4": "unconnected-(Motor4-Pin_4-Pad4)",
+            "5": "GND",
+            "6": "/ML-"
+          },
+          "value": "Conn_01x06"
+        },
+        "R2": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "VCC",
+            "2": "/G26-A"
+          },
+          "value": "R"
+        },
+        "R3": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "/G26-A",
+            "2": "GND"
+          },
+          "value": "R"
+        },
+        "SW1": {
+          "footprint": "Button_Switch_THT:SW_Slide_SP3T_Straight_CK_OS103012MU1QP1",
+          "nets": {
+            "1": "unconnected-(SW1-A-Pad1)",
+            "2": "VCC",
+            "3": "Net-(BAT1-Pin_1)",
+            "4": null,
+            "MP": null
+          },
+          "value": "SW_SPDT"
+        },
+        "TB6612FNG_L1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+          "nets": {
+            "1": "VCC",
+            "2": "/3V3_OUT",
+            "3": "GND",
+            "4": "/MR+",
+            "5": "/MR-",
+            "6": "/ML-",
+            "7": "/ML+",
+            "8": "GND"
+          },
+          "value": "Conn_01x08"
+        },
+        "TB6612FNG_R1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+          "nets": {
+            "1": "GND",
+            "2": "/G19",
+            "3": "/G18",
+            "4": "/G17",
+            "5": "/3V3_OUT",
+            "6": "/G16",
+            "7": "/G15",
+            "8": "/G14"
+          },
+          "value": "Conn_01x08"
+        },
+        "VIN1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+          "nets": {
+            "1": "/Charger_in"
+          },
+          "value": "Conn_01x01"
+        }
+      },
+      "schematic": {
+        "A1": "Module:RaspberryPi_Pico_Common_THT",
+        "BAT1": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+        "Battery1": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+        "Buck_IN+1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "Buck_IN-1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "Buck_OUT+1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "Buck_OUT-1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "GND1": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+        "GND2": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+        "J1": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+        "Motor1": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+        "Motor2": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+        "Motor3": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+        "Motor4": "Connector_JST:JST_ZH_B6B-ZR_1x06_P1.50mm_Vertical",
+        "R2": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R3": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "SW1": "Button_Switch_THT:SW_Slide_SP3T_Straight_CK_OS103012MU1QP1",
+        "TB6612FNG_L1": "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+        "TB6612FNG_R1": "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+        "VIN1": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical"
+      }
+    },
+    "sensor": {
+      "parts": {
+        "C1": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C1-Pad1)",
+            "2": "/1"
+          },
+          "value": "C"
+        },
+        "C10": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C10-Pad1)",
+            "2": "/10"
+          },
+          "value": "C"
+        },
+        "C11": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C11-Pad1)",
+            "2": "/11"
+          },
+          "value": "C"
+        },
+        "C12": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C12-Pad1)",
+            "2": "/12"
+          },
+          "value": "C"
+        },
+        "C2": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C2-Pad1)",
+            "2": "/2"
+          },
+          "value": "C"
+        },
+        "C3": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C3-Pad1)",
+            "2": "/3"
+          },
+          "value": "C"
+        },
+        "C4": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C4-Pad1)",
+            "2": "/4"
+          },
+          "value": "C"
+        },
+        "C5": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C5-Pad1)",
+            "2": "/5"
+          },
+          "value": "C"
+        },
+        "C6": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C6-Pad1)",
+            "2": "/6"
+          },
+          "value": "C"
+        },
+        "C7": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C7-Pad1)",
+            "2": "/7"
+          },
+          "value": "C"
+        },
+        "C8": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C8-Pad1)",
+            "2": "/8"
+          },
+          "value": "C"
+        },
+        "C9": {
+          "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+          "nets": {
+            "1": "Net-(C9-Pad1)",
+            "2": "/9"
+          },
+          "value": "C"
+        },
+        "H1": {
+          "footprint": "MountingHole:MountingHole_3.2mm_M3",
+          "nets": {},
+          "value": "MountingHole"
+        },
+        "H2": {
+          "footprint": "MountingHole:MountingHole_3.2mm_M3",
+          "nets": {},
+          "value": "MountingHole"
+        },
+        "J1": {
+          "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+          "geometry": {
+            "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+            "pads": [
+              {
+                "number": "1",
+                "x_mil": 1746.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "2",
+                "x_mil": 1846.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "3",
+                "x_mil": 1946.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "4",
+                "x_mil": 2046.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "5",
+                "x_mil": 2146.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "6",
+                "x_mil": 2246.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "7",
+                "x_mil": 2346.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "8",
+                "x_mil": 2446.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "9",
+                "x_mil": 2546.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "10",
+                "x_mil": 2646.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "11",
+                "x_mil": 2746.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "12",
+                "x_mil": 2846.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "13",
+                "x_mil": 2946.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "14",
+                "x_mil": 3046.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "15",
+                "x_mil": 3146.43315,
+                "y_mil": -1364.196457
+              },
+              {
+                "number": "16",
+                "x_mil": 3246.43315,
+                "y_mil": -1364.196457
+              }
+            ],
+            "rotation_deg": -90.0,
+            "side": "bottom",
+            "source": "pcb"
+          },
+          "nets": {
+            "1": "+3.3V",
+            "10": "/7",
+            "11": "/8",
+            "12": "/9",
+            "13": "/10",
+            "14": "/11",
+            "15": "/12",
+            "16": "/SW",
+            "2": "GND",
+            "3": "/E",
+            "4": "/1",
+            "5": "/2",
+            "6": "/3",
+            "7": "/4",
+            "8": "/5",
+            "9": "/6"
+          },
+          "value": "Conn_01x16"
+        },
+        "R1": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R1-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R10": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R10-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R11": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R11-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R12": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R12-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R2": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R2-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R3": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R3-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R4": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R4-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R5": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R5-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R6": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R6-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R7": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R7-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R8": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R8-Pad2)"
+          },
+          "value": "220R"
+        },
+        "R9": {
+          "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+          "nets": {
+            "1": "+3.3V",
+            "2": "Net-(R9-Pad2)"
+          },
+          "value": "220R"
+        },
+        "SW": {
+          "footprint": "Button_Switch_THT:SW_XKB_DM1-16UC-1",
+          "nets": {
+            "1": "/SW",
+            "2": "GND",
+            "3": "unconnected-(SW2-C-Pad3)"
+          },
+          "value": "SW"
+        },
+        "U1": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R1-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C1-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U10": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R10-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C10-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U11": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R11-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C11-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U12": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R12-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C12-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U2": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R2-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C2-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U3": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R3-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C3-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U4": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R4-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C4-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U5": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R5-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C5-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U6": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R6-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C6-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U7": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R7-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C7-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U8": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R8-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C8-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        },
+        "U9": {
+          "footprint": "tcrt5000:tcrt5000",
+          "nets": {
+            "A": "Net-(R9-Pad2)",
+            "CATH": "/E",
+            "COLL": "Net-(C9-Pad1)",
+            "E": "GND"
+          },
+          "value": "TCRT5000"
+        }
+      },
+      "schematic": {
+        "C1": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C10": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C11": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C12": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C2": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C3": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C4": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C5": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C6": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C7": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C8": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "C9": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "H1": "MountingHole:MountingHole_3.2mm_M3",
+        "H2": "MountingHole:MountingHole_3.2mm_M3",
+        "H3": "MountingHole:MountingHole_3.2mm_M3",
+        "H4": "MountingHole:MountingHole_3.2mm_M3",
+        "J1": "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Horizontal",
+        "R1": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R10": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R11": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R12": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R2": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R3": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R4": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R5": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R6": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R7": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R8": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "R9": "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+        "SW2": "Button_Switch_THT:SW_XKB_DM1-16UC-1",
+        "U1": "tcrt5000:tcrt5000",
+        "U10": "tcrt5000:tcrt5000",
+        "U11": "tcrt5000:tcrt5000",
+        "U12": "tcrt5000:tcrt5000",
+        "U2": "tcrt5000:tcrt5000",
+        "U3": "tcrt5000:tcrt5000",
+        "U4": "tcrt5000:tcrt5000",
+        "U5": "tcrt5000:tcrt5000",
+        "U6": "tcrt5000:tcrt5000",
+        "U7": "tcrt5000:tcrt5000",
+        "U8": "tcrt5000:tcrt5000",
+        "U9": "tcrt5000:tcrt5000"
+      }
+    }
+  },
+  "firmware": {
+    "channels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "encoder": {
+      "ENCODER_LEFT_A": 12,
+      "ENCODER_RIGHT_A": 14
+    },
+    "motor": {
+      "AIN1": 17,
+      "AIN2": 18,
+      "BIN1": 20,
+      "BIN2": 21,
+      "PWMA": 16,
+      "PWMB": 19,
+      "STBY": 22
+    }
+  },
+  "repository": "https://github.com/bsce26023/Line-Following-Robot",
+  "revision": "7a53e61e777b7cfa1d810d95e8bca8118666190a",
+  "sha256": {
+    "LFR_Code/Sensors.h": "ddd51316c3c8977ea951d9a464d4df0b6c4f82efe322eda84df5b68e1782e7af",
+    "LFR_Code/encoders.h": "199395d274093d5586c2418ab42e4444e600d7273d99a78a0bda85e2f2cdd07a",
+    "LFR_Code/motors.h": "9da1e17d321c203fbd03036c7fa640bb8eaed668ab852e21975a3b1709ec1df6",
+    "LICENSE": "d7a8961dde33bf328c2d2998ca4f709f38433d23e505ae6175b12966e80a7f5b",
+    "PCB/PCB.kicad_pcb": "94ec9bf6ca8be90ae7284a4aa0d602119a574df7a43c788e99aa5bf3ca8076f4",
+    "PCB/PCB.kicad_sch": "2933739df576a9912e980580e5b28aa6bb040fd965abec2a05b390a5198e10dc",
+    "README.md": "4f545e930b1719420f8c6d4d49779d71c6a92e5c6631816fd108973a51916990",
+    "Sensor Array/Sensor Array.kicad_pcb": "818116388911cd7ec55fcf4cfb647bda6a5e62b9df97f12adab230b9ce2897d6",
+    "Sensor Array/Sensor Array.kicad_sch": "78c081d8217851b4be95618f3e4084ecce99a3063f5f6028779611a8922441c3"
+  }
+}
