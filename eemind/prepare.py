@@ -61,16 +61,19 @@ def from_netlists(spec, inputs):
     return result
 
 
-def _compact_snapshot(snapshot, record, selected):
+def _compact_snapshot(snapshot, record, selected, referenced):
     # Re-key parts so editor IDs, extra properties and DRC details stay local.
     parts = {}
     for item in snapshot["netlist"]["components"].values():
         props = item["props"]
         ref = props["Designator"]
-        if ref not in selected:
+        if ref not in selected and ref not in referenced:
             continue
         keep = {"Designator": ref}
-        for field in ("FootprintName", "Supplier Part"):
+        fields = ["FootprintName", "Supplier Part"]
+        if ref in referenced:
+            fields.extend(("Manufacturer Part", "Package", "Value"))
+        for field in fields:
             if field in props:
                 value = props[field]
                 if value is not None and not isinstance(value, str):
@@ -87,7 +90,7 @@ def _compact_snapshot(snapshot, record, selected):
         if geometry:
             out["geometry"] = geometry
     if snapshot.get("pageRefs") is not None:
-        out["pageRefs"] = {page: [r for r in refs if r in selected]
+        out["pageRefs"] = {page: [r for r in refs if r in selected or r in referenced]
                            for page, refs in snapshot["pageRefs"].items()}
     return out
 
@@ -114,13 +117,18 @@ def compact_draft(spec, snapshots):
 
 def compact_snapshots(original, snapshots):
     selected = defaultdict(set)
+    referenced = defaultdict(set)
+    projects = {b["id"]: b["project"] for b in original["boards"]}
+    for board_id, ref in original.get("datasheet_refs", []):
+        if board_id in projects:
+            referenced[projects[board_id]].add(ref)
     for board in original["boards"]:
         selected[board["project"]].update(board["selected"])
     compact = {}
     for board in original["boards"]:
         name = board["project"]
         if name not in compact:
-            compact[name] = _compact_snapshot(snapshots[name], board, selected[name])
+            compact[name] = _compact_snapshot(snapshots[name], board, selected[name], referenced[name])
     return compact
 
 

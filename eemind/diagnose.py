@@ -33,7 +33,7 @@ P1_CODES = {
     "SPI-01", "SPI-04", "SPI-05", "SPI-06", "LVL-02", "LVL-03",
     "FIT-01", "FIT-02", "FIT-03", "FIT-04", "FIT-05", "FIT-06", "FIT-07", "FIT-08", "FIT-09",
     "REC-01", "REC-02", "REC-03", "REC-04", "REC-05", "REC-06",
-    "DS-PACKAGE", "DS-PIN", "DS-CONTRADICTION", "DS-UNIT",
+    "DS-COMPONENT", "DS-PACKAGE", "DS-PIN", "DS-CONTRADICTION", "DS-UNIT",
     "AMP-OVERLOAD", "RT-MANUAL-SHORT",
 }
 
@@ -538,6 +538,7 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
             if st in ("ready", "absolute_maximum_only"):
                 continue
             code_map = {
+                "component_mismatch": "DS-COMPONENT",
                 "package_mismatch": "DS-PACKAGE",
                 "pin_mismatch": "DS-PIN",
                 "contradiction": "DS-CONTRADICTION",

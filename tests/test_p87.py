@@ -98,3 +98,25 @@ class ReliabilityTests(unittest.TestCase):
             self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
             self.assertIn(code, result.stdout)
             self.assertFalse(any(p.is_file() for p in dest.rglob("*")))
+
+    def test_bound_datasheet_requires_independent_component_and_net_evidence(self):
+        doc = self.spec["datasheets"][0]
+        for changes in (dict(part_number="DOES-NOT-MATCH-U3"), dict(ref="U999"),
+                        dict(package="QFN", expected_package="QFN"),
+                        dict(endpoint=["host", "J1", "2"]), dict(board="comm")):
+            request = dict(id=self.session, datasheets=[dict(doc, **changes)])
+            candidate = self.work.datasheet(request)["datasheet"]["candidates"][0]
+            self.assertFalse(candidate["eligible_for_declaration"], changes)
+            with self.assertRaisesRegex(ValueError, candidate["id"]):
+                self.work.datasheet(dict(request, action="apply", decisions={candidate["id"]: "accept"}))
+
+    def test_custom_document_is_used_for_preview_apply_and_compact_reimport(self):
+        doc = dict(self.spec["datasheets"][0], doc_id="UPDATED")
+        request = dict(id=self.session, datasheets=[doc])
+        item = self.work.datasheet(request)["datasheet"]["candidates"][0]
+        result = self.work.datasheet(dict(request, action="apply", decisions={item["id"]: "accept"}))
+        self.assertEqual(result["datasheet"]["candidates"][0]["doc_id"], "UPDATED")
+        self.assertEqual(len(result["applied"]), 1)
+        sid = self.work.review(dict(system=result["system"], snapshots=result["snapshots"],
+                                    source="offline"))["id"]
+        self.assertEqual(self.work.datasheet(dict(id=sid))["datasheet"]["candidates"][0], item)

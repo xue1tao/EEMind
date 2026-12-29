@@ -239,6 +239,11 @@ def build(spec, snapshots):
                              for (key, sheet, net), pins in sorted(nets.items())],
               "wires": links, "groups": sorted(groups.values()),
               "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}
+    if spec.get("datasheets"):
+        result["datasheet_refs"] = [
+            [doc.get("board") or doc["endpoint"][0], doc["ref"]]
+            for doc in spec["datasheets"] if doc.get("ref") and (doc.get("board") or doc.get("endpoint"))
+        ]
     if "power_tree" in spec:
         result["power_tree"] = deepcopy(spec["power_tree"])
     if i2c_devices:

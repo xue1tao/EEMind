@@ -26,6 +26,7 @@ CANDIDATE_STATUS_LABELS = {
     "ready": "可接受候选（推荐工作条件）",
     "absolute_maximum_only": "绝对最大额定值（禁止写入工作范围）",
     "package_mismatch": "封装不匹配（禁止写入）",
+    "component_mismatch": "器件绑定不符（禁止写入）",
     "pin_mismatch": "引脚号不匹配（禁止写入）",
     "contradiction": "参数矛盾（禁止自动采用）",
     "missing_data": "缺页或缺关键表项（待补充）",
@@ -202,6 +203,9 @@ def validate_datasheets_spec(items):
             raise ValueError(f"datasheets[{idx}] 含未知字段 {sorted(extra)}")
         part = require_text(item.get("part_number"), f"datasheets[{idx}].part_number")
         entry = dict(item, part_number=part)
+        for field in ("board", "ref", "package", "expected_package"):
+            if field in item and item[field] is not None:
+                entry[field] = require_text(item[field], f"datasheets[{idx}].{field}")
         if "endpoint" in item and item["endpoint"] is not None:
             ep = item["endpoint"]
             if not isinstance(ep, list) or len(ep) != 3 or not all(isinstance(x, str) and x.strip() for x in ep):
@@ -228,8 +232,8 @@ def _infer_package_from_footprint(footprint):
         return None
     up = footprint.upper()
     for pat in (
-        r"LQFP[-_]?\d+", r"QFN[-_]?\d+", r"SOIC[-_]?\d+E?", r"SOP[-_]?\d+",
-        r"SOT[-_]?\d+", r"TO[-_]?\d+(?:[-_]\d+)?", r"LGA[-_]?\d+", r"TSSOP[-_]?\d+",
+        r"LQFP[-_]?\d+", r"QFN[-_]?\d+", r"SOIC[-_]?\d+E?", r"TSSOP[-_]?\d+", r"SOP[-_]?\d+",
+        r"SOT[-_]?\d+", r"TO[-_]?\d+(?:[-_]\d+)?", r"LGA[-_]?\d+",
         r"DIP[-_]?\d+", r"MODULE[-_]?\d+P?",
     ):
         m = re.search(pat, up)
@@ -276,12 +280,37 @@ def _collect_board_parts(graph, snapshots):
                             "ic_pin": str(pinfo.get("number") or ""),
                             "ic_pin_name": str(pinfo.get("name") or ""),
                         })
-            if mpn:
-                found.append({
-                    "board": board_id, "ref": ref, "part_number": mpn,
-                    "footprint": fp, "package": pkg, "connected": connected_eps,
-                })
+            found.append({
+                "board": board_id, "ref": ref, "part_number": mpn,
+                "footprint": fp, "package": pkg, "connected": connected_eps,
+            })
     return found
+
+
+def _binding_issue(doc, parts, pins):
+    """Verify explicit component bindings independently of user-provided expected values."""
+    ep = doc.get("endpoint")
+    board = doc.get("board") or (ep[0] if ep else None)
+    ref = doc.get("ref")
+    if ep and (ep[0] != board or tuple(ep) not in pins):
+        return "component_mismatch", f"端点 {'/'.join(ep)} 与板卡或网表不符"
+    if not ref and not doc.get("board"):
+        return None  # Standalone excerpts have no component identity claim.
+    if not ref or not board:
+        return "missing_data", "绑定器件需同时指定板卡和位号"
+    matches = parts.get((board, ref), [])
+    if len(matches) != 1:
+        return "component_mismatch", f"快照中无法唯一定位 {board}/{ref}"
+    actual = matches[0]
+    if not actual["part_number"] or not actual["package"]:
+        return "missing_data", f"{board}/{ref} 缺少可核实的料号或封装"
+    if actual["part_number"].casefold() != doc["part_number"].casefold():
+        return "component_mismatch", f"{board}/{ref} 实际料号 {actual['part_number']} 与摘录不符"
+    if _norm_pkg(actual["package"]) != _norm_pkg(doc.get("package")):
+        return "package_mismatch", f"{board}/{ref} 实际封装 {actual['package']} 与摘录不符"
+    if ep and not any(c["endpoint"] == ep for c in actual["connected"]):
+        return "pin_mismatch", f"{board}/{ref} 未连接端点 {'/'.join(ep)} 所在网络"
+    return None
 
 
 def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
@@ -303,7 +332,9 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
     # Also auto-match built-in curated excerpts for components present in snapshots (without duplicating explicit docs)
     explicit_keys = {(d["part_number"].upper(), (d.get("board") or ""), (d.get("ref") or "")) for d in docs}
     board_parts = _collect_board_parts(graph, snapshots)
+    parts = defaultdict(list)
     for bp in board_parts:
+        parts[bp["board"], bp["ref"]].append(bp)
         pn_up = bp["part_number"].upper()
         if (pn_up, bp["board"], bp["ref"]) in explicit_keys or (pn_up, "", "") in explicit_keys:
             continue
@@ -339,6 +370,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
 
         pkg_mismatch = bool(exp_pkg and doc_pkg and _norm_pkg(exp_pkg) != _norm_pkg(doc_pkg))
         pkg_missing = not doc_pkg
+        binding_issue = _binding_issue(doc, parts, pins_by_ep)
 
         # Check pin number mapping against expected_pin or board component pins
         pins_table = doc.get("pins") or {}
@@ -522,6 +554,11 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
                     issues.append(f"参数引用引脚 {ic_p} 不在 {doc_pkg} 封装引脚表中")
                     status = "pin_mismatch"
 
+            if binding_issue:
+                issues.append(binding_issue[1])
+                if status == "ready":
+                    status = binding_issue[0]
+
             citation = f"{part} ({doc_pkg or '未注封装'}) | {doc_id} {doc_ver or '未注版本'} | {page or '缺页'} {table or '缺表'}"
             if cond:
                 citation += f" | {cond}"
@@ -608,7 +645,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
             c["decision"] = "pending"
             c["decision_label"] = DECISION_LABELS["pending"]
 
-    conflict_statuses = {"package_mismatch", "pin_mismatch", "contradiction", "invalid_unit"}
+    conflict_statuses = {"component_mismatch", "package_mismatch", "pin_mismatch", "contradiction", "invalid_unit"}
     counts = {
         "documents": len(docs),
         "candidates": len(candidates),
@@ -773,7 +810,7 @@ th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Cons
 .badge{{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700;white-space:nowrap}}
 .badge.ready{{background:#e6f7f2;color:#066d5c}}
 .badge.missing_data,.badge.absolute_maximum_only{{background:#fff3d6;color:#8a4f07}}
-.badge.package_mismatch,.badge.pin_mismatch,.badge.contradiction,.badge.invalid_unit{{background:#ffe4e6;color:#9f1239}}
+.badge.component_mismatch,.badge.package_mismatch,.badge.pin_mismatch,.badge.contradiction,.badge.invalid_unit{{background:#ffe4e6;color:#9f1239}}
 </style>
 <main>
 <header><small>EEMind P8.2 / DATASHEET EXTRACTION</small><h1>器件资料与电气属性提取报告</h1></header>

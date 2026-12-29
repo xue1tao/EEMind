@@ -441,17 +441,15 @@ class Workbench:
         extra_docs = request.get("datasheets")
         decisions = request.get("decisions") or {}
         action = request.get("action", "preview")
-        docs = list(base.spec.get("datasheets") or [])
+        spec = dict(base.spec)
         if extra_docs is not None:
-            docs = list(extra_docs)
+            spec["datasheets"] = extra_docs
+        docs = spec.get("datasheets", [])
         if action == "apply":
             new_spec, new_graph, report, applied = apply_datasheet_decisions(
-                base.spec, base.snapshots, decisions,
-                extra_docs=extra_docs if extra_docs is not None and not base.spec.get("datasheets") else None,
+                spec, base.snapshots, decisions,
                 overwrite_existing=request.get("overwrite_existing", False),
             )
-            if extra_docs is not None:
-                new_spec["datasheets"] = docs
             compact = compact_snapshots(new_graph, base.snapshots)
             folder = self.artifacts / datetime.now().strftime("datasheet-%Y%m%d-%H%M%S-%f")
             folder.mkdir(parents=True)
@@ -468,13 +466,13 @@ class Workbench:
                 system=json.dumps(new_spec, ensure_ascii=False, indent=2),
                 snapshots=json.dumps(compact, ensure_ascii=False),
             )
-        graph = build(base.spec, base.snapshots)
+        graph = build(spec, base.snapshots)
         graph["review"] = review(graph)
         if request.get("export"):
             folder = base.directory / datetime.now().strftime("datasheet-%Y%m%d-%H%M%S-%f")
             folder.mkdir()
             report = export_datasheets(folder, graph, base.snapshots, docs, decisions=decisions)
-            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), datasheet=report)
+            return dict(self._save(Session(spec, base.snapshots, folder, base.source)), datasheet=report)
         return {"datasheet": extract_datasheets(graph, base.snapshots, docs, decisions=decisions)}
 
     def powertree(self, request):

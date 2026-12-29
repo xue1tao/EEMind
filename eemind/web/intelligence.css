@@ -36,7 +36,7 @@
 .p8Badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:11.8px;font-weight:620;white-space:nowrap;border:1px solid var(--line)}
 .p8Badge.ok,.p8Badge.confirmed_match,.p8Badge.ready,.p8Badge.healthy,.p8Badge.verified,.p8Badge.accepted{color:var(--teal);background:var(--teal-soft);border-color:var(--teal-border)}
 .p8Badge.warn,.p8Badge.candidate,.p8Badge.incomplete,.p8Badge.ambiguous,.p8Badge.unknown,.p8Badge.missing_data,.p8Badge.absolute_maximum_only,.p8Badge.pending,.p8Badge.P2,.p8Badge.rejected{color:var(--amber);background:var(--amber-soft);border-color:var(--amber-border)}
-.p8Badge.err,.p8Badge.conflict,.p8Badge.error,.p8Badge.fault,.p8Badge.package_mismatch,.p8Badge.pin_mismatch,.p8Badge.contradiction,.p8Badge.invalid_unit,.p8Badge.blocked,.p8Badge.lock_conflict,.p8Badge.blocked_new_risk,.p8Badge.unsolvable,.p8Badge.P0,.p8Badge.P1{color:var(--red);background:var(--red-soft);border-color:var(--red-border)}
+.p8Badge.err,.p8Badge.conflict,.p8Badge.error,.p8Badge.fault,.p8Badge.component_mismatch,.p8Badge.package_mismatch,.p8Badge.pin_mismatch,.p8Badge.contradiction,.p8Badge.invalid_unit,.p8Badge.blocked,.p8Badge.lock_conflict,.p8Badge.blocked_new_risk,.p8Badge.unsolvable,.p8Badge.P0,.p8Badge.P1{color:var(--red);background:var(--red-soft);border-color:var(--red-border)}
 
 .p8Grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .p8Field{display:grid;gap:5px;font-size:12.5px;color:var(--text-2)}
