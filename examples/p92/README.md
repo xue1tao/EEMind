@@ -12,7 +12,9 @@ python -m tools.robot_extract "上游仓库目录" --out recheck.json
 
 ## 如何复验
 
-完整评审包双击 `一键验收.cmd`，打开扩展复验中的循迹机器人报告。源码直接运行 `python -X utf8 -m tools.robot_check`。每次另建目录，包含 index.html、report.json、system.json、boards.json。后两份文件可离线导入 EEMind 工作台，只含 J1 接口和假设接线，供电方向依据说明与网络名推定。
+完整评审包双击 `一键验收.cmd`，打开扩展复验中的循迹机器人报告。源码直接运行 `python -X utf8 -m tools.robot_check`。每次另建目录，包含 index.html、report.json、system.json、boards.json。后两份文件可离线导入 EEMind 工作台，含 J1 接口、主控 A1 引脚和假设接线，供电方向依据说明与网络名推定。
+
+新增 [P9.3 通用引脚审查](../../docs/p93.md)。报告目录还包含 pinmap.json、pincheck.html、pincheck.csv、pincheck.json。通用检查在显式绑定下复核 12 个信号，独立于 P9.2 的 16 针假设对照。
 
 ## 实测范围和结果
 
