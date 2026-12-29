@@ -287,7 +287,8 @@ def export_repair(folder, report, candidate, *, apply=False, confirmed=False, pr
                 if graph is None or snapshots is None:
                     raise ValueError("缺少副本复查所需的网表和接线")
                 wiring = record["wiring"]
-                _json(stage / "targets.json", wiring["targets"])
+                mapping = _json(stage / "targets.json", wiring["targets"])
+                record["targets_sha256"] = sha256(mapping.read_bytes()).hexdigest()
                 replay = analyze_ioc(saved.decode("utf8"), graph, snapshots,
                                      wiring["controller"], wiring["targets"])
                 if replay["status"] != "ok" or not replay["pinmap"]:

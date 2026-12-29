@@ -260,8 +260,32 @@ async function run() {
     await page.setViewportSize({width: 1440, height: 1000});
     await click('#p8Back');
     await el('#content:not([hidden])').waitFor();
+    // Recheck a manually selected target that moved from PB6 to PA9.
+    await click('#open');
+    await click('#useP8Normal');
+    await el('#draft:visible').waitFor();
+    await click('#confirm');
+    await el('#name:has-text("P8 正常路径")').waitFor();
+    await click('#intelligenceBtn');
+    await click('[data-p8-tab="cubemx"]');
+    await el('#cubeText').fill(remap);
+    await el('#cubeScope').selectOption('hardware');
+    await el('#cubeTargets').fill('{"PB6":["comm","J1","2"]}');
+    await click('#cubeRepair');
+    await el('#cubeEndpoints:has-text("PA9 → comm/J1/2")').waitFor();
+    await click('#cubeApply');
+    await el('#cubeResult a[href$="/targets.json"]').waitFor();
+    await page.route('**/files/*/targets.json', route => route.fulfill({body:'{}'}), {times:1});
+    await click('#cubeVerify');
+    await el('#cubeVerified:has-text("目标文件摘要不一致")').waitFor();
+    await click('#cubeVerify');
+    await el('#cubeVerified:has-text("矩阵及接线匹配 2 个端点")').waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await el('#cubeTargets').fill('{}');
+    assert.equal(await el('#cubeVerify').count(),0);
     assert.deepEqual(errors, []);
-    console.log('PASS: CubeMX reassignment, import and mapping, P9.3 pincheck, P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
+    console.log('PASS: target tampering and hardware replay, CubeMX reassignment, import and mapping, P9.3 pincheck, P8.1–P8.6 intelligence suite, datasheet accept/reject, power tree cascade, AI offline/guard, auto-repair cancel/apply/undo, dark theme & 390px mobile');
   } catch (e) {
     console.error(errors);
     await shot('p8-failed');

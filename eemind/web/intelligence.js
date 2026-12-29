@@ -241,6 +241,8 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         const plan = response.muxrepair;
         const outcome = {ready:'可生成副本', unchanged:'无需重分配', blocked:'无法修复', unknown:'待核实'};
         const title = plan.applied ? '副本已生成' : outcome[plan.status];
+        const endpoints = plan.wiring ? Object.entries(plan.wiring.targets).map(([pin, ep]) =>
+          '<li>' + esc(pin) + ' → ' + esc(ep.join('/')) + '</li>').join('') : '';
         const changes = plan.changes.map(change => `<tr>
           <td>${esc(change.signal)} · L${change.line}</td>
           <td>${esc(change.previous)} → ${esc(change.proposed)}</td><td>${esc(change.pad)}</td>
@@ -252,6 +254,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <div class="bar"><b>${title} · ${esc(plan.model)}</b>
           ${plan.status === 'ready' && !plan.applied ? '<button class="primary" id="cubeApply">确认生成 .ioc 副本</button>' : ''}</div>
           <div class="p8Pad"><p>${esc(plan.reason)} · ${hardware ? '含网表和线束' : '仅芯片矩阵'}</p>
+          ${endpoints ? `<div id="cubeEndpoints"><b>副本目标 · ${esc(plan.wiring.controller)}</b><ul>${endpoints}</ul></div>` : ''}
           <p>锁定引脚　${esc(plan.locked.join('、') || '无')}　移动 ${plan.moved || 0} 个引脚</p>
           ${plan.status === 'ready' ? '<p>请核对实际接线，并用 CubeMX 重新打开副本检查配置。</p>' : ''}</div>
           ${changes ? `<div class="p8TableWrap"><table><thead><tr><th>信号</th><th>引脚变化</th>
@@ -261,27 +264,36 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         if (plan.applied) {
           const verify = document.createElement('button');
           verify.id = 'cubeVerify';
-          verify.textContent = '校验副本并复查矩阵';
+          verify.textContent = hardware ? '校验副本与目标并复查接线' : '校验副本并复查矩阵';
           const message = document.createElement('p');
           message.id = 'cubeVerified';
           const pad = result.querySelector('.p8Pad');
           pad.append(verify, message);
+          async function readVerified(name, expected, label) {
+            const file = await fetch(fileUrl(response, name), {cache:'no-store'});
+            if (!file.ok) throw new Error('无法读取 ' + name);
+            const bytes = await file.arrayBuffer();
+            const hash = await crypto.subtle.digest('SHA-256', bytes);
+            const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+            if (digest !== expected) throw new Error(label + '摘要不一致，已停止复查，请重新生成。');
+            return new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+          }
           verify.onclick = async () => {
             verify.disabled = true;
             message.textContent = '正在回读 repaired.ioc…';
             try {
-              const file = await fetch(fileUrl(response, 'repaired.ioc'), {cache:'no-store'});
-              if (!file.ok) throw new Error('无法读取已保存的副本');
-              const bytes = await file.arrayBuffer();
-              const hash = await crypto.subtle.digest('SHA-256', bytes);
-              const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
-              if (digest !== plan.output_sha256) throw new Error('副本摘要不一致，已停止复查，请重新生成。');
+              const ioc = await readVerified('repaired.ioc', plan.output_sha256, '副本');
+              const request = {id:response.id, ioc, matrix_only:!hardware};
+              if (hardware) {
+                request.controller = plan.wiring.controller;
+                request.targets = JSON.parse(await readVerified('targets.json', plan.targets_sha256, '目标文件'));
+              }
               if (!verify.isConnected || token !== revision) return;
-              const ioc = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
-              const {cubemx} = await api('cubemx', {id:active().id, ioc, matrix_only:true});
-              if (cubemx.status !== 'ok') throw new Error('矩阵未通过，请重新导入副本查看原因。');
-              message.textContent = 'SHA-256 一致 · 矩阵匹配 ' + cubemx.pins.length +
-                ' 个引脚 · 未核对实物接线。原始输入已保留。';
+              const {cubemx} = await api('cubemx', request);
+              if (cubemx.status !== 'ok') throw new Error('复查未通过，请重新导入副本查看原因。');
+              const summary = hardware ? '矩阵及接线匹配 ' + cubemx.counts.ok + ' 个端点'
+                                       : '矩阵匹配 ' + cubemx.pins.length + ' 个引脚';
+              message.textContent = 'SHA-256 一致 · ' + summary + ' · 未核对实物接线。原始输入已保留。';
             } catch (err) {
               message.textContent = err.message;
             } finally {
