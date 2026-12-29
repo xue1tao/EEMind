@@ -52,10 +52,17 @@ def analyze(args):
         output = None
     if output is None:
         from datetime import datetime
-        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose", "ask": "ask", "repair": "repair"}.get(args.mode, "replay")
+        prefix = {"solve": "solve", "assembly": "assembly", "select": "select", "ampacity": "ampacity", "route": "route", "drawing": "drawing", "manufacture": "manufacture", "testplan": "testplan", "pincheck": "pincheck", "recognize": "recognize", "datasheet": "datasheet", "powertree": "powertree", "diagnose": "diagnose", "ask": "ask", "repair": "repair"}.get(args.mode, "replay")
         output = output_root() / datetime.now().strftime(prefix + "-%Y%m%d-%H%M%S-%f")
-        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
+        if args.mode not in ("assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
             output.mkdir(parents=True)
+    if args.mode == "pincheck":
+        from .pincheck import check_pins, export_pincheck
+        firmware = args.firmware.read_text(encoding="utf-8-sig") if args.firmware else None
+        report = check_pins(build(spec, snapshots), snapshots, read_json(args.pinmap), firmware)
+        export_pincheck(output, report)
+        print("Pincheck:", report["status"], report["counts"], (output / "pincheck.html").resolve())
+        return {"ok": 0, "conflict": 2, "unknown": 3}[report["status"]] if args.strict else 0
     if args.mode == "repair":
         cfg = read_constraints(args.constraints) if args.constraints else None
         ds_dec = read_json(args.decisions) if args.decisions else None
@@ -412,7 +419,7 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
+    parser.add_argument("mode", choices=["replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
     parser.add_argument("--connector", action="append", default=[], metavar="ID=REF",
@@ -443,7 +450,13 @@ def main():
     source.add_argument("--netlist", action="append", default=[], metavar="ID=FILE",
                         help="JLCEDA 2.0.0 JSON netlist for prepare (one per project)")
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--pinmap", type=Path, help="Pincheck role and endpoint bindings JSON")
+    parser.add_argument("--firmware", type=Path, help="Override pinmap constants with a UTF-8 declarations file")
     args = parser.parse_args()
+    if args.mode == "pincheck" and not (args.pinmap and args.system):
+        parser.error("pincheck requires --system and --pinmap")
+    if args.mode != "pincheck" and (args.pinmap or args.firmware):
+        parser.error("--pinmap / --firmware require pincheck")
     if args.mode != "prepare" and (args.project or args.connector or args.netlist):
         parser.error("--project, --connector and --netlist require prepare")
     # Pure offline commands also run under a stripped Windows launcher environment.
@@ -493,7 +506,7 @@ def main():
         parser.error("solve requires --system and --constraints")
     if args.constraints and args.mode not in ("solve", "repair"):
         parser.error("--constraints requires solve or repair")
-    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
+    if args.mode in ("topology", "solve", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"):
         args.system = args.system or SYSTEM / "system.json"
         try:
             return analyze(args)

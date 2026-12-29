@@ -64,6 +64,7 @@ FILES = ("system.json", "boards.json", "assembly.html", "harness.csv", "eco.html
          "assembly_sop.html", "manufacturing.json",
          "continuity_table.csv", "miswire_matrix.csv", "test_record_template.json",
          "test_plan.json", "test_report.html",
+         "pincheck.json", "pincheck.csv", "pincheck.html",
          "recognition.json", "recognition.csv", "recognition.html",
          "datasheet_extract.json", "datasheet_extract.csv", "datasheet_extract.html",
          "power_tree.json", "power_tree.csv", "power_tree.html",
@@ -430,6 +431,18 @@ class Workbench:
             report = export_test_package(folder, graph, records)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)), testplan=report)
         return {"testplan": evaluate_test_plan(graph, records)}
+
+    def pincheck(self, request):
+        from .pincheck import check_pins, export_pincheck
+        base = self._get(request.get("id"))
+        config = _input(request.get("pinmap"), "引脚配置")
+        graph = build(base.spec, base.snapshots)
+        result = check_pins(graph, base.snapshots, config, request.get("firmware"))
+        if request.get("export") is True:
+            folder = base.directory / datetime.now().strftime("pincheck-%Y%m%d-%H%M%S-%f")
+            export_pincheck(folder, result)
+            return dict(self._save(Session(base.spec, base.snapshots, folder, base.source)), pincheck=result)
+        return {"pincheck": result}
 
     def recognize(self, request):
         """Run P8.1 intelligent interface recognition and optional export."""

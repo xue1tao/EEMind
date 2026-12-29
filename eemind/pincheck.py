@@ -168,3 +168,35 @@ def check_pins(graph, snapshots, config, firmware=None):
     counts = {s: sum(r["status"] == s for r in rows) for s in LABEL}
     status = "conflict" if counts["conflict"] else "unknown" if counts["unknown"] else "ok"
     return dict(schema="pincheck-v1", status=status, counts=counts, rows=rows)
+
+def export_pincheck(folder, report):
+    table = [["角色", "常量", "行", "GPIO", "主控焊盘", "板内网络", "实际到达的端点", "预期端点", "结论", "原因"]]
+    for row in report["rows"]:
+        table.append([row["role"], row.get("symbol", ""), str(row["line"] or ""), row["resolved"] or "",
+                      "/".join([*row["controller"], row["pad"] or "?"]), row["net"] or "",
+                      " · ".join("/".join(ep) for ep in row["reached"]), "/".join(row["target"]),
+                      LABEL[row["status"]], "；".join(i["code"] + " " + i["reason"] for i in row["issues"])])
+    html_rows = []
+    for i, cells in enumerate(table):
+        tag = "td" if i else "th"
+        html_rows.append("<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in cells) + "</tr>")
+    counts = report["counts"]
+    page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EEMind · 引脚一致性审查</title><style>
+body{{background:#f1f5fa;color:#162d49;font:16px/1.6 system-ui;margin:4vw}}
+header{{background:#132943;color:white;padding:20px;border-radius:16px}}h1{{margin:0;font-size:24px}}
+div{{overflow:auto;margin-top:18px}}table{{width:100%;border-collapse:collapse;background:white}}
+th,td{{text-align:left;padding:12px;border-bottom:1px solid #d9e3ef;min-width:4em;overflow-wrap:anywhere}}
+th{{background:#dfeafa}}td:nth-last-child(1){{min-width:12em}}td:nth-child(7){{min-width:10em}}
+</style><header><h1>引脚一致性 · {LABEL[report['status']]}</h1>
+匹配 {counts['ok']}　冲突 {counts['conflict']}　待核实 {counts['unknown']}</header>
+<p>仅核对声明范围内的引脚及连接。未验证片上复用配置、时序和实物导通。</p>
+<div><table>{''.join(html_rows)}</table></div></html>"""
+    folder.mkdir(parents=True, exist_ok=True)
+    _json(folder / "pincheck.json", report)
+    write_csv(folder / "pincheck.csv", table)
+    path = folder / "pincheck.html"
+    path.write_text(page, encoding="utf8")
+    if path.read_text(encoding="utf8") != page:
+        raise OSError("引脚审查 HTML 回读失败")

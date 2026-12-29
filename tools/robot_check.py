@@ -7,6 +7,7 @@ from pathlib import Path
 
 from eemind.contracts import read_json
 from eemind.topology import build
+from eemind.pincheck import check_pins, export_pincheck
 from eemind.diagnose import diagnose
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,14 @@ def inputs(data):
     return spec, snapshots
 
 
+def pinmap(data):
+    channels = data["firmware"]["channels"]
+    return dict(firmware="const int sensorPins[] = {" + ", ".join(map(str, channels)) + "};",
+                bindings=[dict(role=f"CH{i+1}", controller=["main", "A1"],
+                               symbol=f"sensorPins[{i}]", target=["sensor", "J1", str(i+4)])
+                          for i in range(len(channels))])
+
+
 def audit(data, order=tuple(range(1, 17))):
     if sorted(order) != list(range(1, 17)):
         raise ValueError("Expected a permutation of 16 pins")
@@ -44,6 +53,11 @@ def audit(data, order=tuple(range(1, 17))):
     main, sensor = (boards[k]["parts"] for k in ("main", "sensor"))
     fw = data["firmware"]
     pico = main["A1"]
+    snapshots["LFR-main"]["netlist"]["components"]["A1"] = {
+        "props": {"Designator": "A1", "FootprintName": pico["footprint"]},
+        "pinInfoMap": {num: dict(number=num, name=pico["functions"][num], net=net)
+                       for num, net in pico["nets"].items()},
+    }
     gpio = {int(f[4:].split("_")[0]): pico["nets"][p] for p, f in pico["functions"].items() if f.startswith("GPIO")}
     if len(fw["channels"]) != 12 or len(set(fw["channels"])) != 12:
         raise ValueError("Expected 12 distinct sensor inputs")
@@ -73,7 +87,8 @@ def audit(data, order=tuple(range(1, 17))):
         for role, number in fw[group].items():
             net = gpio[number]
             routes[role] = dict(gpio=number, net=net, endpoints=connected(main, net))
-    result = dict(revision=data["revision"], assumption="J1 pin permutation, unverified",
+    pin_report = check_pins(graph, snapshots, pinmap(data))
+    result = dict(pin_counts=pin_report["counts"], revision=data["revision"], assumption="J1 pin permutation, unverified",
                   pcb_counts={k: len(b["parts"]) for k, b in boards.items()}, drift=drift, routes=routes,
                   cathodes=connected(sensor, "/E"), rows=rows, grids=grids,
                   mismatches=[r["main"] for r in rows if r["state"] != "match"],
@@ -87,7 +102,7 @@ def check(data):
     report["injected"] = {}
     for key, order in cases.items():
         row = audit(data, order)[0]
-        report["injected"][key] = {k: row[k] for k in ("status", "codes", "mismatches")}
+        report["injected"][key] = {k: row[k] for k in ("status", "codes", "mismatches", "pin_counts")}
     routes = report["routes"]
     sensor = data["boards"]["sensor"]["parts"]
     detectors = [p for p in sensor.values() if p["value"] == "TCRT5000"]
@@ -118,7 +133,9 @@ def check(data):
         if grid["grid"] != [row if port == "main/J1" else row[::-1]] or grid["pitch_mm"] != [2.54, None]:
             raise ValueError("Unexpected connector geometry")
     injected = report["injected"]
-    if ("PT-GND-SHORT" not in injected["swap_supply"]["codes"]
+    if (report["pin_counts"]["ok"] != 12 or injected["swap_channels"]["pin_counts"]["conflict"] != 2
+            or injected["reverse"]["pin_counts"]["conflict"] != 12
+            or "PT-GND-SHORT" not in injected["swap_supply"]["codes"]
             or injected["swap_supply"]["status"] != "fault"
             or injected["swap_channels"]["mismatches"] != [4, 5]
             or injected["reverse"]["mismatches"] != list(range(1, 17))):
@@ -151,14 +168,17 @@ p{{overflow-wrap:anywhere}}@media(max-width:800px){{main{{grid-template-columns:
 <table><tr><th>固件名称</th><th>GPIO</th><th>同网端点</th></tr>{routes}</table>
 <p>左编码器输入指向 J1.3。若同号直连，该针连接阵列的 12 个 CATH 端。右编码器输入指向驱动排针。请核实是否另有跳线或固件版本差异。</p>
 <p>BIN1、BIN2 指向 Motor2、Motor4，STBY 仅见主控焊盘。阵列原理图独有 H3、H4、SW2，PCB 独有 SW，需核对版本和位号。</p>
+<h2>通用引脚审查</h2><p><a href="pincheck.html">查看 12 路 GPIO 路径</a> · <a href="pinmap.json">下载绑定配置</a></p>
+<p>按同号直连假设，12 路映射一致。通道互换时通用引脚检查定位 2 处偏差，整排反接时为 12 处。其余 4 针由专项检查覆盖。</p>
 <h2>三个构造反例</h2><p>互换 1、2 针触发 PT-GND-SHORT。互换 4、5 针出现两处通道偏差。整排反向出现 16 处偏差。后两项使用本案例的预期线序核对，通用诊断仍为资料不足。</p></section></main>
 <p>来源　bsce26023/Line-Following-Robot · {escape(report['revision'])} · MIT。仅核对工程文件和假设接线，未测量实物、未运行固件。</p></html>"""
 
 
 def export(folder):
-    report, system, boards = check(read_json(DATA))
+    data = read_json(DATA)
+    report, system, boards = check(data)
     folder.mkdir(parents=True)
-    for name, value in (("report", report), ("system", system), ("boards", boards)):
+    for name, value in (("report", report), ("system", system), ("boards", boards), ("pinmap", pinmap(data))):
         path = folder / (name + ".json")
         path.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf8")
         if read_json(path) != value:
@@ -166,6 +186,7 @@ def export(folder):
     graph = build(read_json(folder / "system.json"), read_json(folder / "boards.json"))
     if len(graph["pins"]) != 32 or len(graph["wires"]) != 16:
         raise ValueError("Unexpected J1 round trip")
+    export_pincheck(folder, check_pins(graph, boards, read_json(folder / "pinmap.json")))
     page = folder / "index.html"
     page.write_text(render(report), encoding="utf8")
     if page.read_text(encoding="utf8") != render(report):

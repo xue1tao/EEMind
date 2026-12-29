@@ -1,5 +1,11 @@
 """A green result requires actual pin and net evidence."""
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from eemind.workbench import Workbench
 import unittest
 
 from eemind.contracts import read_json
@@ -68,3 +74,35 @@ class PinTests(unittest.TestCase):
         self.cfg["bindings"][1]["direction"] = "out"
         rows = self.check()["rows"]
         self.assertTrue(all(any(i["code"] == "PIN-07" for i in r["issues"]) for r in rows))
+
+    def test_cli_strict_and_exports(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            for code, text in ((0, self.cfg["firmware"]), (2, "#define LOG_TX PA10"), (3, "")):
+                source = path / "pins.h"
+                source.write_text(text, encoding="utf8")
+                out = path / str(code)
+                run = subprocess.run([sys.executable, "-X", "utf8", "-m", "eemind", "pincheck",
+                                      "--system", DATA / "p8-normal.json", "--firmware", source,
+                                      "--pinmap", DATA / "pinmap.json", "--strict"], cwd=ROOT,
+                                     env=dict(os.environ, EEMIND_OUTPUT_DIR=str(out)), capture_output=True)
+                self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+                folder, = out.iterdir()
+                self.assertEqual({p.suffix for p in folder.iterdir() if p.stat().st_size}, {".json", ".csv", ".html"})
+                self.assertEqual(read_json(folder / "pincheck.json"), self.check(text))
+
+    def test_workbench_export_is_escaped_and_readonly(self):
+        with TemporaryDirectory() as tmp:
+            work = Workbench(None, Path(tmp))
+            sid = work.review(dict(source="offline", system=json.dumps(self.spec),
+                                   snapshots=json.dumps(self.boards)))["id"]
+            self.cfg["bindings"][0]["role"] = "=<script>bad</script>"
+            data = dict(id=sid, pinmap=json.dumps(self.cfg))
+            before = set(Path(tmp).rglob("*"))
+            self.assertEqual(work.pincheck(data)["pincheck"]["status"], "ok")
+            self.assertEqual(set(Path(tmp).rglob("*")), before)
+            saved = work.pincheck(dict(data, export=True))
+            out = Path(saved["directory"])
+            self.assertNotIn("<script>", (out / "pincheck.html").read_text(encoding="utf8"))
+            self.assertIn("'=<script>", (out / "pincheck.csv").read_text(encoding="utf8"))
+            self.assertEqual(work._get(sid).spec, self.spec)
