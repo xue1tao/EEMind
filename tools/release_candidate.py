@@ -127,6 +127,11 @@ def verify_launcher(package, revision, output):
             expected = f"https://github.com/xue1tao/EEMind/tree/{revision}\n"
             if archive.read("EEMind/REVISION.txt") != expected.encode("ascii"):
                 raise ValueError("Contest bundle revision mismatch")
+            expected_files = {item[len("EEMind/"):] for item in archive.namelist()
+                              if item != "EEMind/BUNDLE.json" and not item.endswith("/")}
+            manifest = json.loads(archive.read("EEMind/BUNDLE.json"))
+            if manifest["commit"] != revision or set(manifest["files"]) != expected_files:
+                raise ValueError("Bundle inventory does not match ZIP")
             archive.extractall(dest)
         system = Path(os.environ["SystemRoot"]) / "System32"
         env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "COMSPEC") if k in os.environ}
@@ -141,6 +146,9 @@ def verify_launcher(package, revision, output):
             process.check_returncode()
     report, = output.glob("judge-*")
     result = check_reports(report)
+    if judge.read(report / "extended.json").get("bundle") != dict(commit=revision, checked_files=len(expected_files)):
+        raise ValueError("Missing extracted bundle verification")
+    result["bundle_files"] = len(expected_files)
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp)
         judge.cube_replay([sys.executable, "-X", "utf8", "-m", "eemind"], ROOT / "examples/phase2", source)

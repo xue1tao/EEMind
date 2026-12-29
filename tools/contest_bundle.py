@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 import io
+import json
 from pathlib import Path
 import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -66,6 +67,7 @@ def bundle(portable, out):
                 if committed.replace(b"\r\n", b"\n") != binary.read(item).replace(b"\r\n", b"\n"):
                     raise ValueError(f"Portable package differs from the checkout: {item}")
         with ZipFile(target, "x", ZIP_DEFLATED) as dest:
+            hashes = {}
             for archive in (source, binary):
                 for item in archive.namelist():
                     if item.endswith("/"):
@@ -74,8 +76,14 @@ def bundle(portable, out):
                     if (set(item.split("/")) & (blocked | {"..", ""}) or ":" in item or "\\" in item
                             or item.endswith((".log", ".eprj3")) or Path(item).name.startswith(".env")):
                         raise ValueError(item)
-                    dest.writestr(name + item, archive.read(item))
-            dest.writestr(name + "REVISION.txt", f"https://github.com/xue1tao/EEMind/tree/{revision}\n")
+                    content = archive.read(item)
+                    hashes[item] = sha256(content).hexdigest()
+                    dest.writestr(name + item, content)
+            revision_bytes = f"https://github.com/xue1tao/EEMind/tree/{revision}\n".encode("ascii")
+            hashes["REVISION.txt"] = sha256(revision_bytes).hexdigest()
+            dest.writestr(name + "REVISION.txt", revision_bytes)
+            inventory = dict(commit=revision, files=hashes)
+            dest.writestr(name + "BUNDLE.json", json.dumps(inventory, ensure_ascii=False, indent=2).encode("utf8"))
     with ZipFile(target) as check:
         if check.testzip() is not None:
             raise ValueError("Corrupt bundle")

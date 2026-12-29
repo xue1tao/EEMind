@@ -3,7 +3,9 @@ import argparse
 from collections import Counter
 import csv
 from datetime import datetime
+from hashlib import sha256
 from html import escape
+import re
 import json
 import os
 from pathlib import Path
@@ -38,6 +40,30 @@ def require(condition, label):
 
 def read(path):
     return json.loads(path.read_text(encoding="utf8"))
+
+
+def verify_bundle(root, exe):
+    """Detect missing, edited or mixed files before running the offline examples."""
+    require(exe == (root / "EEMind-Windows-x64/EEMind.exe").resolve(), "请选择评审包内的便携版")
+    manifest = read(root / "BUNDLE.json")
+    require(isinstance(manifest, dict), "评审包清单格式错误")
+    revision = manifest.get("commit")
+    require(isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision), "提交号错误")
+    hashes = manifest.get("files")
+    needed = {"REVISION.txt", "tools/judge.py", "EEMind-Windows-x64/EEMind.exe",
+              "README.md", "评审入口.html", "docs/demo/EEMind.mp4", "docs/demo/pins.mp4"}
+    require(isinstance(hashes, dict) and needed <= hashes.keys(), "评审包文件清单不完整")
+    for name, expected in hashes.items():
+        require(not any(part in ("", ".", "..") for part in name.split("/"))
+                and ":" not in name and "\\" not in name, "评审包文件路径错误")
+        path = root / name
+        require(path.resolve().is_relative_to(root.resolve()) and path.is_file() and not path.is_symlink(),
+                f"文件缺失或位置异常：{name}")
+        if sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"文件内容与版本不符：{name}")
+    require((root / "REVISION.txt").read_text(encoding="ascii").strip()
+            == f"https://github.com/xue1tao/EEMind/tree/{revision}", "评审包提交号不一致")
+    return dict(commit=revision, checked_files=len(hashes))
 
 
 def arguments(key, data):
@@ -301,6 +327,8 @@ def render(records, mode, stamp, extra):
         <a href="overload.json">查看输入</a> · <a href="production.log">拦截日志</a></p>"""
     else:
         detail = f'<p class="error">扩展复验失败 · {escape(extra["error"])}</p>'
+    if extra.get("bundle"):
+        mode += f" · {extra['bundle']['commit'][:12]} · 已核对 {extra['bundle']['checked_files']} 个随包文件"
     return template.substitute(extra=detail, outcome="通过" if extra["passed"] else "失败", rows="\n".join(rows), mode=escape(mode), stamp=stamp,
                                total=len(records), passed=passed, failed=len(records)-passed,
                                status="pass" if passed == len(records) and extra["passed"] else "fail",
@@ -310,10 +338,18 @@ def render(records, mode, stamp, extra):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, help="Test a locally built EEMind.exe instead of the checkout")
+    parser.add_argument("--verify-bundle", action="store_true", help="Check extracted contest files first")
     parser.add_argument("--open", action="store_true", help="Open the local HTML summary after testing")
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts")
     args = parser.parse_args()
     exe = args.exe.resolve() if args.exe else None
+    bundle = None
+    if args.verify_bundle:
+        try:
+            bundle = verify_bundle(ROOT, exe)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"评审包核验失败，请将原 ZIP 解压至新目录后再试。{exc}")
+            return 1
     command = [exe] if exe else [sys.executable, "-X", "utf8", "-m", "eemind"]
     data = (exe.parent if exe else ROOT) / "examples/phase2"
     now = datetime.now()
@@ -329,6 +365,8 @@ def main():
         extra = extended_checks(command, data, dest)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         extra = dict(passed=False, error=str(exc))
+    if bundle:
+        extra["bundle"] = bundle
     (dest / "extended.json").write_text(json.dumps(extra, ensure_ascii=False, indent=2), encoding="utf8")
     print("PASS" if extra["passed"] else "FAIL", "extended", extra.get("error", ""))
     report = dest / "index.html"

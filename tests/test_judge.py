@@ -28,6 +28,39 @@ class JudgeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wiring.csv"):
             judge.verify_files("blocked", self.dest)
 
+    def test_bundle_checks_bytes_revision_and_paths_before_running(self):
+        from hashlib import sha256
+        root = self.dest.resolve()
+        exe = root / "EEMind-Windows-x64/EEMind.exe"
+        revision = "a" * 40
+        files = {}
+        for name in ("REVISION.txt", "tools/judge.py", "README.md", "评审入口.html", "docs/demo/EEMind.mp4",
+                     "docs/demo/pins.mp4", "EEMind-Windows-x64/EEMind.exe"):
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = f"https://github.com/xue1tao/EEMind/tree/{revision}" if name == "REVISION.txt" else name
+            path.write_bytes(data.encode())
+            files[name] = sha256(path.read_bytes()).hexdigest()
+        def write(commit=revision, **extra):
+            (root / "BUNDLE.json").write_text(json.dumps(dict(commit=commit, files={**files, **extra})), encoding="utf8")
+        write()
+        self.assertEqual(judge.verify_bundle(root, exe), dict(commit=revision, checked_files=7))
+        write("b" * 40)
+        with self.assertRaisesRegex(ValueError, "提交号不一致"):
+            judge.verify_bundle(root, exe)
+        write(**{"../outside": "bad"})
+        with self.assertRaisesRegex(ValueError, "路径错误"):
+            judge.verify_bundle(root, exe)
+        write()
+        (root / "README.md").write_bytes(b"edited")
+        with self.assertRaisesRegex(ValueError, "README"):
+            judge.verify_bundle(root, exe)
+        (root / "README.md").unlink()
+        with patch.object(judge, "ROOT", root), patch.object(judge.subprocess, "run") as launch, \
+                patch("sys.argv", ["judge", "--verify-bundle", "--exe", str(exe)]), redirect_stdout(StringIO()):
+            self.assertEqual(judge.main(), 1)
+            launch.assert_not_called()
+
     def test_empty_review_rejected(self):
         (self.dest / "solution.json").write_text('{"status":"solved","changed":2}')
         (self.dest / "solved.json").write_bytes((self.data / "rewired.json").read_bytes())
