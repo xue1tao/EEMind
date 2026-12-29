@@ -190,7 +190,8 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <td>${esc(p.pin)} · ${esc(p.line ? 'L'+p.line : '—')}<br>${esc(p.signal)}${p.functions.join('') !== p.signal ? ' → ' + esc(p.functions.join('、')) : ''}<br>${esc(p.label)}</td>
           <td>${esc(mux.pad || "—")} · ${esc(options || "—")}<br>${labels[mux.status]} ${esc(mux.issues.map(issue => issue.code).join("、"))}</td>
           ${matrixOnly ? "" : `<td>${esc(p.pad || "—")} · ${esc(p.net || "—")}</td>
-          <td>${p.targets.map(ep => esc(ep.join("/"))).join("<br>") || "—"}</td>`}
+          <td>${p.targets.map(ep => esc(ep.join("/"))).join("<br>") || "—"}
+            ${p.reached?.length ? '<br><small>实际到达 · ' + p.reached.map(ep => esc(ep.join('/'))).join('、') + '</small>' : ''}</td>`}
           <td><span class="p8Badge ${p.status}">${labels[p.status]} </span> ${esc(p.reason)}</td></tr>`;
         }).join('');
         const downloads = doExport ? response.files.map(f =>

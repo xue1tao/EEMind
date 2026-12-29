@@ -113,6 +113,14 @@ class CandidateTests(unittest.TestCase):
             records.append(dict(case=key, passed=True, exit_code=code, files=files))
         summary.write_text(json.dumps(records), encoding="utf8")
         self.assertEqual(rc.check_reports(self.root), {"cases": 7, "exports": 31})
+        contrast = self.root / "cubemx/repair/crossed/report/cubemx.json"
+        original = contrast.read_bytes()
+        altered = json.loads(original)
+        altered["pins"][0]["reached"] = altered["pins"][0]["targets"]
+        contrast.write_text(json.dumps(altered), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "实际端点"):
+            rc.check_reports(self.root)
+        contrast.write_bytes(original)
         (self.root / "strict-production").mkdir()
         leak = self.root / "strict-production/bom.csv"
         leak.write_text("unexpected", encoding="utf8")

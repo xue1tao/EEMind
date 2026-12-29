@@ -128,6 +128,8 @@ async function run() {
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1440,height:1000});
+    const tx = el('#cubeResult .p8TableWrap').first().locator('tbody tr').filter({hasText:'PA9'});
+    assert.match(await tx.innerText(), /comm\/J1\/2[\s\S]*实际到达 · comm\/J1\/3/);
     await el('#cubeMCU').fill('host/U1');
     assert.equal(await el('#cubeResult a').count(), 0);
     await click('#cubeRun');

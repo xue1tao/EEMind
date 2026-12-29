@@ -305,7 +305,7 @@ def export_cubemx(folder, report):
     only = report.get("matrix_only", False)
     rows = [["行号", "引脚", "功能", "标签", "模式", "封装脚号", "AF / 重映射", "矩阵", "矩阵依据"]]
     if not only:
-        rows[0].extend(["网表焊盘", "网络", "目标", "接线核对", "依据"])
+        rows[0].extend(["网表焊盘", "网络", "目标", "接线核对", "依据", "实际到达端点"])
     for pin, mux in zip(report["pins"], matrix["pins"]):
         targets = " · ".join("/".join(ep) for ep in pin["targets"])
         choices = "、".join(mux.get("compatible", mux["choices"]))
@@ -316,7 +316,8 @@ def export_cubemx(folder, report):
         row = [str(pin["line"] or ""), pin["raw"], signal, pin["label"], pin["mode"],
                mux["pad"] or "", choices, labels[mux["status"]], issues]
         if not only:
-            row.extend([pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"]])
+            row.extend([pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"],
+                        " · ".join("/".join(ep) for ep in pin.get("reached", []))])
         rows.append(row)
     table = []
     for index, row in enumerate(rows):

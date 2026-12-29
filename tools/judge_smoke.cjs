@@ -37,6 +37,17 @@ async function main(){
     assert.equal(await page.locator('a[href="repaired.ioc"]').count(),1);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.goBack();
+    await page.locator('a[href="cubemx/repair/crossed/report/cubemx.html"]').click();
+    const contrast = page.locator('table').first();
+    assert.match(await contrast.innerText(), /实际到达端点/);
+    for (const [pin,from,to] of [['PA9','2','3'],['PA10','3','2']]) {
+      const row = contrast.locator('tr').filter({hasText:pin});
+      assert.match(await row.innerText(),/PIN-04/);
+      assert.equal(await row.locator('td').nth(11).innerText(),'comm/J1/'+from);
+      assert.ok((await row.locator('td').last().innerText()).includes('comm/J1/'+to));
+    }
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.goBack();
     await page.locator('a[href="cubemx/remap/report/cubemx.html"]').click();
     assert.match(await page.locator('table').first().innerText(), /MUX-06/);
     assert.equal(await page.locator('table').first().locator('tr').count(),3);

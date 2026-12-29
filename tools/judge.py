@@ -127,6 +127,23 @@ def run_case(command, data, dest, case):
     return row
 
 
+def validate_crossed(good, bad):
+    require(good["status"] == "ok" and bad["status"] == "conflict" and bad["counts"] == {"conflict": 2},
+            "接反副本未定位两个冲突")
+    require(good["matrix"] == bad["matrix"] and good["matrix"]["status"] == "ok"
+            and good["pinmap"] == bad["pinmap"] and good["pinmap"], "接线改变了配置或预期映射")
+    for report, reverse in ((good, False), (bad, True)):
+        pins = {pin["pin"]: pin for pin in report["pins"]}
+        require(set(pins) == {"PA9", "PA10"} and len(report["pins"]) == 2, "串口引脚集合不符")
+        for pin, target, crossed in (("PA9", "2", "3"), ("PA10", "3", "2")):
+            row = pins[pin]
+            peers = [ep for ep in row["reached"] if ep[0] == "comm"]
+            require(row["targets"] == [["comm", "J1", target]]
+                    and peers == [["comm", "J1", crossed if reverse else target]]
+                    and row["status"] == ("conflict" if reverse else "ok")
+                    and (not reverse or "PIN-04" in row["reason"]), f"{pin} 实际端点与独立预期不符")
+
+
 def cube_replay(command, data, dest):
     """Hold the project fixed while changing only the system manifest."""
     p8 = data.parent / "p8"
@@ -188,6 +205,16 @@ def cube_replay(command, data, dest):
     replay = execute("recheck", 0, ["cubemx", "--targets", mapping, "--strict", "--ioc", applied / "repaired.ioc",
                                     "--system", p8 / "p8-normal.json", *evidence])
     require(read(replay / "cubemx.json")["counts"] == {"ok": 2}, "修复副本回读检查失败")
+    # Change only the two remote terminals. Keep the approved .ioc and expected endpoints fixed.
+    system = read(p8 / "p8-normal.json")
+    comm = [wire for wire in system["wires"] if wire[1][:2] == ["comm", "J1"] and wire[1][2] in ("2", "3")]
+    require(len(comm) == 2 and {wire[1][2] for wire in comm} == {"2", "3"}, "串口反例缺少两个独立端点")
+    comm[0][1], comm[1][1] = comm[1][1], comm[0][1]
+    swapped = base / "crossed.json"
+    swapped.write_text(json.dumps(system, ensure_ascii=False, indent=2), encoding="utf8")
+    negative = execute("crossed", 2, ["cubemx", "--targets", mapping, "--strict", "--ioc",
+                                      applied / "repaired.ioc", "--system", swapped, *evidence])
+    validate_crossed(read(replay / "cubemx.json"), read(negative / "cubemx.json"))
     board = data.parent / "p97"
     official = execute("board", 0, ["cubemx", "--matrix-only", "--strict", "--ioc", board])
     report = read(official / "cubemx.json")
@@ -263,6 +290,10 @@ def render(records, mode, stamp, extra):
         <a href="cubemx/repair/locked/report/muxrepair.html">锁定反例</a> ·
         <a href="cubemx/repair/applied/report/muxrepair.html">副本</a> ·
         <a href="cubemx/repair/recheck/report/cubemx.html">复查</a></p>
+        <p>保持副本和目标映射不变，只对调通信板 J1 的第 2、3 针。芯片矩阵仍通过，PA9 到达第 3 针，PA10 到达第 2 针，两项均报 PIN-04。
+        <a href="cubemx/repair/crossed/report/cubemx.html">副本接反对照</a> ·
+        <a href="cubemx/repair/crossed.json">接反清单</a> ·
+        <a href="cubemx/repair/applied/report/targets.json">保持不变的目标映射</a></p>
         <p><a href="robot/index.html">循迹机器人 · 查看逐针核对与三个故障反例 ↗</a></p>
         <p>两块真实开源 PCB，60 个封装。实际线束与负载待核实，复验通过仅表示工具行为符合预期。</p>
         <p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>
