@@ -44,7 +44,7 @@ def cubemx_cli(args):
         snapshots = read_json(args.snapshots or args.system.with_name(default))
         graph = build(spec, snapshots)
     targets = read_json(args.targets) if args.targets else None
-    report = analyze_ioc(text, graph, snapshots, args.controller, targets)
+    report = analyze_ioc(text, graph, snapshots, args.controller, targets, matrix_only=args.matrix_only)
     folder = output_root() / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
     export_cubemx(folder, report)
     print("CubeMX:", report["status"], report["counts"], (folder / "cubemx.html").resolve())
@@ -471,6 +471,7 @@ def main():
     parser.add_argument("--config", type=Path)
     parser.add_argument("--pinmap", type=Path, help="Pincheck role and endpoint bindings JSON")
     parser.add_argument("--firmware", type=Path, help="Override pinmap constants with a UTF-8 declarations file")
+    parser.add_argument("--matrix-only", action="store_true", help="Check STM32 package and alternate functions without board data")
     parser.add_argument("--ioc", type=Path, help="STM32CubeMX file or project directory")
     parser.add_argument("--controller", help="CubeMX board ID / MCU reference")
     parser.add_argument("--targets", type=Path, help="CubeMX explicit pin-to-endpoint JSON")
@@ -478,13 +479,15 @@ def main():
     if args.mode == "cubemx":
         if not args.ioc or args.from_eda or args.netlist or args.project or args.connector or args.constraints:
             parser.error("cubemx requires --ioc and uses offline snapshots")
+        if args.matrix_only and (args.system or args.snapshots or args.controller or args.targets):
+            parser.error("--matrix-only uses only --ioc")
         if not args.system and (args.snapshots or args.controller or args.targets):
             parser.error("Hardware mapping requires --system")
         try:
             return cubemx_cli(args)
         except (OSError, ValueError, RuntimeError) as exc:
             parser.exit(1, f"CubeMX import failed: {exc}\n")
-    if args.ioc or args.controller or args.targets:
+    if args.ioc or args.controller or args.targets or args.matrix_only:
         parser.error("--ioc / --controller / --targets require cubemx")
     if args.mode == "pincheck" and not (args.pinmap and args.system):
         parser.error("pincheck requires --system and --pinmap")

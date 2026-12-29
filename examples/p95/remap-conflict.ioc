@@ -1,0 +1,9 @@
+# EEMind test fixture
+Mcu.CPN=STM32F103C8T6
+Mcu.Package=LQFP48
+Mcu.Pin0=PB6
+Mcu.Pin1=PA10
+Mcu.PinsNb=2
+PB6.Signal=USART1_TX
+PA10.Signal=USART1_RX
+USART1.Mode=MODE_TX_RX

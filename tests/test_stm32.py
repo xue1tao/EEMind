@@ -20,6 +20,14 @@ class MatrixTests(unittest.TestCase):
     def matrix(self, *args, **kwargs):
         return analyze_ioc(project(*args, **kwargs))["matrix"]
 
+    def test_matrix_only_report_does_not_require_a_netlist(self):
+        text = (DATA / "host.ioc").read_text()
+        result = analyze_ioc(text, matrix_only=True)
+        self.assertEqual(result["status"], "ok")
+        self.assertIsNone(result["pinmap"])
+        self.assertEqual(result["pins"][0]["pad"], "30")
+        self.assertEqual(analyze_ioc(text)["status"], "unknown")
+
     def test_f1_consistent_and_mixed_remaps(self):
         pair = [("PB6", "USART1_TX"), ("PB7", "USART1_RX")]
         result = self.matrix(pair)

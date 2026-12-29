@@ -144,9 +144,16 @@ def _target(row, pins, board):
     return [[p["board"], p["ref"], p["number"]] for p in selected], direction, ""
 
 
-def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None):
+def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None, *, matrix_only=False):
     info = parse_ioc(text)
     matrix = audit_matrix(info)
+    if matrix_only:
+        for row, result in zip(info["pins"], matrix["pins"]):
+            row.update(status=result["status"], targets=[], pad=result["pad"],
+                       reason="；".join(i["code"] + " " + i["reason"] for i in result["issues"]))
+        return dict(schema="cubemx-v1", **info, matrix=matrix, controller=None, status=matrix["status"],
+                    note="；".join(i["code"] + " " + i["reason"] for i in matrix["issues"]),
+                    counts=matrix["counts"], pinmap=None, check=None, matrix_only=True)
     overrides = {} if targets is None else targets
     if not isinstance(overrides, dict) or set(overrides) - {p["pin"] for p in info["pins"]}:
         raise ValueError("目标配置必须使用 .ioc 中的物理引脚名")
@@ -272,11 +279,20 @@ def read_ioc(path):
 
 def export_cubemx(folder, report):
     labels = {"ok": "匹配", "conflict": "冲突", "unknown": "待核实", "reserved": "系统功能"}
-    rows = [["行号", "引脚", "功能", "标签", "模式", "焊盘", "网络", "目标", "状态", "依据"]]
-    for pin in report["pins"]:
+    matrix = report["matrix"]
+    only = report.get("matrix_only", False)
+    rows = [["行号", "引脚", "功能", "标签", "模式", "封装脚号", "AF / 重映射", "矩阵", "矩阵依据"]]
+    if not only:
+        rows[0].extend(["网表焊盘", "网络", "目标", "接线核对", "依据"])
+    for pin, mux in zip(report["pins"], matrix["pins"]):
         targets = " · ".join("/".join(ep) for ep in pin["targets"])
-        rows.append([str(pin["line"] or ""), pin["pin"], pin["signal"], pin["label"], pin["mode"],
-                     pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"]])
+        choices = "、".join(mux.get("compatible", mux["choices"]))
+        issues = "；".join(i["code"] + " " + i["reason"] for i in mux["issues"])
+        row = [str(pin["line"] or ""), pin["raw"], pin["signal"], pin["label"], pin["mode"],
+               mux["pad"] or "", choices, labels[mux["status"]], issues]
+        if not only:
+            row.extend([pin.get("pad") or "", pin.get("net") or "", targets, labels[pin["status"]], pin["reason"]])
+        rows.append(row)
     table = []
     for index, row in enumerate(rows):
         tag = "th" if not index else "td"
@@ -284,20 +300,25 @@ def export_cubemx(folder, report):
         table.append(f"<tr>{cells}</tr>")
     mcu = "/".join(report["controller"] or []) or "待指定"
     link = '<a href="pinmap.json">下载引脚映射</a>' if report["pinmap"] else "映射待补全"
+    title = "STM32 引脚复用审查" if only else "CubeMX 引脚映射"
+    if only:
+        mcu = matrix["device"] or "待核实"
+        link = "仅核对芯片配置"
     page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EEMind · CubeMX 引脚映射</title>
+<title>EEMind · {title}</title>
 <style>
 body{{margin:4vw;background:#f1f5fa;color:#172c46;font:16px/1.6 system-ui;overflow-wrap:anywhere}}
 header{{background:#112741;padding:20px;color:white;border-radius:16px}}h1{{font-size:24px;margin:0}}
 a{{color:#64efcf}}div{{overflow:auto;margin-top:20px}}table{{background:white;border-collapse:collapse;width:100%}}
 td,th{{padding:12px;text-align:left;min-width:5em;border-bottom:1px solid #dbe4ee}}th{{background:#dce7f7}}
 </style>
-<header><h1>CubeMX · {labels[report["status"]]}</h1>
+<header><h1>{title} · {labels[report["status"]]}</h1>
 <p>{escape(report["model"])}　{escape(report["package"])}　{escape(mcu)}</p>
 {link}　<a href="cubemx.csv">引脚表</a>　<a href="cubemx.json">核对数据</a></header>
 <p>{escape(report["note"])}　物理引脚 {len(report["pins"])}　虚拟资源 {len(report["virtual"])}　其他 {len(report["other"])}</p>
-<p>目标按接口声明或人工指定生成。映射描述预期连接，审查结论依据当前网表和线束。</p>
+<p>芯片矩阵 · {labels[matrix["status"]]}　STMicroelectronics · {matrix["revision"][:12]}　{escape(matrix["device"] or "型号待核实")}</p>
+<p>{"AF 和重映射列显示数据库允许的选项。空白表示未列出编号。" if only else "目标按接口声明或人工指定生成。映射描述预期连接，审查结论依据当前网表和线束。"}</p>
 <div><table>{''.join(table)}</table></div></html>"""
     folder.parent.mkdir(parents=True, exist_ok=True)
     if folder.exists():

@@ -58,7 +58,12 @@ def _check_pin(pin, device):
     if device["package"] == "LQFP48":
         signal = {"SYS_SWDIO": "SYS_JTMS-SWDIO", "SYS_SWCLK": "SYS_JTCK-SWCLK"}.get(signal, signal)
     if signal not in entry["signals"]:
-        _issue(row, "MUX-03", f"{name} 不支持 {pin['signal']}")
+        candidates = [k for k, item in device["pins"].items() if signal in item["signals"]]
+        row["candidates"] = candidates
+        message = f"{name} 不支持 {pin['signal']}"
+        if candidates:
+            message += "，封装可选引脚 " + "、".join(candidates)
+        _issue(row, "MUX-03", message)
         return row
     choices = entry["signals"][signal]
     row["choices"] = list(choices)

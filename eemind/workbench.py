@@ -436,9 +436,12 @@ class Workbench:
     def cubemx(self, request):
         from .cubemx import analyze_ioc, export_cubemx
         base = self._get(request.get("id"))
-        graph = build(base.spec, base.snapshots)
-        result = analyze_ioc(request.get("ioc"), graph, base.snapshots, request.get("controller"),
-                             request.get("targets"))
+        if request.get("matrix_only") is True:
+            result = analyze_ioc(request.get("ioc"), matrix_only=True)
+        else:
+            graph = build(base.spec, base.snapshots)
+            result = analyze_ioc(request.get("ioc"), graph, base.snapshots, request.get("controller"),
+                                 request.get("targets"))
         if request.get("export") is True:
             folder = base.directory / datetime.now().strftime("cubemx-%Y%m%d-%H%M%S-%f")
             export_cubemx(folder, result)
