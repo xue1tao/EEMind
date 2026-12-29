@@ -4,8 +4,9 @@ from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .solution import _json, write_csv
 import re
+
+from .solution import _json, write_csv
 
 from .pincheck import check_pins
 from .netlist import pins_for
@@ -154,11 +155,13 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
     for row in info["pins"]:
         signal = row["signal"]
         row.update(status="unknown", reason=note, targets=[])
-        if signal.startswith(SYSTEM) and row["pin"] not in overrides:
+        if not signal:
+            row["reason"] = "未提供 Signal 配置"
+        elif signal.startswith(SYSTEM) and row["pin"] not in overrides:
             row.update(status="reserved", reason="系统功能，保留记录")
         elif selected:
             targets, direction, reason = _target(row, graph["pins"], selected[0])
-            if row["pin"] in overrides and signal:
+            if row["pin"] in overrides:
                 targets = [overrides[row["pin"]]]
                 row["manual"] = True
             row["targets"] = targets
@@ -191,6 +194,11 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
             row.update(status=verdict["status"], pad=verdict["pad"], net=verdict["net"],
                        reason="；".join(i["code"] + " " + i["reason"] for i in verdict["issues"]))
             row["reached"] = verdict["reached"]
+            if row["status"] == "ok" and any(
+                    p.get("declaration", {}).get("protocol") == "POWER"
+                    and p.get("declaration", {}).get("status") == "declared"
+                    and [p["board"], p["ref"], p["number"]] in row["reached"] for p in graph["pins"]):
+                row.update(status="conflict", reason="信号接入已声明的电源或地线")
             # A pin name can list several alternate functions. A single label alone
             # cannot prove which AF is configured. Check the board's declared port.
             bus = BUS.fullmatch(row["signal"].upper())
@@ -199,11 +207,21 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
             protocol = "UART" if bus[1] in ("UART", "USART", "LPUART") else bus[1]
             func = "CS" if bus[3] == "NSS" else bus[3]
             row["pad_name"] = names[verdict["pad"]]
+            target = next((p for p in graph["pins"]
+                           if [p["board"], p["ref"], p["number"]] == row["targets"][0]), None)
+            if target and target["board"] != selected[0]:
+                peer = target.get("declaration") or {}
+                if peer.get("status") == "declared" and (
+                        peer["protocol"], peer["signal"]) != (protocol, PEER.get(func, func)):
+                    row.update(status="conflict", reason="远端接口声明与 CubeMX 功能不符")
             for p in graph["pins"]:
                 if p["board"] != selected[0] or p["net"] != verdict["net"]:
                     continue
                 dec = p.get("declaration") or {}
-                if dec.get("status") == "declared" and (dec["protocol"], dec["signal"]) != (protocol, func):
+                bus_id = p["hint"].get("bus", "")
+                wrong_bus = re.search(r"\d+$", bus_id) and bus_id != protocol + bus[2]
+                if dec.get("status") == "declared" and (
+                        (dec["protocol"], dec["signal"]) != (protocol, func) or wrong_bus):
                     row.update(status="conflict", reason="主控侧接口声明与 CubeMX 功能不符")
                 elif dec and dec.get("status") != "declared" and row["status"] == "ok":
                     row.update(status="unknown", reason="主控侧接口声明过期或矛盾")
@@ -214,9 +232,15 @@ def analyze_ioc(text, graph=None, snapshots=None, controller=None, targets=None)
         status = "unknown"
     if not bindings and not note:
         note = "没有可自动映射的物理信号"
-    complete = bool(bindings) and len(bindings) == len(info["pins"]) - counts["reserved"] and not counts["unknown"] and not info["other"]
+    # A valid expected mapping can expose wrong wiring, but must not hide a
+    # CubeMX-specific conflict that the generic pincheck format cannot express.
+    representable = all(row["status"] == verdict["status"]
+                        for row, verdict in zip(linked, checked["rows"])) if checked else False
+    complete = (representable and len(bindings) == len(info["pins"]) - counts["reserved"]
+                and not counts["unknown"] and not info["other"])
     return dict(schema="cubemx-v1", **info, controller=selected, status=status, note=note,
                 counts=dict(counts), pinmap=cfg if complete else None, check=checked)
+
 
 def read_ioc(path):
     if path.is_dir():

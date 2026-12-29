@@ -120,3 +120,13 @@ class CubeTests(unittest.TestCase):
             self.assertNotIn("<script>", work.artifact(saved["id"], "cubemx.html").read_text(encoding="utf8"))
             self.assertIn("'=<script>", work.artifact(saved["id"], "cubemx.csv").read_text(encoding="utf8"))
             self.assertEqual(work._get(sid).spec, self.spec)
+
+    def test_explicit_wrong_bus_and_gpio_on_power(self):
+        self.text = self.text.replace("USART1_TX", "USART2_TX")
+        result = self.analyze(targets={"PA9": ["comm", "J1", "2"]})
+        self.assertEqual(result["status"], "conflict")
+        self.assertIsNone(result["pinmap"])
+        self.text = self.text.replace("USART2_TX", "GPIO_Output").replace("LOG_TX", "GND")
+        self.boards["P8-PowerHost"]["netlist"]["components"]["c_u1"]["pinInfoMap"]["30"]["net"] = "GND"
+        result = self.analyze(targets={"PA9": ["host", "J1", "1"]})
+        self.assertEqual(result["pins"][0]["status"], "conflict")
