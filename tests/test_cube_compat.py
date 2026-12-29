@@ -1,9 +1,13 @@
 """CubeMX shared signal groups, board locks and a pinned ST configuration."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import subprocess
 import unittest
 
 from eemind.cubemx import analyze_ioc, read_ioc
 from eemind.muxrepair import preview
+from tools.cubemx_compat import compare_saved, round_trip, verify_hal
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = next((ROOT / "examples/p97").glob("*.ioc"))
@@ -63,3 +67,29 @@ SH.S_USART1_TX.ConfNb=1
         report = analyze_ioc(text, matrix_only=True)
         self.assertEqual(report["counts"], {"conflict": 2})
         self.assertEqual(preview(text)[0]["status"], "blocked")
+
+    def test_external_roundtrip_detects_pin_loss_and_changed_settings(self):
+        text = read_ioc(BOARD)
+        self.assertEqual(compare_saved(text, text)["status"], "ok")
+        modified = text.replace("PA2.Locked=true", "PA2.Locked=false")
+        self.assertEqual(compare_saved(text, modified)["changed_keys"], ["PA2.Locked"])
+        with self.assertRaisesRegex(ValueError, "GPIO assignments"):
+            compare_saved(text, text.replace("PA2", "PD5"))
+
+    def test_exit_zero_without_saved_file_is_not_a_roundtrip(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch("tools.cubemx_compat.cube_command", return_value=["mock"]), \
+                    patch("tools.cubemx_compat.subprocess.run", return_value=subprocess.CompletedProcess(
+                        ["mock"], 0, b"", b"")):
+                with self.assertRaisesRegex(ValueError, "did not save"):
+                    round_trip(root, root / "run", "test", read_ioc(BOARD))
+
+    def test_hal_alternate_function_mismatch(self):
+        text = """GPIO_InitStruct.Pin = GPIO_PIN_9|GPIO_PIN_10;
+        GPIO_InitStruct.Alternate = GPIO_AF1_USART1;
+        HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);"""
+        matrix = dict(pins=[dict(pin=name, choices=["GPIO_AF1_USART1"]) for name in ("PA9", "PA10")])
+        self.assertEqual(len(verify_hal(matrix, text)), 2)
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            verify_hal(matrix, text.replace("AF1", "AF0"))

@@ -1,0 +1,77 @@
+{
+  "repository": "https://github.com/STMicroelectronics/STM32CubeG0",
+  "revision": "51075a5d4cb5147e46e3747ecaa3b699377c330f",
+  "examples": {
+    "ADC_MultiChannelSingleConversion": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/ADC/ADC_MultiChannelSingleConversion/ADC_MultiChannelSingleConversion.ioc",
+      "sha256": "0093958a938e84de34edf8e2e9130512cdb0763d1c55e41232c342acd5f8399f"
+    },
+    "ADC_SingleConversion_TriggerTimer_DMA": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/ADC/ADC_SingleConversion_TriggerTimer_DMA/ADC_SingleConversion_TriggerTimer_DMA.ioc",
+      "sha256": "f2bdad1142f3b7838775949956dcf6da9252e8d792ab19bc76f4a8c97236b4d4"
+    },
+    "DAC_SignalsGeneration": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/DAC/DAC_SignalsGeneration/DAC_SignalsGeneration.ioc",
+      "sha256": "2d9565d896a569e76ce1926ae35b525d265e3b8f488de106cd1d9028b9b12aba"
+    },
+    "GPIO_Demo": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/GPIO/GPIO_Demo/GPIO_Demo.ioc",
+      "sha256": "4c287f8051a0d33dbea85ac440f287fdc271447ca4ac012974fe82f143d012ad"
+    },
+    "GPIO_EXTI": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/GPIO/GPIO_EXTI/GPIO_EXTI.ioc",
+      "sha256": "7f71be85e5e9ec347f1a9fde49356d857abe155b8c15f1ed9fa9055b411f7a8c"
+    },
+    "I2C_TwoBoards_ComDMA": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/I2C/I2C_TwoBoards_ComDMA/I2C_TwoBoards_ComDMA.ioc",
+      "sha256": "b7e4002c5eb8cbf65de2f8355f1a3f58b4f9d8c9db6d4d614f9a5d00a39e2ba6",
+      "msp_sha256": "82c4745674842201ccf804c45464106334bac1b75c6d0ab535e3683bfa7322bb"
+    },
+    "I2C_TwoBoards_ComPolling": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/I2C/I2C_TwoBoards_ComPolling/I2C_TwoBoards_ComPolling.ioc",
+      "sha256": "6749d5f6e8ba1076776e03bff28a66b92116275af9902c09a66703d5aa61a7e1",
+      "msp_sha256": "df68645f1ac8d4778bdc65011dbf3a2189f3295580119ccf80b4419bf4a22ac7"
+    },
+    "I2C_WakeUpFromStop": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/I2C/I2C_WakeUpFromStop/I2C_WakeUpFromStop.ioc",
+      "sha256": "d8a65beeef5ada219bf7871aac1bad44599949179ea5af5ebb4434c309ef68f7"
+    },
+    "RCC_LSEConfig": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/RCC/RCC_LSEConfig/RCC_LSEConfig.ioc",
+      "sha256": "c114e73e32bb490af9a5543f54054a32090a9f767b0f2b709c05ae199581acfa"
+    },
+    "SPI_FullDuplex_ComDMA_Slave": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/SPI/SPI_FullDuplex_ComDMA_Slave/SPI_FullDuplex_ComDMA_Slave.ioc",
+      "sha256": "fda0459060a7997d47c8159d7d82e08cc2ea2a1930e7d84560271e601955aa59",
+      "msp_sha256": "fbdc9f36688fc7eee7162c570c34bfea8795e6fe437eefdd7952d284545883f7"
+    },
+    "SPI_FullDuplex_ComPolling_Master": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/SPI/SPI_FullDuplex_ComPolling_Master/SPI_FullDuplex_ComPolling_Master.ioc",
+      "sha256": "a06aff3914ad3077ace7d30aa7d2f201188dd8cd26a27b62c6cc70959600b602",
+      "msp_sha256": "b76899e064a148461d9aa4a3d6242ff3b127034d9910387feb3546c50b231188"
+    },
+    "TIM_InputCapture": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/TIM/TIM_InputCapture/TIM_InputCapture.ioc",
+      "sha256": "56fcb33731df2b2ad5a95eb5ce545f9c705310770fde2a618646d13cd5d088de"
+    },
+    "TIM_PWMOutput": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/TIM/TIM_PWMOutput/TIM_PWMOutput.ioc",
+      "sha256": "c4352951e780e78465a1b90021e1d65f1facdce8d8bd04d4ac05cf531b25c6c2",
+      "msp_sha256": "25f9e30f44c918fca34ffc749e49fea4e70c022856e69b5f94be20451b9929c3"
+    },
+    "LPUART_WakeUpFromStop": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/UART/LPUART_WakeUpFromStop/LPUART_WakeUpFromStop.ioc",
+      "sha256": "618f92ad3cce759e5d47b8efe929ad43c8a8715608f3859324405feacf7e9fc9"
+    },
+    "UART_TwoBoards_ComDMA": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/UART/UART_TwoBoards_ComDMA/UART_TwoBoards_ComDMA.ioc",
+      "sha256": "9f526ca9433fca4da874e286c54489ea6179289578352e22791d1191176d2efc",
+      "msp_sha256": "06a5ba6a7871512c0d266acc8dbb4f9b9719a5bbd23040ba737291856343d1f7"
+    },
+    "UART_TwoBoards_ComPolling": {
+      "ioc": "Projects/NUCLEO-G071RB/Examples/UART/UART_TwoBoards_ComPolling/UART_TwoBoards_ComPolling.ioc",
+      "sha256": "6bc73b17d9c21b1fb3f2b2c0355a3fb2ff12ce0aa7a29b13509ad8f9604ff347",
+      "msp_sha256": "f1a65f2b4a13fbec25f6350798261fda99d980402831716852a46291025a12bb"
+    }
+  }
+}
