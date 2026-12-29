@@ -300,6 +300,14 @@ def export_cubemx(folder, report):
         table.append(f"<tr>{cells}</tr>")
     mcu = "/".join(report["controller"] or []) or "待指定"
     link = '<a href="pinmap.json">下载引脚映射</a>' if report["pinmap"] else "映射待补全"
+    catalog = []
+    for name, pin in matrix["catalog"].items():
+        options = []
+        for signal, choices in pin["signals"].items():
+            description = signal + (" · " + " / ".join(choices) if choices else "")
+            options.append(escape(description))
+        catalog.append(f"<tr><td>{escape(name)}</td><td>{escape(pin['pad'])}</td>"
+                       f"<td>{'<br>'.join(options)}</td></tr>")
     title = "STM32 引脚复用审查" if only else "CubeMX 引脚映射"
     if only:
         mcu = matrix["device"] or "待核实"
@@ -310,7 +318,7 @@ def export_cubemx(folder, report):
 <style>
 body{{margin:4vw;background:#f1f5fa;color:#172c46;font:16px/1.6 system-ui;overflow-wrap:anywhere}}
 header{{background:#112741;padding:20px;color:white;border-radius:16px}}h1{{font-size:24px;margin:0}}
-a{{color:#64efcf}}div{{overflow:auto;margin-top:20px}}table{{background:white;border-collapse:collapse;width:100%}}
+a{{color:#64efcf}}summary{{cursor:pointer;font-weight:bold;margin:20px 0}}div{{overflow:auto;margin-top:20px}}table{{background:white;border-collapse:collapse;width:100%}}
 td,th{{padding:12px;text-align:left;min-width:5em;border-bottom:1px solid #dbe4ee}}th{{background:#dce7f7}}
 </style>
 <header><h1>{title} · {labels[report["status"]]}</h1>
@@ -319,7 +327,10 @@ td,th{{padding:12px;text-align:left;min-width:5em;border-bottom:1px solid #dbe4e
 <p>{escape(report["note"])}　物理引脚 {len(report["pins"])}　虚拟资源 {len(report["virtual"])}　其他 {len(report["other"])}</p>
 <p>芯片矩阵 · {labels[matrix["status"]]}　STMicroelectronics · {matrix["revision"][:12]}　{escape(matrix["device"] or "型号待核实")}</p>
 <p>{"AF 和重映射列显示数据库允许的选项。空白表示未列出编号。" if only else "目标按接口声明或人工指定生成。映射描述预期连接，审查结论依据当前网表和线束。"}</p>
-<div><table>{''.join(table)}</table></div></html>"""
+<div><table>{''.join(table)}</table></div>
+<details><summary>查看封装复用表 · {len(catalog)} 个引脚条目</summary>
+<div><table><tr><th>引脚</th><th>封装脚号</th><th>可用功能及 AF / 重映射</th></tr>{''.join(catalog)}</table></div></details>
+</html>"""
     folder.parent.mkdir(parents=True, exist_ok=True)
     if folder.exists():
         raise FileExistsError(folder)

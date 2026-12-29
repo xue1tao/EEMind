@@ -173,6 +173,11 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         }).join('');
         const downloads = doExport ? response.files.map(f =>
           `<a href="${fileUrl(response,f)}" target="_blank" rel="noopener">${esc(f)}</a>`).join(' ') : '';
+        const catalog = Object.entries(matrix.catalog).map(([name, pin]) => {
+          const options = Object.entries(pin.signals).map(([signal, af]) =>
+            esc(signal + (af.length ? ' · ' + af.join(' / ') : ''))).join('<br>');
+          return `<tr><td>${esc(name)}</td><td>${esc(pin.pad)}</td><td>${options}</td></tr>`;
+        });
         const controller = matrixOnly ? '仅查复用' : (report.controller?.join('/') || '待指定');
         result.innerHTML = `<div class="p8Card">
           <div class="bar"><b>${esc(report.model)} · ${esc(report.package)} · ${esc(controller)}</b>
@@ -182,6 +187,9 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           </p><p>${esc(report.note)}　虚拟资源 ${report.virtual.length} · 其他 ${esc(report.other.join('、') || '无')}</p></div>
           <div class="p8TableWrap"><table><thead><tr><th>引脚与功能</th><th>封装脚号与 AF / 重映射</th>${matrixOnly ? "" : "<th>焊盘与网络</th><th>目标候选</th>"}<th>结果与依据</th></tr></thead>
           <tbody>${rows}</tbody></table></div>
+          ${catalog.length ? `<details class="p8Pad"><summary>查看封装复用表 · ${catalog.length} 个引脚条目</summary>
+            <div class="p8TableWrap"><table><thead><tr><th>引脚</th><th>封装脚号</th><th>可用功能及 AF / 重映射</th></tr></thead>
+            <tbody>${catalog.join('')}</tbody></table></div></details>` : ''}
           <div class="p8Downloads">${downloads}</div></div>`;
         if (report.pinmap) $('cubeUse').onclick = () => {
           pinConfig = JSON.stringify(report.pinmap, null, 2);

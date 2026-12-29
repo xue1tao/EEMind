@@ -168,4 +168,5 @@ def audit_matrix(info):
     else:
         status = "ok"
     return dict(status=status, counts=dict(counts), pins=rows, issues=issues, device=ref,
+                catalog=device["pins"] if device else {},
                 revision=database()["revision"], source=database()["source"])

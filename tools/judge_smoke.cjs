@@ -29,13 +29,15 @@ async function main(){
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.locator('a[href="cubemx/remap/report/cubemx.html"]').click();
-    assert.match(await page.locator('table').innerText(), /MUX-06/);
-    assert.equal(await page.locator('table tr').count(),3);
+    assert.match(await page.locator('table').first().innerText(), /MUX-06/);
+    assert.equal(await page.locator('table').first().locator('tr').count(),3);
+    await page.locator('summary').click();
+    assert.equal(await page.locator('details table tr').count(),38);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.goBack();
     await page.locator('a[href="cubemx/swapped/report/cubemx.html"]').click();
     assert.match(await page.locator('header').innerText(), /冲突/);
-    assert.equal(await page.locator('table tr').count(),5);
+    assert.equal(await page.locator('table').first().locator('tr').count(),5);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.goBack();
     await page.locator('a[href="robot/index.html"]').click();

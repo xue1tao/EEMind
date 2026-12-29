@@ -6,7 +6,9 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
-**P9.4 STM32CubeMX**　通过「P8 智能 → CubeMX 映射」导入 .ioc，生成引脚映射并检查接线。命令行、示例与外部兼容性记录见 [CubeMX 使用指南](docs/p94.md)。
+**P9.5 STM32 引脚复用**　用 `python -m eemind cubemx --ioc examples/p95/remap-conflict.ioc --matrix-only --strict` 复现 USART1 重映射冲突。 [支持型号、数据来源和复验步骤](docs/p95.md)
+
+**P9.4 STM32CubeMX**　通过「P8 智能 → CubeMX 映射与复用」导入 .ioc，生成引脚映射并检查接线。命令行、示例与外部兼容性记录见 [CubeMX 使用指南](docs/p94.md)。
 
 **P9.3 固件与网表引脚审查**　打开「P8 智能 → 引脚一致性」，或运行 `python -m eemind pincheck --system examples/p8/p8-normal.json --pinmap examples/p8/pinmap.json --strict`。见[配置说明、三种退出码和机器人对照](docs/p93.md)。
 

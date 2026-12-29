@@ -69,6 +69,8 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector('#cubeText').value.includes('PA9.Signal'));
     await click('#cubeMatrix');
     await el('#cubeResult:has-text("USART1_REMAP0")').waitFor();
+    await click('#cubeResult summary');
+    assert.equal(await el('#cubeResult details tbody tr').count(), 37);
     assert.equal(await el('#cubeUse').count(), 0);
     const originalCube = await el('#cubeText').inputValue();
     await el('#cubeText').fill(originalCube.replace('PA9.Signal=USART1_TX','PA9.Signal=USART2_TX'));
