@@ -9,6 +9,7 @@ existing manifests.
 """
 from collections import defaultdict
 from copy import deepcopy
+from decimal import Decimal
 from html import escape
 import json
 from math import isfinite
@@ -31,6 +32,7 @@ CANDIDATE_STATUS_LABELS = {
     "contradiction": "参数矛盾（禁止自动采用）",
     "missing_data": "缺页或缺关键表项（待补充）",
     "invalid_unit": "单位或数值无效（禁止写入）",
+    "precision_limit": "保留原精度（无法写入整数声明）",
 }
 
 DECISION_LABELS = {
@@ -43,32 +45,16 @@ DECISION_LABELS = {
 # Unit conversion factors to canonical base unit:
 # voltage -> V (and mV), current -> mA, power -> mW, resistance -> ohm
 _UNIT_MAP = {
-    # Voltage -> base V
-    "V": ("voltage", 1.0, "V"),
-    "MV": ("voltage", 1e-3, "V"),
-    "UV": ("voltage", 1e-6, "V"),
-    "µV": ("voltage", 1e-6, "V"),
-    "ΜV": ("voltage", 1e-6, "V"),
-    "KV": ("voltage", 1e3, "V"),
-    # Current -> base mA
-    "A": ("current", 1e3, "mA"),
-    "MA": ("current", 1.0, "mA"),
-    "UA": ("current", 1e-3, "mA"),
-    "µA": ("current", 1e-3, "mA"),
-    "ΜA": ("current", 1e-3, "mA"),
-    # Power -> base mW
-    "W": ("power", 1e3, "mW"),
-    "MW": ("power", 1.0, "mW"),
-    "UW": ("power", 1e-3, "mW"),
-    "µW": ("power", 1e-3, "mW"),
-    # Resistance -> base ohm
-    "OHM": ("resistance", 1.0, "ohm"),
-    "Ω": ("resistance", 1.0, "ohm"),
-    "KOHM": ("resistance", 1e3, "ohm"),
-    "KΩ": ("resistance", 1e3, "ohm"),
-    "MOHM": ("resistance", 1e6, "ohm"),
-    "MΩ": ("resistance", 1e6, "ohm"),
+    "V": ("voltage", 1.0, "V"), "mV": ("voltage", 1e-3, "V"),
+    "uV": ("voltage", 1e-6, "V"), "kV": ("voltage", 1e3, "V"),
+    "A": ("current", 1e3, "mA"), "mA": ("current", 1.0, "mA"),
+    "uA": ("current", 1e-3, "mA"),
+    "W": ("power", 1e3, "mW"), "mW": ("power", 1.0, "mW"),
+    "uW": ("power", 1e-3, "mW"),
+    "Ω": ("resistance", 1.0, "ohm"), "mΩ": ("resistance", 1e-3, "ohm"),
+    "kΩ": ("resistance", 1e3, "ohm"), "MΩ": ("resistance", 1e6, "ohm"),
 }
+
 
 _FIELD_EXPECTED_DIM = {
     "range_v": "voltage",
@@ -105,24 +91,14 @@ def normalize_unit_value(value, unit, target_field=None):
     if not isinstance(unit, str) or not unit.strip():
         return {"ok": False, "error": "缺少单位"}
     raw_u = unit.strip()
-    key = raw_u.replace("μ", "µ").upper()
-    # Preserve distinction between mV vs MV (megavolt not supported), mA vs MA, mW vs MW, mOhm vs MOhm
-    if raw_u == "MΩ" or raw_u.lower() == "mohm" and raw_u.startswith("M"):
-        info = ("resistance", 1e6, "ohm")
-    elif raw_u in ("mV", "mv"):
-        info = ("voltage", 1e-3, "V")
-    elif raw_u in ("mA", "ma"):
-        info = ("current", 1.0, "mA")
-    elif raw_u in ("mW", "mw"):
-        info = ("power", 1.0, "mW")
-    elif raw_u in ("uV", "µV", "μV"):
-        info = ("voltage", 1e-6, "V")
-    elif raw_u in ("uA", "µA", "μA"):
-        info = ("current", 1e-3, "mA")
-    elif raw_u in ("uW", "µW", "μW"):
-        info = ("power", 1e-3, "mW")
-    else:
-        info = _UNIT_MAP.get(key)
+    # SI prefixes are case-sensitive. Normalize the symbol, never the prefix.
+    key = raw_u.replace("μ", "u").replace("µ", "u").replace("Ω", "Ω")
+    key = re.sub(r"(?i:ohm)$", "Ω", key)
+    if re.fullmatch(r"[muKk]?[vVaAwW]", key):
+        key = key[:-1] + key[-1].upper()
+    if key.startswith("K"):
+        key = "k" + key[1:]
+    info = _UNIT_MAP.get(key)
 
     if not info:
         return {"ok": False, "error": f"未知或不受支持的单位 {raw_u!r}"}
@@ -133,15 +109,13 @@ def normalize_unit_value(value, unit, target_field=None):
         if dim != exp_dim:
             return {"ok": False, "error": f"字段 {target_field} 需要 {exp_dim} 单位，收到 {raw_u!r} ({dim})"}
 
-    # Logic thresholds normalize to mV; range_v normalizes to V; current normalizes to mA
-    if target_field and target_field.endswith("_mv") and dim == "voltage":
-        out_val = round(float(value) * factor * 1000.0, 4)
-        out_unit = "mV"
-        note = f"{value} {raw_u} → {out_val} mV"
-    else:
-        out_val = round(float(value) * factor, 6)
-        out_unit = base_unit
-        note = f"{value} {raw_u} → {out_val} {out_unit}" if raw_u != out_unit else f"{value} {raw_u}（无需换算）"
+    logic = target_field and target_field.endswith("_mv") and dim == "voltage"
+    out_unit = "mV" if logic else base_unit
+    scaled = Decimal(str(value)) * Decimal(str(factor)) * (1000 if logic else 1)
+    out_val = float(scaled)
+    if not isfinite(out_val) or (out_val == 0 and scaled != 0):
+        return {"ok": False, "error": "单位换算超出可表示范围"}
+    note = f"{value} {raw_u} → {out_val} {out_unit}" if raw_u != out_unit else f"{value} {raw_u}（无需换算）"
 
     return {
         "ok": True,
@@ -462,7 +436,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
             cid_counter += 1
             pname = str(prm.get("name") or f"param_{cid_counter}")
             tfield = str(prm.get("target_field") or "other")
-            rclass = str(prm.get("rating_class") or "recommended_operating")
+            rclass = str(prm.get("rating_class") or "")
             page = str(prm.get("page") or "").strip()
             table = str(prm.get("table") or "").strip()
             cond = str(prm.get("condition") or "").strip()
@@ -479,7 +453,10 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
             conv_notes = []
             raw_display = None
 
-            if rclass not in RATING_CLASSES:
+            if not rclass:
+                issues.append("缺少额定类别，无法确定是否为推荐工作条件")
+                status = "missing_data"
+            elif rclass not in RATING_CLASSES:
                 issues.append(f"未知额定类别 {rclass!r}（仅允许 recommended_operating 或 absolute_maximum）")
                 status = "invalid_unit"
 
@@ -499,7 +476,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
                         issues.append(f"电压下限 {c_lo['normalized_value']} V 大于上限 {c_hi['normalized_value']} V")
                         status = "invalid_unit"
                     else:
-                        norm_val = [round(c_lo["normalized_value"], 4), round(c_hi["normalized_value"], 4)]
+                        norm_val = [c_lo["normalized_value"], c_hi["normalized_value"]]
                         norm_unit = "V"
                         conv_notes.append(f"[{c_lo['conversion_note']}; {c_hi['conversion_note']}]")
             else:
@@ -560,6 +537,13 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
                 issues.append(binding_issue[1])
                 if status == "ready":
                     status = binding_issue[0]
+
+            if (status == "ready" and rclass == "recommended_operating"
+                    and tfield in ("max_current_ma", "load_ma", "voh_min_mv", "vol_max_mv",
+                                   "vih_min_mv", "vil_max_mv", "vin_max_mv")
+                    and not norm_val.is_integer()):
+                issues.append(f"声明要求整数 {norm_unit}，不能将 {norm_val} 自动取整")
+                status = "precision_limit"
 
             citation = f"{part} ({doc_pkg or '未注封装'}) | {doc_id} {doc_ver or '未注版本'} | {page or '缺页'} {table or '缺表'}"
             if cond:
@@ -658,12 +642,13 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
         "accepted": sum(1 for c in candidates if c["decision"] == "accepted"),
         "rejected": sum(1 for c in candidates if c["decision"] == "rejected"),
         "blocked": sum(1 for c in candidates if c["decision"] == "blocked"),
+        "precision_limit": sum(1 for c in candidates if c["status"] == "precision_limit" and c["endpoint"]),
         "pending": sum(1 for c in candidates if c["decision"] == "pending" and c["eligible_for_declaration"]),
     }
 
     overall_status = (
         "conflict" if (counts["conflicts"] or decision_errors)
-        else "incomplete" if (counts["missing_data"] or counts["pending"] or not candidates)
+        else "incomplete" if (counts["missing_data"] or counts["precision_limit"] or counts["pending"] or not candidates)
         else "verified"
     )
 
@@ -740,13 +725,13 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
                 continue
             existing["range_v"] = val
         elif field in ("max_current_ma", "load_ma"):
-            iv = int(round(val))
+            iv = int(val)
             if field in existing and existing[field] != iv and not overwrite_existing:
                 continue
             existing[field] = iv
         elif field in ("voh_min_mv", "vol_max_mv", "vih_min_mv", "vil_max_mv", "vin_max_mv"):
             lmv = existing.setdefault("logic_mv", {})
-            iv = int(round(val))
+            iv = int(val)
             if field in lmv and lmv[field] != iv and not overwrite_existing:
                 continue
             lmv[field] = iv

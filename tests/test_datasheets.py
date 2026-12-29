@@ -28,6 +28,36 @@ class DatasheetExtractionTests(unittest.TestCase):
         self.spec = read_json(EX / "rewired.json")
         self.graph = build(self.spec, self.boards)
 
+    def test_prefix_case_and_extreme_values(self):
+        for unit, expected in [("mΩ", .001), ("mOhm", .001), ("MΩ", 1e6), ("MOhm", 1e6),
+                               ("kΩ", 1000), ("Ohm", 1), ("μA", .001), ("uA", .001)]:
+            self.assertEqual(normalize_unit_value(1, unit)["normalized_value"], expected)
+        for unit in ("MV", "MA", "MW"):
+            self.assertFalse(normalize_unit_value(1, unit)["ok"])
+        self.assertFalse(normalize_unit_value(1e308, "A")["ok"])
+        self.assertFalse(normalize_unit_value(10**400, "A")["ok"])
+        self.assertEqual(normalize_unit_value(.29, "V", "voh_min_mv")["normalized_value"], 290)
+
+    def test_fractional_declarations_are_not_silently_rounded(self):
+        for field, key, unit, value in (("load_ma", "max", "uA", 400), ("max_current_ma", "max", "mA", 2.8),
+                                        ("voh_min_mv", "min", "V", 2.7008)):
+            param = dict(name="limit", target_field=field, rating_class="recommended_operating",
+                         page="3", table="DC", unit=unit, **{key:value})
+            docs = [dict(part_number="TEST", package="QFN", doc_version="1", parameters=[param],
+                         endpoint=["main", "J1", "4"])]
+            item = extract_datasheets(self.graph, self.boards, docs)["candidates"][0]
+            self.assertEqual(item["status"], "precision_limit")
+            self.assertFalse(item["eligible_for_declaration"])
+            with self.assertRaisesRegex(ValueError, "自动取整"):
+                apply_datasheet_decisions(self.spec, self.boards, {item["id"]:"accept"}, docs)
+
+    def test_missing_rating_cannot_be_assumed_recommended(self):
+        docs = [dict(part_number="TEST", package="QFN", doc_version="1", parameters=[
+            dict(name="limit", target_field="max_current_ma", page="3", table="DC", unit="mA", max=500)])]
+        item = extract_datasheets(self.graph, self.boards, docs)["candidates"][0]
+        self.assertEqual(item["status"], "missing_data")
+        self.assertFalse(item["eligible_for_declaration"])
+
     def test_unit_conversions_and_invalid_units(self):
         # Voltage conversions
         c1 = normalize_unit_value(3300, "mV", "range_v")

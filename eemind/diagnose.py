@@ -535,7 +535,7 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
     if ds:
         for cand in ds["candidates"]:
             st = cand["status"]
-            if st in ("ready", "absolute_maximum_only"):
+            if st in ("ready", "absolute_maximum_only") or (st == "precision_limit" and not cand.get("endpoint")):
                 continue
             code_map = {
                 "component_mismatch": "DS-COMPONENT",
@@ -544,6 +544,7 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
                 "contradiction": "DS-CONTRADICTION",
                 "invalid_unit": "DS-UNIT",
                 "missing_data": "DS-MISSING",
+                "precision_limit": "DS-PRECISION",
             }
             code = code_map.get(st, "DS-MISSING")
             ep = cand.get("endpoint")
@@ -553,12 +554,12 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
                 "endpoints": [], "nets": [], "wire_ids": [],
                 "affected_paths": [f"器件 {cand['part_number']} ({cand['package']}) · {cand['doc_id']}"],
             }
-            cat = "datasheet_conflict" if st != "missing_data" else "missing_or_unknown"
+            cat = "datasheet_conflict" if st not in ("missing_data", "precision_limit") else "missing_or_unknown"
             dkey = ("datasheet", cand["part_number"], cand["package"], code, cand["target_field"])
             raw_items.append({
                 "source": "datasheet",
                 "code": code,
-                "level": "error" if st != "missing_data" else "unknown",
+                "level": "error" if st not in ("missing_data", "precision_limit") else "unknown",
                 "category": cat,
                 "dedup_key": dkey,
                 "fact": f"[{code}] {cand['part_number']} ({cand['package']}): {'；'.join(cand['issues'])}",
