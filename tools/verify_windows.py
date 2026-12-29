@@ -175,6 +175,17 @@ def verify(package, temp):
     for mode in ("recognize", "datasheet", "powertree", "diagnose"):
         export(2, mode, "--system", p8 / "p8-conflict.json", "--strict")
         export(3, mode, "--system", p8 / "p8-incomplete.json", "--strict")
+    # P8.7: a healthy demo still needs deliberate review of datasheet candidates.
+    export(3, "datasheet", "--system", p8 / "p8-normal.json", "--strict")
+    bad = read(data / "p7-e2e-harness.json")
+    bad["power_tree"] = {
+        "sources": [dict(id="SRC", board="main", net="VCC_3V3", voltage_v=3.3, max_current_ma=10)],
+        "loads": [dict(id="L", board="main", net="VCC_3V3", load_ma=900)],
+    }
+    case.write_text(json.dumps(bad), encoding="utf8")
+    before = set(output.iterdir())
+    require("PT-OVERLOAD" in run(2, "manufacture", *bad_args), "Power overload was ignored")
+    require(set(output.iterdir()) == before, "Overloaded harness published production artifacts")
     ask_dir = export(0, "ask", "--system", p8 / "p8-conflict.json", "--query", "有哪些故障？")
     require(read(ask_dir / "assistant_reply.json")["actual_adapter"] == "offline_rule", "Expected offline_rule")
     rep_dir = export(0, "repair", "--system", p8 / "p8-e2e-workbench.json", "--apply", "--confirm")

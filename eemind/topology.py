@@ -240,6 +240,14 @@ def build(spec, snapshots):
               "wires": links, "groups": sorted(groups.values()),
               "unresolved": [list(p) for p in sorted(nodes) if nodes[p]["net"] is None]}
     if spec.get("datasheets"):
+        from .datasheets import extract_datasheets
+        # Only explicit documents participate in production checks. Library suggestions
+        # may vary between the original and a compact copy with unrelated ICs omitted.
+        report = extract_datasheets(result, snapshots, spec["datasheets"], include_builtin=False)
+        result["datasheet_issues"] = [
+            {"id": c["id"], "status": c["status"], "issues": c["issues"]}
+            for c in report["candidates"] if c["status"] not in ("ready", "absolute_maximum_only")
+        ]
         result["datasheet_refs"] = [
             [doc.get("board") or doc["endpoint"][0], doc["ref"]]
             for doc in spec["datasheets"] if doc.get("ref") and (doc.get("board") or doc.get("endpoint"))

@@ -64,6 +64,9 @@ def validate_power_tree(cfg):
         raise ValueError(f"power_tree 含未知字段 {sorted(extra)}")
     out = {"sources": [], "converters": [], "loads": [], "protections": []}
 
+    for field in out:
+        if field in cfg and not isinstance(cfg[field], list):
+            raise ValueError(f"power_tree.{field} 必须为列表")
     seen_ids = set()
     for i, item in enumerate(cfg.get("sources") or []):
         if not isinstance(item, dict) or set(item) - SOURCE_FIELDS:
@@ -212,6 +215,13 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     rail_gnd_conflict = set()
     tap_conflicts = []
     cross_edges = []
+
+    board_ids = {board["id"] for board in graph["boards"]}
+    for group in ("sources", "converters", "loads", "protections"):
+        for item in pt[group]:
+            if item["board"] not in board_ids:
+                tap_conflicts.append({"code": "PT-UNKNOWN-BOARD", "level": "unknown",
+                                      "reason": f"{group} 引用未知板卡 {item['board']}，请核实供电路径"})
 
     # 1. Gather board-local POWER declarations (deduplicating repeated taps on same (board, net)!)
     decl_by_rail = {}
@@ -702,6 +712,13 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     for did in sorted(domains):
         eval_domain(did)
 
+    def current_limit(feed, voltage):
+        current = feed.get("max_current_ma")
+        power = feed.get("max_power_mw")
+        if power is None or not voltage:
+            return current
+        return min(current, power / voltage) if current is not None else power / voltage
+
     # 6. Check per-domain supply capacity, dual sources, backfeed evidence, and GND short
     domain_reports = []
     for did in sorted(domains):
@@ -775,16 +792,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         margin_ma = None
         if len(feeds) == 1 and feeds[0]["kind"] == "converter" and not ev["in_cycle"]:
             conv_feed = feeds[0]
-            supply_limit_ma = conv_feed.get("max_current_ma")
-            if supply_limit_ma is None and conv_feed.get("max_power_mw") is not None and dom["nominal_v"]:
-                supply_limit_ma = conv_feed["max_power_mw"] / dom["nominal_v"]
+            supply_limit_ma = current_limit(conv_feed, dom["nominal_v"])
             if supply_limit_ma is not None and ev["total_current_ma"] is not None:
                 margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
         elif len(primary_sources) == 1 and not ev["in_cycle"]:
             src = primary_sources[0]
-            supply_limit_ma = src.get("max_current_ma")
-            if supply_limit_ma is None and src.get("max_power_mw") is not None and dom["nominal_v"]:
-                supply_limit_ma = src["max_power_mw"] / dom["nominal_v"]
+            supply_limit_ma = current_limit(src, dom["nominal_v"])
+            if src.get("max_power_mw") is not None and not dom["nominal_v"]:
+                add_finding("unknown", "PT-MISSING-VOLTAGE", did,
+                            f"电源 {src['id']} 缺少电压，无法核实功率上限")
             if supply_limit_ma is None:
                 if ev["total_current_ma"] and ev["total_current_ma"] > 0:
                     add_finding("unknown", "PT-MISSING-CAPACITY", did,
@@ -807,6 +823,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 else:
                     margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
 
+        if ev["has_missing_data"] and margin_ma is not None and margin_ma >= 0:
+            margin_ma = None  # A partial sum cannot establish spare capacity.
         dom_findings = [f for f in findings if f.get("domain") == did]
         dom_status = (
             "error" if any(f["level"] == "error" for f in dom_findings)

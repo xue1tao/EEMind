@@ -48,6 +48,10 @@ def evaluate_manufacturing(graph, views_override=None):
                 bucket = conflicts if item["level"] == "error" else incomplete
                 bucket.append(f"{item['code']} · {item['reason']}")
 
+    for item in graph.get("datasheet_issues", []):
+        bucket = incomplete if item["status"] == "missing_data" else conflicts
+        bucket.append(f"{item['id']} · {'；'.join(item['issues'])}")
+
     # 1. Electrical & mating review gate
     if drawing["review_summary"]["errors"]:
         conflicts.append(f"电气或对插审查存在 {drawing['review_summary']['errors']} 项冲突")

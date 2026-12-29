@@ -313,7 +313,7 @@ def _binding_issue(doc, parts, pins):
     return None
 
 
-def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
+def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *, include_builtin=True):
     """Extract and validate electrical attribute candidates from traceable datasheet excerpts.
 
     Args:
@@ -335,6 +335,8 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None):
     parts = defaultdict(list)
     for bp in board_parts:
         parts[bp["board"], bp["ref"]].append(bp)
+        if not include_builtin:
+            continue
         pn_up = bp["part_number"].upper()
         if (pn_up, bp["board"], bp["ref"]) in explicit_keys or (pn_up, "", "") in explicit_keys:
             continue

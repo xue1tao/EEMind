@@ -153,3 +153,36 @@ class ReliabilityTests(unittest.TestCase):
         with self.assertRaises(RepairError) as exc:
             apply_repair(self.spec, self.boards, preview, confirmed=True)
         self.assertEqual(exc.exception.code, "stale_preview")
+
+    def test_combined_limits_and_unresolved_power_inputs(self):
+        spec = read_json(P8 / "p8-normal.json")
+        tree = spec["power_tree"]
+        with patch.dict(tree["sources"][0], max_power_mw=1550):
+            report = analyze_power_tree(build(spec, self.boards))
+            fault = next(f for f in report["findings"] if f["code"] == "PT-OVERLOAD")
+            self.assertEqual(fault["overload_ma"], 10)
+        with patch.dict(tree["sources"][0], voltage_v=12):
+            report = analyze_power_tree(build(spec, self.boards))
+            self.assertIn("PT-SOURCE-RANGE", [f["code"] for f in report["findings"]])
+        with patch.dict(tree["converters"][0], efficiency=None):
+            report = analyze_power_tree(build(spec, self.boards))
+            self.assertEqual(report["overall_status"], "unknown")
+            upstream = next(d for d in report["domains"] if "VCC_5V" in d["label"])
+            self.assertIsNone(upstream["margin_ma"])
+        with patch.dict(tree["sources"][0], board="absent"):
+            report = analyze_power_tree(build(spec, self.boards))
+            self.assertIn("PT-UNKNOWN-BOARD", [f["code"] for f in report["findings"]])
+        with patch.dict(tree, loads=False):
+            with self.assertRaisesRegex(ValueError, "power_tree.loads"):
+                build(spec, self.boards)
+
+    def test_explicit_datasheet_conflict_blocks_otherwise_ready_harness(self):
+        phase = ROOT / "examples/phase2"
+        spec = read_json(phase / "p7-e2e-harness.json")
+        boards = read_json(phase / "p7-e2e-boards.json")
+        doc = dict(self.spec["datasheets"][0], board="main", ref="U999", endpoint=["main", "J1", "4"])
+        spec["datasheets"] = [doc]
+        sid = self.work.review(dict(system=json.dumps(spec), snapshots=json.dumps(boards),
+                                    source="offline"))["id"]
+        with self.assertRaisesRegex(ValueError, "DS-001"):
+            self.work.manufacture(dict(id=sid, mode="confirmed"))
