@@ -94,7 +94,9 @@ class CandidateTests(unittest.TestCase):
         import sys
         cube = rc.judge.cube_replay([sys.executable, "-X", "utf8", "-m", "eemind"],
                                     rc.ROOT / "examples/phase2", self.root)
-        extra = dict(cubemx=cube, robot_revision=revision, passed=True, production=dict(code=2, files=0),
+        units = rc.judge.units_replay([sys.executable, "-X", "utf8", "-m", "eemind"],
+                                     rc.ROOT / "examples/phase2", self.root)
+        extra = dict(cubemx=cube, units=units, robot_revision=revision, passed=True, production=dict(code=2, files=0),
                      six_board=dict(cases=dict(preview=dict(codes=["PT-MISSING-LOAD"]))))
         (self.root / "extended.json").write_text(json.dumps(extra), encoding="utf8")
         (self.root / "production.log").write_text("PT-OVERLOAD", encoding="utf8")
@@ -113,6 +115,14 @@ class CandidateTests(unittest.TestCase):
             records.append(dict(case=key, passed=True, exit_code=code, files=files))
         summary.write_text(json.dumps(records), encoding="utf8")
         self.assertEqual(rc.check_reports(self.root), {"cases": 7, "exports": 31})
+        data = self.root / "units/report/datasheet_extract.json"
+        raw = data.read_bytes()
+        changed = json.loads(raw)
+        changed["candidates"][1]["normalized_value"] = 0
+        data.write_text(json.dumps(changed), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "资料换算"):
+            rc.check_reports(self.root)
+        data.write_bytes(raw)
         contrast = self.root / "cubemx/repair/crossed/report/cubemx.json"
         original = contrast.read_bytes()
         altered = json.loads(original)

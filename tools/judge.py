@@ -253,6 +253,39 @@ def cube_replay(command, data, dest):
     return {"normal": 4, "swapped": 2}
 
 
+def check_units(folder):
+    report = read(folder / "report/datasheet_extract.json")
+    rows = [c for c in report["candidates"] if c["doc_id"] == "TEST-UNITS"]
+    expected = [("ready", 350, "mA", "accepted"), ("precision_limit", .4, "mA", "blocked"),
+                ("absolute_maximum_only", [-.3, 30], "V", "blocked"),
+                ("missing_data", [3.1, 3.5], "V", "blocked")]
+    actual = [(c["status"], c["normalized_value"], c["normalized_unit"], c["decision"]) for c in rows]
+    require(actual == expected and report["overall_status"] == "conflict"
+            and len(report["decision_errors"]) == 3, "资料换算或写入拦截结果错误")
+    require(all((folder / f"report/datasheet_extract.{ext}").stat().st_size for ext in ("csv", "html")),
+            "缺少资料复验报告")
+    return dict(accepted=1, blocked=3)
+
+
+def units_replay(command, data, dest):
+    p8 = data.parent / "p8"
+    folder = dest / "units"
+    folder.mkdir()
+    spec = read(p8 / "p8-normal.json")
+    spec["datasheets"] = read(p8 / "units-excerpt.json")
+    system, decisions = folder / "system.json", folder / "decisions.json"
+    system.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf8")
+    decisions.write_text(json.dumps({f"DS-{i:03d}": "accept" for i in range(1, 5)}), encoding="utf8")
+    output = folder / "output"
+    proc = subprocess.run([*command, "datasheet", "--system", system, "--snapshots", p8 / "p8-boards.json",
+                           "--decisions", decisions, "--strict"], cwd=ROOT, capture_output=True, encoding="utf8",
+                          timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
+    require(proc.returncode == 2, "资料错误决策未按预期拦截")
+    run, = output.iterdir()
+    run.rename(folder / "report")
+    return check_units(folder)
+
+
 def extended_checks(command, data, dest):
     """Run offline checks independently of the seven original cases."""
     python = [sys.executable, "-B", "-X", "utf8"]
@@ -285,7 +318,8 @@ def extended_checks(command, data, dest):
     audit = read(robot / "report.json")
     require(audit["status"] == "incomplete" and "PT-GND-SHORT" in audit["injected"]["swap_supply"]["codes"]
             and (robot / "index.html").stat().st_size, "机器人报告异常")
-    return dict(cubemx=cube_replay(command, data, dest), robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
+    return dict(cubemx=cube_replay(command, data, dest), units=units_replay(command, data, dest),
+                robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
 
 
 def render(records, mode, stamp, extra):
@@ -303,7 +337,10 @@ def render(records, mode, stamp, extra):
           <td>{report}<a href="{escape(r['log'])}">日志</a></td></tr>""")
     template = Template((ROOT / "tools/judge.html").read_text(encoding="utf8"))
     if extra["passed"]:
-        detail = """<p>STM32CubeMX · 用同一份示例配置核对两套接线。预期映射一致，接反时定位 PA9 和 PA10。
+        detail = """<p>器件资料 · 合成样例中的四项参数均请求接受。0.35 A 换算为 350 mA，另三项被拦截。未写入工程。
+        <a href="units/report/datasheet_extract.html">查看换算与拦截依据</a> ·
+        <a href="units/system.json">输入清单</a> · <a href="units/decisions.json">四项决定</a></p>
+        <p>STM32CubeMX · 用同一份示例配置核对两套接线。预期映射一致，接反时定位 PA9 和 PA10。
         <a href="cubemx/normal/report/cubemx.html">正常接线</a> ·
         <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
         <p>STM32F103 · PB6 和 PA10 分别支持 USART1 的发送和接收，但要求两种互斥的重映射。

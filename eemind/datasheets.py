@@ -779,7 +779,7 @@ def render_datasheets_html(report):
         f"<td class=\"mono\">{escape(str(c['normalized_value']))} {escape(str(c['normalized_unit'] or ''))}<div class=\"sub\">{escape(c['conversion_note'])}</div></td>"
         f"<td>{escape(c['page'])} / {escape(c['table'])}<div class=\"sub\">{escape(c['condition'])}</div></td>"
         f"<td><span class=\"badge {c['status']}\">{escape(c['status_label'])}</span><div class=\"sub\">{escape(c['decision_label'])}</div></td>"
-        f"<td>{escape('；'.join(c['issues']) if c['issues'] else '合规，待人工确认')}</td></tr>"
+        f"<td>{escape('；'.join(c['issues']) if c['issues'] else '—')}</td></tr>"
         for c in report["candidates"]
     ) or '<tr><td colspan="9">未提取到器件资料摘录候选</td></tr>'
 

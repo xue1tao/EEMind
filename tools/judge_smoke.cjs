@@ -28,6 +28,13 @@ async function main(){
     }
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.locator('a[href="units/report/datasheet_extract.html"]').click();
+    const units = page.locator('table').first();
+    assert.match(await units.innerText(),/350.0 mA/);
+    assert.match(await units.innerText(),/0.4 mA/);
+    assert.equal(await units.locator('tr').filter({hasText:'已拦截'}).count(),3);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.goBack();
     await page.locator('a[href="cubemx/repair/board/report/cubemx.html"]').click();
     assert.match(await page.locator('header').innerText(), /STM32G071RBTx/);
     assert.equal(await page.locator('table').first().locator('tr').count(),10);

@@ -42,6 +42,8 @@ def check_reports(folder):
         raise ValueError("Extended offline checks failed")
     if extra.get("cubemx") != {"normal": 4, "swapped": 2}:
         raise ValueError("Missing CubeMX replay")
+    if extra.get("units") != judge.check_units(folder / "units"):
+        raise ValueError("Invalid datasheet replay")
     maps = []
     for name, status in (("normal", "ok"), ("swapped", "conflict")):
         directory = folder / "cubemx" / name / "report"

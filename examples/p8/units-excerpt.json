@@ -1,0 +1,56 @@
+[
+  {
+    "doc_id": "TEST-UNITS",
+    "part_number": "EEMind-TEST",
+    "package": "TEST",
+    "doc_version": "合成样例 1",
+    "endpoint": [
+      "host",
+      "J1",
+      "4"
+    ],
+    "parameters": [
+      {
+        "name": "电流上限",
+        "target_field": "max_current_ma",
+        "unit": "A",
+        "table": "合成测试表",
+        "page": "1",
+        "condition": "仅验证工具行为，不代表实物参数",
+        "max": 0.35,
+        "rating_class": "recommended_operating"
+      },
+      {
+        "name": "小数电流",
+        "target_field": "max_current_ma",
+        "unit": "µA",
+        "table": "合成测试表",
+        "page": "1",
+        "condition": "仅验证工具行为，不代表实物参数",
+        "max": 400,
+        "rating_class": "recommended_operating"
+      },
+      {
+        "name": "极限电压",
+        "target_field": "range_v",
+        "unit": "V",
+        "table": "合成测试表",
+        "page": "1",
+        "condition": "仅验证工具行为，不代表实物参数",
+        "min": -0.3,
+        "max": 30,
+        "rating_class": "absolute_maximum"
+      },
+      {
+        "name": "未标额定类别",
+        "target_field": "range_v",
+        "unit": "V",
+        "table": "合成测试表",
+        "page": "1",
+        "condition": "仅验证工具行为，不代表实物参数",
+        "min": 3.1,
+        "max": 3.5
+      }
+    ]
+  }
+]
