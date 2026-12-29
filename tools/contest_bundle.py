@@ -52,6 +52,7 @@ def bundle(portable, out):
     name = "EEMind/"
     with ZipFile(io.BytesIO(snapshot)) as source, ZipFile(io.BytesIO(raw)) as binary:
         for item in ["评审入口.html", "docs/demo/EEMind.mp4", "docs/demo/EEMind.srt", "docs/demo/cover.png",
+                     "docs/demo/pins.mp4", "docs/demo/pins.srt", "docs/p10.md",
                      "README.md", "ACCEPTANCE.md", "docs/contest.md", "docs/judges.md", "docs/levels.md",
                      "tools/judge.py", "tools/judge.html", "一键验收.cmd", "启动工作台.cmd"]:
             if not source.getinfo(item).file_size:

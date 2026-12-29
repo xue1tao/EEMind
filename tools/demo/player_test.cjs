@@ -22,7 +22,7 @@ async function test(){
     }
     const chapters=await page.locator('button').all();
     assert.equal(chapters.length,10);
-    const duration=await page.locator('video').evaluate(v=>v.duration);
+    const duration=await page.locator('video').first().evaluate(v=>v.duration);
     const stamps=fs.readFileSync(path.join(root,'docs/demo/EEMind.srt'),'utf8')
       .match(/\d\d:\d\d:\d\d,\d{3}/g).map(stamp=>{
         const [h,m,s]=stamp.replace(',','.').split(':').map(Number);
@@ -41,14 +41,22 @@ async function test(){
         return !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 && v.videoWidth===1920;
       },t,{timeout:5000});
     }
-    await page.locator('video').evaluate(v=>v.pause());
+    await page.locator('video').first().evaluate(v=>v.pause());
+    await page.locator('#pinsDemo summary').click();
+    await page.locator('#pinsVideo').evaluate(v => v.play());
+    await page.waitForFunction(()=>{
+      const v=document.getElementById('pinsVideo');
+      return v.currentTime>0.2 && v.videoWidth===1280 && v.videoHeight===800 && v.duration>30;
+    },null,{timeout:6000});
+    await page.locator('#pinsDemo summary').click();
+    await page.waitForFunction(()=>document.getElementById('pinsVideo').paused);
     const output=path.resolve('artifacts/demo');
     fs.mkdirSync(output,{recursive:true});
     await page.screenshot({path:path.join(output,'player.png')});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
-    console.log('PASS offline player, local links, 10 chapters, SRT timing, 1920px video and mobile width');
+    console.log('PASS offline player, local links, 10 chapters, SRT timing, 1920px video, P10 supplement and mobile width');
   }finally{await browser.close();}
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

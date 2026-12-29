@@ -35,6 +35,12 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <button data-t="129.083"><time>02:09</time>地址缺失时如何判断</button>
 <button data-t="136.458"><time>02:16</time>验收报告与适用范围</button>
 </nav></article>
+<details id="pinsDemo">
+<summary style="cursor:pointer;color:#64f2ce;padding:16px 0;font-weight:600">P10 实操 · 锁住 PB6，串口冲突还能修复吗？　00:35</summary>
+<p>从两个引脚都锁定时的无解开始，放开 PA10，生成配置副本并校验文件。仅查芯片矩阵，未验证实物接线。</p>
+<video id="pinsVideo" controls playsinline preload="metadata" style="aspect-ratio:8/5" src="docs/demo/pins.mp4" aria-label="P10 复用冲突与修复副本，中文硬字幕，无声"></video>
+<div class="links"><a href="docs/demo/pins.mp4">单独打开补充演示</a><a download href="docs/demo/pins.srt">下载字幕</a><a href="docs/p10.md">复验步骤</a></div>
+</details>
 <div class="grid">
 <section><h2>直接体验工作台</h2><code>启动工作台.cmd</code><p>完整解压评审包，双击同目录下的启动脚本。只有源码时，用 Python 3.12 运行 <code>python -m eemind ui</code>。</p>选择「主控改版」，保留第 1、4 针锁定，点击「求解线束」。再切回原始接线，额外锁住第 2 针，复现无解。</section>
 <section><h2>复验 7 个案例</h2><code>一键验收.cmd</code><p>完整评审包无需另装 Python。双击同目录下的验收脚本，浏览器会打开报告。只有源码时执行 <code>python -X utf8 -m tools.judge --open</code>。</p>预期 7 项通过，共核验 31 个文件。点击报告和日志查看证据。正确识别冲突或无解也算通过。</section>
@@ -55,7 +61,7 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <section><h2>把视频中的两个数值算一遍</h2>
 <p>工作台选「电平裕量」，点 LVL-02 行的「查看裕量」。发送端保证值减去接收门限，<code>2700 − 3000 = −300 mV</code>。反向传输的裕量为正。</p>
 <p>再选「负载下限」，点 PWR-08 行的「查看依据」。已知负载减去供电能力，<code>650 − 500 = 150 mA</code>。还有一路负载未知，实际超出量可能更大。这两个示例可单独操作，未计入七例验收。</p></section>
-<small>视频记录 P6.4 便携版离线操作，新增扩展复验请以当前工作台和报告为准。视频使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
+<small>主视频记录 P6.4 便携版离线操作，新增扩展复验请以当前工作台和报告为准。视频使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
 </main>
 <script>
 const limit=document.getElementById('limit'), margin=document.getElementById('margin');
@@ -67,6 +73,10 @@ function budget(){
 }
 limit.addEventListener('input',budget);budget();
 const media=document.querySelector("video"), chapters=[...document.querySelectorAll("button")];
+const pinsVideo=document.getElementById("pinsVideo");
+pinsVideo.onplay=()=>media.pause();
+media.onplay=()=>pinsVideo.pause();
+document.getElementById("pinsDemo").ontoggle=event=>{if(!event.target.open)pinsVideo.pause()};
 for(const button of chapters)button.onclick=()=>{media.currentTime=Number(button.dataset.t);media.play().catch(()=>media.focus())};
 function sync(){
  const i=chapters.filter(b=>Number(b.dataset.t)<=media.currentTime).length-1;
