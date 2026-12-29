@@ -40,7 +40,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     {id: 'powertree', code: 'P8.3', label: '跨板电源树'},
     {id: 'diagnose', code: 'P8.4', label: '智能故障诊断'},
     {id: 'assistant', code: 'P8.5', label: '可选多模型助手'},
-    {id: 'cubemx', code: 'P9.6', label: 'CubeMX 映射与复用'},
+    {id: 'cubemx', code: 'P10', label: 'CubeMX 映射与复用'},
     {id: 'pincheck', code: 'P9.3', label: '引脚一致性'},
     {id: 'repair', code: 'P8.6', label: '工程自动修复'},
   ];
@@ -139,7 +139,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     targets.value = cubeTargets;
     let revision = 0;
     function invalidate() {
-      cubeText = source.value;
+      if (source.value !== cubeText.replace(/\r\n?/g, '\n')) cubeText = source.value;
       cubeController = mcu.value;
       cubeTargets = targets.value;
       cubeLocks = locks.value;
@@ -151,15 +151,24 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     $('cubeFile').onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
+      source.value = '';
       invalidate();
       const token = revision;
       try {
-        const text = await file.text();
+        if (file.size > 16000000) throw new Error('文件过大，请选择 400 万字符以内的 .ioc');
+        const bytes = await file.arrayBuffer();
+        let text;
+        try {
+          text = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+        } catch {
+          throw new Error('无法读取 UTF-8 配置，请检查文件编码。');
+        }
         if (token !== revision || !source.isConnected) return;
+        cubeText = text;
         source.value = text;
         invalidate();
       } catch (err) {
-        result.textContent = err.message;
+        if (token === revision && source.isConnected) result.textContent = err.message;
       }
     };
     async function analyze(doExport, matrixOnly = false) {
@@ -167,7 +176,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       result.textContent = '正在核对…';
       try {
         const response = await api('cubemx', {
-          id: active().id, ioc: source.value, matrix_only: matrixOnly, controller: mcu.value.trim() || undefined,
+          id: active().id, ioc: cubeText, matrix_only: matrixOnly, controller: mcu.value.trim() || undefined,
           targets: !matrixOnly && targets.value.trim() ? JSON.parse(targets.value) : undefined, export: doExport
         });
         if (!result.isConnected || revision !== token) return;
@@ -222,7 +231,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       try {
         const hardware = scope.value === 'hardware';
         const response = await api('muxrepair', {
-          id: active().id, ioc: source.value, hardware,
+          id: active().id, ioc: cubeText, hardware,
           locks: locks.value.split(/[\s,，、]+/).filter(Boolean),
           controller: hardware ? mcu.value.trim() || undefined : undefined,
           targets: hardware && targets.value.trim() ? JSON.parse(targets.value) : undefined,
@@ -249,6 +258,37 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <th>封装脚号</th><th>显式 AF</th><th>复用选项</th></tr></thead><tbody>${changes}</tbody></table></div>` : ''}
           ${downloads ? `<div class="p8Downloads">${downloads}</div>` : ''}</div>`;
         if ($('cubeApply')) $('cubeApply').onclick = () => repair(plan.preview_id);
+        if (plan.applied) {
+          const verify = document.createElement('button');
+          verify.id = 'cubeVerify';
+          verify.textContent = '校验副本并复查矩阵';
+          const message = document.createElement('p');
+          message.id = 'cubeVerified';
+          const pad = result.querySelector('.p8Pad');
+          pad.append(verify, message);
+          verify.onclick = async () => {
+            verify.disabled = true;
+            message.textContent = '正在回读 repaired.ioc…';
+            try {
+              const file = await fetch(fileUrl(response, 'repaired.ioc'), {cache:'no-store'});
+              if (!file.ok) throw new Error('无法读取已保存的副本');
+              const bytes = await file.arrayBuffer();
+              const hash = await crypto.subtle.digest('SHA-256', bytes);
+              const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+              if (digest !== plan.output_sha256) throw new Error('副本摘要不一致，已停止复查，请重新生成。');
+              if (!verify.isConnected || token !== revision) return;
+              const ioc = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+              const {cubemx} = await api('cubemx', {id:active().id, ioc, matrix_only:true});
+              if (cubemx.status !== 'ok') throw new Error('矩阵未通过，请重新导入副本查看原因。');
+              message.textContent = 'SHA-256 一致 · 矩阵匹配 ' + cubemx.pins.length +
+                ' 个引脚 · 未核对实物接线。原始输入已保留。';
+            } catch (err) {
+              message.textContent = err.message;
+            } finally {
+              verify.disabled = false;
+            }
+          };
+        }
       } catch (error) {
         if (revision === token) result.textContent = error.message;
       }
