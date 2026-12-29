@@ -49,6 +49,21 @@ async function run() {
     await el('.p8Downloads a[href$="/recognition.html"]').waitFor();
     await shot('p81-recognition');
 
+    await click('[data-p8-tab="pincheck"]');
+    await click('#pinExample');
+    await click('#pinRun');
+    await el('#pinResult:has-text("冲突 2")').waitFor();
+    assert.match(await el('#pinResult').innerText(), /PIN-04/);
+    await click('#pinExport');
+    await el('#pinResult a[href$="pincheck.html"]').waitFor();
+    await el('#pinCode').fill('#define LOG_RX PA9\n#define LOG_TX PA9');
+    assert.equal(await el('#pinResult a').count(), 0);
+    await click('#pinRun');
+    await el('#pinResult:has-text("PIN-05")').waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.setViewportSize({width:1440,height:1000});
+
     // 3. P8.2 Datasheet extraction: accept valid candidate, reject abs-max, verify block on abs-max!
     await click('[data-p8-tab="datasheets"]');
     await el('#p8Body:has-text("MP1584EN")').waitFor();

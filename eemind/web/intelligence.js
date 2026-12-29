@@ -32,12 +32,14 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     repExtraLocked.clear();
   }
 
+  let pinConfig = '', pinSource = '', overrideSource = false;
   const tabs = [
     {id: 'recognize', code: 'P8.1', label: '智能接口识别'},
     {id: 'datasheets', code: 'P8.2', label: '器件资料与属性'},
     {id: 'powertree', code: 'P8.3', label: '跨板电源树'},
     {id: 'diagnose', code: 'P8.4', label: '智能故障诊断'},
     {id: 'assistant', code: 'P8.5', label: '可选多模型助手'},
+    {id: 'pincheck', code: 'P9.3', label: '引脚一致性'},
     {id: 'repair', code: 'P8.6', label: '工程自动修复'},
   ];
 
@@ -82,13 +84,100 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       else if (tab === 'powertree') await loadPowerTree(false);
       else if (tab === 'diagnose') await loadDiagnose(false);
       else if (tab === 'assistant') await loadAssistantInit();
+      else if (tab === 'pincheck') renderPincheck();
       else if (tab === 'repair') await loadRepairProposals();
     } catch (e) {
       $('p8Body').innerHTML = `<div class="p8Notice err">${icon('error')}<span>${esc(e.message)}</span></div>`;
     }
   }
 
-  // ==================== P8.1 Intelligent Interface Recognition ====================
+  // P9.3 firmware-to-pad checks
+  function renderPincheck() {
+    const body = $('p8Body');
+    body.innerHTML = `
+      <div class="p8Notice"><strong>固件与网表逐针核对</strong>
+      <span>根据主控焊盘、板内网络与当前线束追踪信号。仅在本机解析常量声明，不运行固件。精简快照缺少主控时请导入完整网表。</span></div>
+      <div class="p8Card">
+        <div class="bar"><b>审查输入</b><div class="barActions">
+          <button id="pinExample">载入 P8 串口示例</button>
+          <button id="pinRun" class="primary">检查引脚</button>
+          <button id="pinExport">检查并导出</button>
+        </div></div>
+        <div class="p8Pad p8Grid2 pinFields">
+          <label class="p8Field">角色与目标针脚 · pinmap.json
+            <input id="pinFile" type="file" accept=".json">
+            <textarea id="pinMap" rows="10" placeholder="粘贴配置，或先载入串口示例修改"></textarea>
+          </label>
+          <div class="p8Field">
+            <label><input type="checkbox" id="pinOverride"> 用下方常量替换配置内的 firmware</label>
+            <input aria-label="选择常量文件" id="pinHeader" type="file" accept=".h,.hpp,.txt,.ino">
+            <textarea aria-label="固件常量" id="pinCode" rows="10" placeholder="每行一条 #define、const 或 constexpr 声明"></textarea>
+          </div>
+        </div>
+      </div>
+      <div id="pinResult" aria-live="polite"></div>`;
+    const map = $('pinMap'), code = $('pinCode'), toggle = $('pinOverride'), output = $('pinResult');
+    map.value = pinConfig;
+    code.value = pinSource;
+    toggle.checked = overrideSource;
+    let revision = 0;
+    function dirty() {
+      revision++;
+      pinConfig = map.value;
+      pinSource = code.value;
+      overrideSource = toggle.checked;
+      output.replaceChildren();
+    }
+    map.oninput = toggle.onchange = dirty;
+    code.oninput = () => { toggle.checked = true; dirty(); };
+    for (const [file, field] of [[$('pinFile'), map], [$('pinHeader'), code]]) {
+      file.onchange = async () => {
+        const selected = file.files[0];
+        if (!selected) return;
+        try {
+          field.value = await selected.text();
+          toggle.checked = field === code;
+          dirty();
+        } catch (e) { say(e.message); }
+      };
+    }
+    $('pinExample').onclick = () => {
+      map.value = JSON.stringify({bindings:[
+        {role:'调试串口发送', controller:['host','U1'], symbol:'LOG_TX', target:['comm','J1','2'], direction:'out'},
+        {role:'调试串口接收', controller:['host','U1'], symbol:'LOG_RX', target:['comm','J1','3'], direction:'in'}
+      ]}, null, 2);
+      code.value = '#define LOG_TX PA9\nconstexpr auto LOG_RX = PA10;';
+      toggle.checked = true;
+      dirty();
+    };
+    async function check(doExport) {
+      const token = ++revision;
+      output.textContent = '核对中…';
+      try {
+        const res = await api('pincheck', {id:active().id, pinmap:map.value,
+          firmware:toggle.checked ? code.value : undefined, export:doExport});
+        if (!output.isConnected || token !== revision) return;
+        const {counts, rows} = res.pincheck;
+        const labels = {ok:'匹配', conflict:'冲突', unknown:'待核实'};
+        const links = doExport ? res.files.filter(f=>f.startsWith('pincheck.')).map(f=>
+          `<a href="${fileUrl(res,f)}" target="_blank" rel="noopener">${esc(f)}</a>`).join(' ') : '';
+        const detail = rows.map(r=>`<tr>
+          <td>${esc(r.role)}<br>${esc(r.symbol)} ${r.line?'L'+r.line:''}</td>
+          <td>${esc(r.resolved || '—')} · ${esc(r.controller.join('/'))}.${esc(r.pad || '?')}<br>${esc(r.net)}</td>
+          <td>${r.reached.map(ep=>esc(ep.join('/'))).join('<br>') || '—'}</td>
+          <td>${esc(r.target.join('/'))}<br>${esc(r.target_net)}</td>
+          <td><span class="p8Badge ${r.status}">${labels[r.status]}</span>
+          ${r.issues.map(i=>'<br>'+esc(i.code+' '+i.reason)).join('')}</td></tr>`).join('');
+        output.innerHTML = `<div class="p8Card"><div class="bar"><b>匹配 ${counts.ok} · 冲突 ${counts.conflict} · 待核实 ${counts.unknown}</b>
+          <div class="p8Downloads">${links}</div></div>
+          <div class="p8TableWrap"><table><thead><tr><th>角色 / 来源</th><th>主控 / 网络</th><th>实际连通组</th><th>预期端点</th><th>核对结果</th></tr></thead>
+          <tbody>${detail}</tbody></table></div></div>`;
+      } catch (e) { if (token === revision) output.textContent = e.message; }
+    }
+    $('pinRun').onclick = () => check(false);
+    $('pinExport').onclick = () => check(true);
+  }
+
   async function loadRecognize(doExport) {
     const res = await api('recognize', {id: active().id, export: doExport});
     recData = res.recognition;
