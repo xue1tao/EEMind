@@ -19,7 +19,7 @@ b{background:#e0f8ef;color:#007654;font-size:13px;display:inline-block;padding:3
 <main>
 <header><strong>EEMind</strong><span>$mode　 /　$stamp</span></header>
 <div class="hero $status"><div><h1>多板线束 · 离线验收报告</h1><p>通过表示程序行为与预期一致，包括正确识别冲突与无解。</p></div>
-<div class="stats"><div><em>$passed / $total</em>案例通过</div><div><em>$failed</em>未通过</div><div><em>$exports</em>已核验文件</div></div></div>
+<div class="stats"><div><em>$passed / $total</em>基础案例通过</div><div><em>$failed</em>未通过</div><div><em>$exports</em>基础案例文件</div></div></div>
 <article><div class="bar"><h2>逐项检查</h2><div class="links">
 <button data-key="all" aria-pressed="true">全部 $total</button>
 <button data-key="pass" aria-pressed="false">通过 $passed</button>
@@ -27,6 +27,11 @@ b{background:#e0f8ef;color:#007654;font-size:13px;display:inline-block;padding:3
 </div></div>
 <table><thead><tr><th>案例</th><th>预期行为</th><th>退出码（实际 / 预期）</th><th>验收</th><th>本轮证据</th></tr></thead>
 <tbody>$rows</tbody></table><p id="empty" hidden>没有符合筛选条件的案例。</p></article>
+<article id="extended" style="padding:22px;overflow-wrap:anywhere">
+<h2>扩展复验 · $outcome</h2>
+$extra
+<a href="extended.json">六板与生产拦截结果 ↗</a>
+</article>
 <footer><a href="summary.json">查看 JSON 汇总 ↗</a>案例退出码　0 正常完成　·　2 发现冲突或约束无解　·　3 资料不足
 <p>输入来自脱敏样例和人工声明。仅检查本轮软件结果，装配前仍需核对实物。请保留同目录下的报告和日志。</p></footer>
 </main>

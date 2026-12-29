@@ -11,6 +11,8 @@ async function main(){
     const page=await browser.newPage({viewport:{width:1280,height:960}});
     await page.goto(pathToFileURL(path.join(dir,'index.html')).href);
     assert.equal(rows.length,7);
+    assert.match(await page.locator('#extended').innerText(), /扩展复验 · 通过/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'extended.json'),'utf8')).passed,true);
     for(const href of await page.locator('a').evaluateAll(links=>links.map(a=>a.getAttribute('href')))){
       assert.ok(fs.statSync(path.join(dir,href)).size,href);
     }

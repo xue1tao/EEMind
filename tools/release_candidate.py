@@ -33,6 +33,12 @@ def fingerprint(path):
 
 def check_reports(folder):
     """Verify the extracted launcher's actual outputs independently of its exit code."""
+    extra = judge.read(folder / "extended.json")
+    if (extra.get("passed") is not True or extra.get("production") != {"code": 2, "files": 0}
+            or extra["six_board"]["cases"]["preview"]["codes"] != ["PT-MISSING-LOAD"]
+            or "PT-OVERLOAD" not in (folder / "production.log").read_text(encoding="utf8")
+            or any(p.is_file() for p in (folder / "strict-production").rglob("*"))):
+        raise ValueError("Extended offline checks failed")
     records = judge.read(folder / "summary.json")
     if [r["case"] for r in records] != [case[0] for case in judge.CASES]:
         raise ValueError("Unexpected judge case list")

@@ -127,7 +127,34 @@ def run_case(command, data, dest, case):
     return row
 
 
-def render(records, mode, stamp):
+def extended_checks(command, data, dest):
+    """Run offline checks independently of the seven original cases."""
+    python = [sys.executable, "-B", "-X", "utf8"]
+    entry = [ROOT / "tools/six_board.py"] if sys.flags.isolated else ["-m", "tools.six_board"]
+    proc = subprocess.run([*python, *entry, "--snapshots", data / "boards.json"],
+                          cwd=ROOT, capture_output=True, encoding="utf8", timeout=45)
+    require(proc.returncode == 0, proc.stderr or "六板复验失败")
+    six = json.loads(proc.stdout)
+    require(six["cases"]["preview"]["codes"] == ["PT-MISSING-LOAD"], "负载缺失未保留")
+    sample = read(data / "p7-e2e-harness.json")
+    sample["power_tree"] = {
+        "sources": [dict(id="SRC", board="main", net="VCC_3V3", voltage_v=3.3, max_current_ma=10)],
+        "loads": [dict(id="L", board="main", net="VCC_3V3", load_ma=900)],
+    }
+    path = dest / "overload.json"
+    path.write_text(json.dumps(sample, ensure_ascii=False, indent=2), encoding="utf8")
+    out = dest / "strict-production"
+    result = subprocess.run([*command, "manufacture", "--strict", "--system", path,
+                             "--snapshots", data / "p7-e2e-boards.json"], cwd=ROOT,
+                            env=dict(os.environ, EEMIND_OUTPUT_DIR=str(out)),
+                            capture_output=True, encoding="utf8", timeout=45)
+    (dest / "production.log").write_text(result.stdout + result.stderr, encoding="utf8")
+    require(result.returncode == 2 and "PT-OVERLOAD" in result.stdout, "过载未被正确拦截")
+    require(not any(p.is_file() for p in out.rglob("*")), "拦截后仍生成生产文件")
+    return dict(six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
+
+
+def render(records, mode, stamp, extra):
     passed = sum(r["passed"] for r in records)
     rows = []
     for i, r in enumerate(records, 1):
@@ -141,9 +168,15 @@ def render(records, mode, stamp):
           <td><b>{'通过' if ok else '失败'}</b></td>
           <td>{report}<a href="{escape(r['log'])}">日志</a></td></tr>""")
     template = Template((ROOT / "tools/judge.html").read_text(encoding="utf8"))
-    return template.substitute(rows="\n".join(rows), mode=escape(mode), stamp=stamp,
+    if extra["passed"]:
+        detail = """<p>六板快照与基线一致。改版影响 2 根线，修复预览消除了串口冲突，负载仍待核实。</p>
+        <p>向独立线束案例注入过载，严格制造返回 2，写出 0 个生产文件。
+        <a href="overload.json">查看输入</a> · <a href="production.log">拦截日志</a></p>"""
+    else:
+        detail = f'<p class="error">扩展复验失败 · {escape(extra["error"])}</p>'
+    return template.substitute(extra=detail, outcome="通过" if extra["passed"] else "失败", rows="\n".join(rows), mode=escape(mode), stamp=stamp,
                                total=len(records), passed=passed, failed=len(records)-passed,
-                               status="pass" if passed == len(records) else "fail",
+                               status="pass" if passed == len(records) and extra["passed"] else "fail",
                                exports=sum(len(r["files"]) for r in records if r["passed"]))
 
 
@@ -165,9 +198,15 @@ def main():
         records.append(row)
         print("PASS" if row["passed"] else "FAIL", row["case"], row.get("error", ""), flush=True)
     (dest / "summary.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf8")
+    try:
+        extra = extended_checks(command, data, dest)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+        extra = dict(passed=False, error=str(exc))
+    (dest / "extended.json").write_text(json.dumps(extra, ensure_ascii=False, indent=2), encoding="utf8")
+    print("PASS" if extra["passed"] else "FAIL", "extended", extra.get("error", ""))
     report = dest / "index.html"
     report.write_text(render(records, "Windows 便携版" if exe else "Python 源码",
-                             now.strftime("%Y-%m-%d %H:%M:%S")), encoding="utf8")
+                             now.strftime("%Y-%m-%d %H:%M:%S"), extra), encoding="utf8")
     print("验收报告", report)
     if args.open:
         try:
@@ -177,7 +216,7 @@ def main():
             print("请用浏览器打开上述文件")
     passed = sum(r["passed"] for r in records)
     print(f"{passed}/{len(records)} 个案例通过")
-    return int(passed != len(records))
+    return int(passed != len(records) or not extra["passed"])
 
 
 if __name__ == "__main__":

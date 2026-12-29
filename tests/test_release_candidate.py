@@ -53,6 +53,10 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_missing_or_incorrect_judge_output(self):
+        extra = dict(passed=True, production=dict(code=2, files=0),
+                     six_board=dict(cases=dict(preview=dict(codes=["PT-MISSING-LOAD"]))))
+        (self.root / "extended.json").write_text(json.dumps(extra), encoding="utf8")
+        (self.root / "production.log").write_text("PT-OVERLOAD", encoding="utf8")
         summary = self.root / "summary.json"
         summary.write_text("[]", encoding="utf8")
         with self.assertRaisesRegex(ValueError, "case list"):
@@ -68,6 +72,12 @@ class CandidateTests(unittest.TestCase):
             records.append(dict(case=key, passed=True, exit_code=code, files=files))
         summary.write_text(json.dumps(records), encoding="utf8")
         self.assertEqual(rc.check_reports(self.root), {"cases": 7, "exports": 31})
+        (self.root / "strict-production").mkdir()
+        leak = self.root / "strict-production/bom.csv"
+        leak.write_text("unexpected", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Extended"):
+            rc.check_reports(self.root)
+        leak.unlink()
         records[0]["exit_code"] = 0
         summary.write_text(json.dumps(records), encoding="utf8")
         with self.assertRaisesRegex(ValueError, "Failed judge case"):

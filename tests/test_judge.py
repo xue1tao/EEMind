@@ -56,6 +56,16 @@ class JudgeTests(unittest.TestCase):
             if row["passed"]:
                 self.assertTrue((folder / row["report"]).is_file())
 
+    def test_supplement_failure_preserves_base_results_and_fails_process(self):
+        argv = ["judge", "--out", str(self.dest)]
+        with patch("sys.argv", argv), patch.object(judge, "extended_checks", side_effect=ValueError("<bad>")), \
+                redirect_stdout(StringIO()):
+            self.assertEqual(judge.main(), 1)
+        folder, = self.dest.iterdir()
+        self.assertTrue(all(r["passed"] for r in judge.read(folder / "summary.json")))
+        self.assertFalse(judge.read(folder / "extended.json")["passed"])
+        self.assertIn("&lt;bad&gt;", (folder / "index.html").read_text(encoding="utf8"))
+
     def test_missing_portable_module(self):
         from unittest.mock import Mock
         source, binary = Mock(), Mock()
