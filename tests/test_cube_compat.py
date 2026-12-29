@@ -76,6 +76,26 @@ SH.S_USART1_TX.ConfNb=1
         with self.assertRaisesRegex(ValueError, "GPIO assignments"):
             compare_saved(text, text.replace("PA2", "PD5"))
 
+    def test_migration_reports_new_and_removed_settings_but_ignores_paths(self):
+        text = read_ioc(BOARD)
+        saved = text + "\nRCC.NewClock=1\nPA2.GPIO_Speed=FAST\n"
+        for before, after, expected in [(text, saved, (None, "1")), (saved, text, ("1", None))]:
+            report = compare_saved(before, after)
+            self.assertEqual(report["status"], "review")
+            self.assertEqual(report["changed_keys"], ["PA2.GPIO_Speed", "RCC.NewClock"])
+            self.assertEqual(report["differences"]["RCC.NewClock"], dict(zip(("before", "after"), expected)))
+        self.assertEqual(compare_saved(text, text + "\nProjectManager.LocalPath=test\n")["status"], "ok")
+
+    def test_timeout_keeps_partial_log(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            error = subprocess.TimeoutExpired(["mock"], 120, output=b"loading", stderr=b"error")
+            with patch("tools.cubemx_compat.cube_command", return_value=["mock"]), \
+                    patch("tools.cubemx_compat.subprocess.run", side_effect=error):
+                with self.assertRaisesRegex(ValueError, "timed out"):
+                    round_trip(root, root / "run", "test", read_ioc(BOARD))
+            self.assertEqual((root / "run/cubemx.log").read_bytes(), b"loadingerror")
+
     def test_exit_zero_without_saved_file_is_not_a_roundtrip(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

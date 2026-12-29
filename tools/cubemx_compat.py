@@ -81,15 +81,19 @@ def compare_saved(before, after):
     if assignments(a) != assignments(b):
         raise ValueError("GPIO assignments or pin functions changed")
     original, saved = saved_settings(before), saved_settings(after)
-    keys = [key for key in original if key.startswith(("RCC.", "NVIC.", "DMA.", "SH.", "USART",
+    keys = [key for key in original.keys() | saved.keys() if key.startswith(("RCC.", "NVIC.", "DMA.", "SH.", "USART",
                                                         "SPI", "TIM", "I2C", "ADC", "DAC", "LPUART",
                                                         "VP_", "SYS.")) or key.endswith((
                                                             ".Locked", ".GPIO_Label", ".GPIO_PuPd",
                                                             ".GPIO_Speed", ".GPIO_Mode", ".Mode", ".GPIO_AF"))]
-    changes = sorted(k for k in keys if original[k] != saved.get(k))
+    changes = sorted(k for k in keys if original.get(k) != saved.get(k))
     if a["model"].upper() != b["model"].upper():
         changes.append("Mcu.model")
-    return dict(status="review" if changes else "ok", changed_keys=changes, pins=len(a["pins"]),
+    differences = {key: {"before": original.get(key), "after": saved.get(key)}
+                   for key in changes if key != "Mcu.model"}
+    if "Mcu.model" in changes:
+        differences["Mcu.model"] = {"before": a["model"], "after": b["model"]}
+    return dict(differences=differences, status="review" if changes else "ok", changed_keys=changes, pins=len(a["pins"]),
                 version=saved.get("MxCube.Version"))
 
 
@@ -117,7 +121,11 @@ def round_trip(directory, folder, name, text):
     source.write_bytes(text.encode("utf8"))
     script = folder / "commands.txt"
     script.write_text(f'config load "{source}"\nconfig save "{target}"\nexit\n', encoding="utf8")
-    result = subprocess.run(cube_command(directory, script), cwd=directory, capture_output=True, timeout=120)
+    try:
+        result = subprocess.run(cube_command(directory, script), cwd=directory, capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired as exc:
+        (folder / "cubemx.log").write_bytes((exc.stdout or b"") + (exc.stderr or b""))
+        raise ValueError(f"CubeMX timed out for {name}, see {folder / 'cubemx.log'}") from exc
     (folder / "cubemx.log").write_bytes(result.stdout + result.stderr)
     if result.returncode or not target.is_file() or not target.stat().st_size:
         raise ValueError(f"CubeMX did not save {name}, exit {result.returncode}")
