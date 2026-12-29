@@ -29,6 +29,26 @@ class CandidateTests(unittest.TestCase):
                 else:
                     rc.contest_bundle.check_board(archive)
 
+    def test_report_parity_rejects_missing_extra_and_changed_files(self):
+        left, right = self.root / "source", self.root / "portable"
+        for directory in (left, right):
+            directory.mkdir()
+        with self.assertRaisesRegex(ValueError, "empty inventory"):
+            rc.compare_cube_reports(left, right)
+        (left / "copy.ioc").write_bytes(b"PA9")
+        for a, b in [(left, right), (right, left)]:
+            with self.assertRaisesRegex(ValueError, "copy.ioc"):
+                rc.compare_cube_reports(a, b)
+        (right / "copy.ioc").write_bytes(b"PB6")
+        with self.assertRaisesRegex(ValueError, "copy.ioc"):
+            rc.compare_cube_reports(left, right)
+        (right / "copy.ioc").write_bytes(b"PA9")
+        self.assertEqual(rc.compare_cube_reports(left, right), 1)
+
+    def test_contest_topic(self):
+        for name in ("README.md", "docs/contest.md"):
+            self.assertIn("#嘉立创EDA AI生态热身赛", (rc.ROOT / name).read_text(encoding="utf8").splitlines())
+
     def test_checksum_binds_name_and_bytes(self):
         package = self.root / "app.zip"
         package.write_bytes(b"abc")

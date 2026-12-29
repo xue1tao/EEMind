@@ -10,6 +10,12 @@ main 分支的推送与手动运行在两组源码检查通过后启动 Windows 
 
 [工作流](../.github/workflows/ci.yml)使用只读仓库权限，不打标签、不创建 Release。源码测试使用仓库内脱敏数据，不读取本机 EDA 工程。UI 浏览器测试、真实工程采集和实物验证不在 CI 范围内。
 
+## P9.8 交付一致性
+
+候选包在解压运行后，用源码独立重跑 CubeMX 案例。对照两份 cubemx 目录的相对路径与文件 SHA-256，涵盖正常接线、接反、重映射、锁定、应用副本及官方模板。空目录、文件增减或内容差异都会中止构建。manifest.json 的 acceptance.cubemx_matching_files 单列一致文件数，和基础七例的 31 份导出分开统计。
+
+发布前对照[赛事提交要求](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)，使用[视频发布简介](contest.md#视频发布简介)保留完整参赛话题。核对解压目录 REVISION.txt 与目标提交，使用未登录窗口检查仓库和视频是否公开可访问。旧视频覆盖核心流程，新增功能按当前评审报告复验。
+
 ## 本机复现
 
 在 Windows x64 的 Git 仓库根目录操作。[构建环境](windows.md)需要 Git、Python 3.12、.NET Framework 编译器和指定版本的嵌入式运行时。首次下载运行时需要联网。使用缓存时也核对摘要。请先确认 `git status --short` 没有待提交的改动。下面的每条命令都应返回 0。

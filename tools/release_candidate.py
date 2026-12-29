@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
@@ -100,6 +101,19 @@ def check_reports(folder):
     return {"cases": len(records), "exports": total}
 
 
+def compare_cube_reports(source, portable):
+    """Include every report, mapping and confirmed copy in the comparison."""
+    def inventory(root):
+        return {p.relative_to(root).as_posix(): sha256(p.read_bytes()).hexdigest()
+                for p in root.rglob("*") if p.is_file()}
+
+    expected, actual = inventory(source), inventory(portable)
+    differences = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
+    if differences or not expected:
+        raise ValueError(f"CubeMX report mismatch: {differences or 'empty inventory'}")
+    return len(expected)
+
+
 def verify_launcher(package, revision, output):
     # Only used on the ZIP just built by contest_bundle from this checkout.
     with tempfile.TemporaryDirectory() as temp:
@@ -121,7 +135,12 @@ def verify_launcher(package, revision, output):
                     break
             process.check_returncode()
     report, = output.glob("judge-*")
-    return check_reports(report)
+    result = check_reports(report)
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp)
+        judge.cube_replay([sys.executable, "-X", "utf8", "-m", "eemind"], ROOT / "examples/phase2", source)
+        result["cubemx_matching_files"] = compare_cube_reports(source / "cubemx", report / "cubemx")
+    return result
 
 
 def candidate(out):

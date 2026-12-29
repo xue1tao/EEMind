@@ -4,6 +4,10 @@
 
 **换了主控，原来的四芯线束还能用吗？** 两块板各自通过 DRC，插头也能插上，但第 2 针接了两个 RX，第 3 针接了两个 TX。EEMind 把板内网表和板间线束连在一起检查，定位到具体针脚，再按锁定条件寻找改动最少的接法。
 
+#嘉立创EDA AI生态热身赛
+
+[参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md)
+
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
 **P9.7 STM32CubeMX 真实工程**　用 `python -m eemind cubemx --ioc examples/p97 --matrix-only --strict` 复验 ST 官方板级模板。 [工程来源、HAL 对照和副本验证](docs/p97.md)
@@ -20,13 +24,13 @@
 
 **当前开发版**　见 [六板采集记录与竞赛复验](docs/p9.md)。运行 `python -X utf8 -m tools.judge --open` 可复现七个基础案例及扩展检查。以下 v1.0.1 历史发布包不包含新增功能。
 
-**[下载完整评审包](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
+**[历史版完整评审包 v1.0.1](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
 
-完整评审包已包含免安装版，两个包任选其一。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。
+复现本分支的新增功能请使用上方参赛开发分支源码，或使用与提交号一致的本地候选包。历史版完整评审包已包含当时的免安装版。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。
 
-[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
+[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)
 
-**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
 
 完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 
@@ -61,7 +65,7 @@ GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过
 
 输入文件位于 [examples/phase2](examples/phase2)。在仓库根目录运行 `python -X utf8 -m tools.judge` 即可执行全部七例。预期全部命中时，验收脚本返回 0。
 
-[逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/main/)
+[逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
 
 ## 打开可视化工作台
 

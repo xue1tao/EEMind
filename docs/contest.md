@@ -4,11 +4,19 @@
 
 **参赛方向**　工具生态赛道（CLI / 脚本）
 
-**源码与记录**　[GitHub 公开仓库](https://github.com/xue1tao/EEMind) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
+**源码与记录**　[GitHub 参赛分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
 
 **项目演示**　[下载本届演示 MP4，约 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4) · [查看字幕](demo/EEMind.srt)
 
 **复现材料**　[中文 README](../README.md) · [目标验收表](../ACCEPTANCE.md) · [七例复现指南](judges.md)
+
+## 视频发布简介
+
+#嘉立创EDA AI生态热身赛
+
+机器人换了主控，旧线束还能用吗？用一组嘉立创 EDA 脱敏快照对比改版前后的接线，定位两根接反的串口信号线。锁住电源和地，查看改线建议。再锁住错误接点，观察无解时工具如何停止导出。视频展示 P6.4 离线操作，电气参数由用户声明，装配前仍需核实实物。后续新增的 STM32 引脚检查可在开发版验收报告中复现。
+
+源码与七例复现 https://github.com/xue1tao/EEMind/tree/work/codex-p9
 
 ## 作品简介
 
