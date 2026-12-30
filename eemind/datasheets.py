@@ -11,6 +11,7 @@ from collections import defaultdict
 from copy import deepcopy
 from decimal import Decimal
 from html import escape
+from hashlib import sha256
 import json
 from math import isfinite
 import re
@@ -322,6 +323,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
     if extra_docs:
         docs.extend(validate_datasheets_spec(extra_docs))
 
+    explicit_count = len(docs)
     # Also auto-match built-in curated excerpts for components present in snapshots (without duplicating explicit docs)
     explicit_keys = {(d["part_number"].upper(), (d.get("board") or ""), (d.get("ref") or "")) for d in docs}
     board_parts = _collect_board_parts(graph, snapshots)
@@ -352,7 +354,9 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
     pin_capabilities = []
     cid_counter = 0
 
-    for doc in docs:
+    sources = []
+    for index, doc in enumerate(docs):
+        sources.append((len(candidates), index))
         part = doc["part_number"]
         doc_pkg = doc.get("package") or ""
         exp_pkg = doc.get("expected_package") or ""
@@ -598,6 +602,24 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
                 "source_citation": citation,
             })
 
+    # Compact copies can omit unrelated auto-matched parts. Keep explicit
+    # excerpts bound to their ordered input and each automatic row to its source.
+    def fingerprint(value):
+        payload = json.dumps(value, sort_keys=True, ensure_ascii=True,
+                             separators=(",", ":"), allow_nan=False)
+        return sha256(payload.encode("ascii")).hexdigest()
+
+    batch = fingerprint(["datasheet-decisions-v1", LIBRARY_VERSION, docs[:explicit_count]])
+    end = len(candidates)
+    for start, index in reversed(sources):
+        source = batch if index < explicit_count else fingerprint([batch, docs[index]])
+        for c in candidates[start:end]:
+            net = pins_by_ep.get(tuple(c["endpoint"] or ()), {}).get("net")
+            digest = fingerprint([source, c, net])
+            c["label"] = c["id"]
+            c["id"] += "-" + digest
+        end = start
+
     # Detect contradictions across valid traceable candidates for the same (part_number, package, target_field, endpoint)
     by_key = defaultdict(list)
     for c in candidates:
@@ -629,7 +651,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
 
     # Apply per-item accept / reject decisions safely
     unknown_ids = set(decisions) - {c["id"] for c in candidates}
-    decision_errors = [f"不存在的候选编号 {key}" for key in sorted(unknown_ids)]
+    decision_errors = [f"不存在的候选编号或资料已变更，请重新提取并确认：{key}" for key in sorted(unknown_ids)]
     for c in candidates:
         dec = decisions.get(c["id"], "pending")
         if dec not in ("pending", "accept", "reject", "accepted", "rejected"):
@@ -781,7 +803,7 @@ def render_datasheets_html(report):
     st = report["overall_status"]
     b_cls = "ok" if st == "verified" else "err" if st == "conflict" else "warn"
     rows = "".join(
-        f"<tr><td class=\"mono\">{escape(c['id'])}</td>"
+        f"<tr><td class=\"mono\">{escape(c.get('label', c['id']))}</td>"
         f"<td class=\"mono\"><strong>{escape(c['part_number'])}</strong><div class=\"sub\">{escape(c['package'])} · {escape(c['doc_version'])}</div></td>"
         f"<td class=\"mono\">{escape('/'.join(c['endpoint']) if c['endpoint'] else (c['board'] or '—'))}</td>"
         f"<td>{escape(c['parameter'])}<div class=\"sub\">{escape(c['rating_class'])} → {escape(c['target_field'])}</div></td>"
@@ -827,6 +849,7 @@ th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Cons
 <div class="banner {b_cls}"><strong>{escape(report['overall_label'])}</strong>
   <div>资料 {report['counts']['documents']} 份 · 候选 {report['counts']['candidates']} 项（合规 {report['counts']['ready']} · 绝对最大额定 {report['counts']['absolute_maximum']} · 冲突/错封装/矛盾 {report['counts']['conflicts']} · 缺页缺项 {report['counts']['missing_data']}）</div>
 </div>
+<div>{escape("；".join(report.get("decision_errors", [])))}</div>
 <h2>1. 电气属性提取候选（区分推荐工作条件与绝对最大额定值）</h2>
 <div class="card"><table><thead><tr><th>编号</th><th>料号 / 封装 / 版本</th><th>绑定端点</th><th>参数与类别</th><th>原始值</th><th>换算值</th><th>页码 / 表项 / 条件</th><th>核查与决策</th><th>说明</th></tr></thead><tbody>{rows}</tbody></table></div>
 <h2>2. 器件引脚能力表（按封装区分）</h2>
@@ -838,6 +861,11 @@ def export_datasheets(folder, graph, snapshots=None, extra_docs=None, decisions=
     """Export datasheet_extract.json, datasheet_extract.csv, and datasheet_extract.html."""
     report = extract_datasheets(graph, snapshots, extra_docs, decisions)
 
+    return write_datasheet_report(folder, report)
+
+
+def write_datasheet_report(folder, report):
+    """Persist the exact reviewed evidence, including pre-compaction matches."""
     csv_rows = [["编号", "料号", "封装", "资料版本", "端点", "参数", "额定类别", "目标字段", "原始值", "原始单位", "换算值", "换算单位", "页码", "表项", "条件", "状态", "决策", "问题说明"]]
     for c in report["candidates"]:
         csv_rows.append([

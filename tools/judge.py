@@ -275,10 +275,18 @@ def units_replay(command, data, dest):
     spec["datasheets"] = read(p8 / "units-excerpt.json")
     system, decisions = folder / "system.json", folder / "decisions.json"
     system.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf8")
-    decisions.write_text(json.dumps({f"DS-{i:03d}": "accept" for i in range(1, 5)}), encoding="utf8")
+    preview = folder / "preview"
+    cmd = [*command, "datasheet", "--system", system, "--snapshots", p8 / "p8-boards.json"]
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, encoding="utf8", timeout=45,
+                          env=dict(os.environ, EEMIND_OUTPUT_DIR=str(preview)))
+    require(proc.returncode == 0, "资料预提取失败")
+    first, = preview.iterdir()
+    rows = read(first / "datasheet_extract.json")["candidates"]
+    keys = {row["id"]: "accept" for row in rows if row["doc_id"] == "TEST-UNITS"}
+    require(len(keys) == 4, "未取得四项资料决定编号")
+    decisions.write_text(json.dumps(keys), encoding="utf8")
     output = folder / "output"
-    proc = subprocess.run([*command, "datasheet", "--system", system, "--snapshots", p8 / "p8-boards.json",
-                           "--decisions", decisions, "--strict"], cwd=ROOT, capture_output=True, encoding="utf8",
+    proc = subprocess.run([*cmd, "--decisions", decisions, "--strict"], cwd=ROOT, capture_output=True, encoding="utf8",
                           timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
     require(proc.returncode == 2, "资料错误决策未按预期拦截")
     run, = output.iterdir()

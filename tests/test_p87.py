@@ -14,7 +14,7 @@ from eemind.diagnose import diagnose
 from eemind.powertree import analyze_power_tree
 from eemind.testing import plan_id
 from eemind.topology import build
-from eemind.repair import RepairError, apply_repair, preview_repair
+from eemind.repair import propose_repairs, RepairError, apply_repair, preview_repair
 from eemind.workbench import Workbench
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,9 +132,46 @@ class ReliabilityTests(unittest.TestCase):
                 self.work.datasheet(dict(req, decisions=decisions))
         doc = deepcopy(self.spec["datasheets"][0])
         doc["parameters"][0].update(target_field="power_mw", unit="mW")
+        key = self.work.datasheet(dict(id=self.session, datasheets=[doc]))["datasheet"]["candidates"][0]["id"]
         with self.assertRaisesRegex(ValueError, "不支持字段"):
-            self.work.datasheet(dict(req, decisions={"DS-001":"accept"}, datasheets=[doc]))
+            self.work.datasheet(dict(req, decisions={key:"accept"}, datasheets=[doc]))
         self.assertEqual(set(self.folder.rglob("*")), before)
+
+    def test_changed_excerpts_block_preview_apply_and_repair(self):
+        req = dict(id=self.session)
+        row = self.work.datasheet(req)["datasheet"]["candidates"][0]
+        self.assertEqual(row["label"], "DS-001")
+        before = set(self.folder.rglob("*"))
+        doc = self.spec["datasheets"][0]
+        params = doc["parameters"]
+        for change in (dict(doc_version="next"), dict(doc_id="another"),
+                       dict(endpoint=["host", "J1", "3"]),
+                       dict(parameters=params[::-1]),
+                       dict(parameters=[dict(params[0], max=0.9), params[1]])):
+            docs = [dict(doc, **change)]
+            decisions = {row["id"]: "accept"}
+            request = dict(req, datasheets=docs, decisions=decisions)
+            report = self.work.datasheet(request)["datasheet"]
+            self.assertEqual(report["counts"]["accepted"], 0)
+            self.assertTrue(report["decision_errors"])
+            with self.assertRaisesRegex(ValueError, "重新提取"):
+                self.work.datasheet(dict(request, action="apply"))
+            bundle = propose_repairs(dict(self.spec, datasheets=docs), self.boards,
+                                     datasheet_decisions=decisions)
+            proposal, = [x for x in bundle["proposals"] if x["kind"] == "apply_datasheet_candidates"]
+            self.assertFalse(proposal["can_apply"])
+            self.assertIn("重新提取", proposal["reason"])
+        with self.assertRaisesRegex(ValueError, "重新提取"):
+            self.work.datasheet(dict(req, action="apply", decisions={"DS-001": "accept"}))
+        self.assertEqual(before, set(self.folder.rglob("*")))
+
+    def test_saved_approval_evidence_matches_preview(self):
+        req = dict(id=self.session)
+        key = self.work.datasheet(req)["datasheet"]["candidates"][0]["id"]
+        result = self.work.datasheet(dict(req, decisions={key: "accept"}, action="apply"))
+        path, = self.folder.rglob("datasheet_extract.json")
+        self.assertEqual(read_json(path), result["datasheet"])
+        self.assertEqual(result["applied"][0]["candidate_id"], key)
 
     def test_custom_document_is_used_for_preview_apply_and_compact_reimport(self):
         doc = dict(self.spec["datasheets"][0], doc_id="UPDATED")

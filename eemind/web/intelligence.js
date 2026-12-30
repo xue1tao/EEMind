@@ -495,7 +495,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
             class="${dec === 'reject' || dec === 'rejected' ? 'primary' : ''}">拒绝</button>
         </div>`;
       return `<tr>
-        <td class="code"><strong>${esc(item.id)}</strong></td>
+        <td class="code"><strong title="${esc(item.id)}">${esc(item.label || item.id)}</strong></td>
         <td class="code"><strong>${esc(item.part_number)}</strong><div class="p8Muted">${esc(item.package)} · ${esc(item.doc_version)}</div></td>
         <td class="code">${esc(item.endpoint ? item.endpoint.join('/') : (item.board || '—'))}</td>
         <td><strong>${esc(item.parameter)}</strong><div class="p8Muted">${esc(item.rating_class)} → ${esc(item.target_field)}</div></td>
@@ -569,7 +569,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
         $('p8DsApply').disabled = true;
         dsDecisions[id] = act;
         await loadDatasheets(false);
-        if (act === 'reject') say(`已拒绝候选 ${id}，原工程保持不变`);
+        if (act === 'reject') say(`已拒绝候选 ${id.split("-").slice(0, 2).join("-")}，原工程保持不变`);
       };
     });
     $('p8DsExport').onclick = () => loadDatasheets(true);

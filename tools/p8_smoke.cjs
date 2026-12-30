@@ -143,7 +143,7 @@ async function run() {
     await el('#p8Body:has-text("MP1584EN")').waitFor();
     assert.match(await el('#p8Body').innerText(), /绝对最大额定值/);
     // A draft invalidates prior decisions and downloads, including after leaving the tab.
-    await click('[data-ds-id="DS-001"][data-ds-act="accept"]');
+    await click('[data-ds-id^="DS-001-"][data-ds-act="accept"]');
     await el('#p8DsApply:enabled').waitFor();
     await click('#p8DsExport');
     await el('.p8Downloads a[href$="/datasheet_extract.csv"]').waitFor();
@@ -164,11 +164,11 @@ async function run() {
     await el('#p8DsExport:enabled').waitFor();
     assert.ok(await el('#p8DsApply').isDisabled());
     // First attempt to accept DS-002 (abs max) -> blocked error banner!
-    await click('[data-ds-id="DS-002"][data-ds-act="accept"]');
+    await click('[data-ds-id^="DS-002-"][data-ds-act="accept"]');
     await el('#p8Body:has-text("拦截写入")').waitFor();
     // Reject DS-002 and accept DS-001 (1.0 A -> 1000 mA)
-    await click('[data-ds-id="DS-002"][data-ds-act="reject"]');
-    await click('[data-ds-id="DS-001"][data-ds-act="accept"]');
+    await click('[data-ds-id^="DS-002-"][data-ds-act="reject"]');
+    await click('[data-ds-id^="DS-001-"][data-ds-act="accept"]');
     await click('#p8DsApply');
     await el('#intelligence h1:has-text("资料补全副本")').waitFor();
     await click('#p8DsExport');

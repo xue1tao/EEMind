@@ -293,6 +293,20 @@ class DatasheetExtractionTests(unittest.TestCase):
         # Original spec untouched!
         self.assertEqual(json.dumps(spec, sort_keys=True), orig_json)
 
+    def test_decisions_follow_ordered_documents_and_ignore_object_key_order(self):
+        first = read_json(ROOT / "examples/p8/units-excerpt.json")[0]
+        first.update(endpoint=["main", "J1", "4"], parameters=first["parameters"][:1])
+        second = dict(first, part_number="OTHER", parameters=[dict(first["parameters"][0], max=.6)])
+        docs = [first, second]
+        key = extract_datasheets(self.graph, self.boards, docs)["candidates"][0]["id"]
+        decisions = {key: "accept"}
+        stable = [dict(reversed(list(d.items()))) for d in docs]
+        applied = apply_datasheet_decisions(self.spec, self.boards, decisions, stable, overwrite_existing=True)[3]
+        self.assertEqual([x["value"] for x in applied], [350])
+        for changed in (docs[::-1], [dict(first, parameters=[dict(first["parameters"][0], max=.9)]), second]):
+            with self.assertRaisesRegex(ValueError, "重新提取"):
+                apply_datasheet_decisions(self.spec, self.boards, decisions, changed, overwrite_existing=True)
+
     def test_cli_strict_exit_codes_and_exports(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -306,7 +320,8 @@ class DatasheetExtractionTests(unittest.TestCase):
                                 "page": "p.3", "table": "Table 2", "condition": "Ta=25C"}],
             }]), encoding="utf8")
             dec_ok = tmp_path / "dec_ok.json"
-            dec_ok.write_text(json.dumps({"DS-001": "accept"}), encoding="utf8")
+            candidate = extract_datasheets(self.graph, self.boards, read_json(ds_ok))["candidates"][0]
+            dec_ok.write_text(json.dumps({candidate["id"]: "accept"}), encoding="utf8")
 
             # Pending without decisions -> exit 3
             p3 = subprocess.run(

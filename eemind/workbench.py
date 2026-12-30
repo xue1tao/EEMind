@@ -21,7 +21,7 @@ from .drawing import export_drawing
 from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
-from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions
+from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions, write_datasheet_report
 from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
 from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply, list_adapters
@@ -530,7 +530,7 @@ class Workbench:
             _json(folder / "system.json", new_spec)
             _json(folder / "boards.json", compact)
             write_report(_json(folder / "topology.json", new_graph))
-            export_datasheets(folder, new_graph, compact, docs, decisions=decisions)
+            write_datasheet_report(folder, report)
             return dict(
                 self._save(Session(new_spec, compact, folder, "offline")),
                 graph=new_graph,
