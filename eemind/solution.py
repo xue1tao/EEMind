@@ -137,10 +137,14 @@ a{color:#006e66;font-weight:600;margin-right:20px}p{overflow-wrap:anywhere}small
                      '<a href="wiring.csv">下载接线表</a><a href="solved.json">查看新清单</a></p>')
     else:
         parts.append("<h2>" + escape(result["reason"]) + "</h2>")
+        if result.get("lock_conflicts"):
+            parts.append("<p>请核实这些针脚的用途和锁定依据。保留其余约束，确认后再求解。</p>")
+        if result.get("shortage"):
+            parts.append("<p>当前锁定和角色限制下无法一一配对。下列候选只按角色筛选，不能作为接线建议。</p>")
         for code, why in result.get("issues", {}).items():
             parts.append(f"<p>{escape(code)}　{escape(why)}</p>")
         for group in result.get("candidates", []):
-            ends = "、".join(label(ep) for ep in group["right"])
+            ends = "、".join(label(ep) for ep in group["right"]) or "无兼容端点"
             parts.append(f'<p>{escape(label(group["left"]))} → {escape(ends)}</p>')
         parts.append("<p>未生成可用线束，请复核约束与端子声明。</p>")
     parts.append('<h2>原始接线</h2><p><a href="before.html">查看原始审查</a>'

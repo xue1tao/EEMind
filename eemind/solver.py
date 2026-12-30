@@ -47,6 +47,31 @@ def _problems(rows):
     return [f for row in rows for f in row["findings"] if f["level"] != "info"]
 
 
+def _shortage(choices):
+    """Return a Hall witness when even a role-only matching is impossible."""
+    owner = {}
+
+    def augment(a, reached, targets):
+        reached.add(a)
+        for b in choices[a]:
+            if b in targets:
+                continue
+            targets.add(b)
+            if b not in owner or augment(owner[b], reached, targets):
+                owner[b] = a
+                return True
+        return False
+
+    for a in choices:
+        reached, targets = set(), set()
+        if not augment(a, reached, targets):
+            # All visited right pins are taken by other visited left pins.
+            return {"left": [list(ep) for ep in sorted(reached)],
+                    "right": [list(ep) for ep in sorted(targets)],
+                    "missing": len(reached) - len(targets)}
+    return None
+
+
 def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
     graph = build(spec, snapshots)
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
@@ -65,20 +90,32 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
             return stop("unknown", f"{_label(ep)} 缺少有效端子声明，请核实网名和信号角色")
         facts[ep] = fact
 
+    conflicts = []
+    for a, b in locks.items():
+        if not _compatible(facts[a], facts[b]):
+            conflicts.append({"left": list(a), "right": list(b),
+                              "signals": [facts[p]["protocol"] + " " + facts[p]["signal"] for p in (a, b)]})
+    if conflicts:
+        reasons = [f"锁定 {_label(c['left'])} ({c['signals'][0]}) 与 "
+                   f"{_label(c['right'])} ({c['signals'][1]}) 不兼容" for c in conflicts]
+        return stop("unsatisfiable", "；".join(reasons), blocked_endpoint=conflicts[0]["left"],
+                    lock_conflicts=conflicts)
+
     choices = {}
     taken = set(locks.values())
     for a in left:
         pool = [locks[a]] if a in locks else [b for b in right if b not in taken]
         valid = [b for b in pool if _compatible(facts[a], facts[b])]
-        if not valid:
-            if a in locks:
-                b = locks[a]
-                msg = (f"锁定 {_label(a)} ({facts[a]['protocol']} {facts[a]['signal']}) 与 "
-                       f"{_label(b)} ({facts[b]['protocol']} {facts[b]['signal']}) 不兼容")
-            else:
-                msg = f"{_label(a)} ({facts[a]['protocol']} {facts[a]['signal']}) 在未锁定端子中无兼容对端"
-            return stop("unsatisfiable", msg, blocked_endpoint=list(a))
         choices[a] = sorted(valid, key=lambda b: (old.get(a) != b, b))
+
+    shortage = _shortage(choices)
+    if shortage:
+        group, targets = shortage["left"], shortage["right"]
+        names = "、".join(map(_label, group))
+        ends = "、".join(map(_label, targets)) or "无"
+        reason = f"兼容端子不足。{len(group)} 个端点（{names}）只能使用 {len(targets)} 个对端（{ends}）"
+        return stop("unsatisfiable", reason, shortage=shortage, blocked_endpoint=group[0],
+                    candidates=[{"left": list(a), "right": [list(b) for b in choices[a]]} for a in left])
 
     best = None
     best_cost = len(left) + 1

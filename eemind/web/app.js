@@ -601,6 +601,10 @@ function outcome() {
     `${icon('error')}<b>${s.status==='unknown'?'需确认':'约束无解'}</b><span>${esc(reason)}</span>`;
   box.insertAdjacentHTML('beforeend',`<a target="_blank" rel="noopener" href="${url(solution,'solution.html')}">求解报告 ${icon('external')}</a>`);
   if(ok)box.insertAdjacentHTML('beforeend',routeSummary(s));
+  if(s.lock_conflicts)box.insertAdjacentHTML('beforeend',
+    `<b>请核实 ${s.lock_conflicts.length} 对冲突锁定。保留其余约束，确认针脚用途后重新求解。</b>`);
+  if(s.shortage)box.insertAdjacentHTML('beforeend',
+    '<b>请检查上述端点的信号角色和锁定范围。求解报告列出了各针脚的候选对端。</b>');
 }
 $('outcome').onclick=e=>{
   const target=e.target.closest('[data-route-index]');

@@ -91,6 +91,7 @@ async function test() {
     await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/UART RX/);
     assert.equal(await count('#routeSummary'),0);
+    assert.match(await page.locator('#outcome').innerText(),/请核实 1 对冲突锁定/);
     await compare();
     assert.equal(await count('.proposal [href$="wiring.csv"]'),0);
     assert.match(await page.locator('.proposal').innerText(),/UART RX/);

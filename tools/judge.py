@@ -116,7 +116,10 @@ def verify(key, run, data):
         if key == "i2c-addr-conflict":
             require("0x48" in issues[0]["findings"][0]["reason"], "地址异常")
     elif key == "blocked":
-        require(read(run / "solution.json")["status"] == "unsatisfiable", "应为约束无解")
+        result = read(run / "solution.json")
+        require(result["status"] == "unsatisfiable" and result.get("lock_conflicts") == [
+            {"left": ["main", "J1", "2"], "right": ["comm", "J1", "2"], "signals": ["UART RX", "UART RX"]}
+        ] and "wires" not in result, "锁定冲突应明确定位到第 2 针的两个 RX，不能生成接线")
     else:
         verify_solution(run, data)
         if key == "compare":

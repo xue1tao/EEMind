@@ -5,7 +5,7 @@ import unittest
 
 from eemind.contracts import read_json
 from eemind.review import review
-from eemind.solver import solve
+from eemind.solver import _shortage, solve
 from eemind.topology import build
 from tools.solver_benchmark import run as compare_orders
 
@@ -66,6 +66,42 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(result["status"], "unsatisfiable")
         self.assertEqual(result["candidates"][1]["right"], result["candidates"][2]["right"])
         self.assertEqual(result["stats"]["reviews"], 0)
+
+        limited = self.run_case(max_nodes=1)
+        self.assertEqual(limited["status"], "unsatisfiable")
+        self.assertEqual(limited["stats"]["nodes"], 0)
+        self.assertEqual(limited["shortage"], dict(left=self.config["left"][1:3],
+                                                   right=self.config["right"][1:2], missing=1))
+
+    def test_all_three_by_three_role_graphs_against_permutations(self):
+        ends = [(str(i),) for i in range(3)]
+        for mask in range(512):
+            choices = {a: [b for j, b in enumerate(ends) if mask & (1 << (3*i + j))]
+                       for i, a in enumerate(ends)}
+            possible = any(all(b in choices[a] for a, b in zip(ends, order))
+                           for order in permutations(ends))
+            witness = _shortage(choices)
+            self.assertEqual(witness is None, possible, mask)
+            if witness:
+                targets = {b for a in witness["left"] for b in choices[tuple(a)]}
+                self.assertEqual(targets, set(map(tuple, witness["right"])))
+                self.assertLess(len(targets), len(witness["left"]))
+
+    def test_large_competing_group(self):
+        ends = [(str(i),) for i in range(64)]
+        result = _shortage({a: ends[:-1] for a in ends})
+        self.assertEqual((len(result["left"]), len(result["right"])), (64, 63))
+
+    def test_bad_lock_takes_priority_over_consequences(self):
+        self.config = read("uart-blocked")
+        self.config["left"].reverse()
+        result = self.run_case()
+        self.assertEqual(result["lock_conflicts"][0]["signals"], ["UART RX", "UART RX"])
+        self.assertEqual(result["blocked_endpoint"], ["main", "J1", "2"])
+        self.config["locked"].append(self.spec["wires"][2])
+        result = self.run_case()
+        self.assertEqual(len(result["lock_conflicts"]), 2)
+        self.assertNotIn("wires", result)
 
     def test_locked_rx_pair_cannot_be_overridden(self):
         self.config = read("uart-blocked")
