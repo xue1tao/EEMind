@@ -347,3 +347,5 @@ button.inspect:hover{border-color:var(--blue-border);text-decoration:none}
   .routeLine>span:nth-child(2){grid-column:2/4;text-align:right}
   .routeLine small{font-size:11px}
 }
+.lockActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-basis:100%;min-width:0}
+.lockActions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;padding:8px 12px}

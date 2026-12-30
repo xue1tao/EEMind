@@ -556,7 +556,9 @@ $('scope').onclick=()=>{
   $('lockFile').onchange=async()=>{try{$('jsonText').value=await readFile('lockFile');}catch(e){say(e.message);}};
 };
 $('solve').onclick=()=>task('正在求解并重新审查完整拓扑…',async()=>{
-  const result=await api('solve',{id:original.id,constraints:scopeFields()});
+  presentSolution(await api('solve',{id:original.id,constraints:scopeFields()}));
+});
+function presentSolution(result){
   solution=result; after=result.solution.status==='solved';
   if(after) {
     const chosen=result.solution.mapping[0];
@@ -564,7 +566,7 @@ $('solve').onclick=()=>task('正在求解并重新审查完整拓扑…',async()
     if(index>=0)pair=index;
   }
   focus=-1; filter='all'; render();
-});
+}
 function routeSummary(s) {
   const changes=[], retained=[];
   const endpoint=(ep,i,side)=>ep
@@ -602,13 +604,46 @@ function outcome() {
   box.insertAdjacentHTML('beforeend',`<a target="_blank" rel="noopener" href="${url(solution,'solution.html')}">求解报告 ${icon('external')}</a>`);
   if(ok)box.insertAdjacentHTML('beforeend',routeSummary(s));
   if(s.ambiguity)box.insertAdjacentHTML('beforeend',
-    '<span>只列出一处差异，可能还有其他选择。核实后在「求解约束」中锁定配对并重新求解。</span>');
+    `<div class="lockActions"><b>核实 ${esc(label(s.ambiguity.endpoint))} 的实际去向后选择。这里只展示两个示例。</b>
+    ${s.ambiguity.options.map((ep,i)=>`<button data-bind="${i}">锁定到 ${esc(label(ep))}</button>`).join('')}</div>`);
   if(s.lock_conflicts)box.insertAdjacentHTML('beforeend',
-    `<b>请核实 ${s.lock_conflicts.length} 对冲突锁定。保留其余约束，确认针脚用途后重新求解。</b>`);
+    `<div class="lockActions"><b>请核实 ${s.lock_conflicts.length} 对冲突锁定。仅在允许改线时解除。</b>
+    ${s.lock_conflicts.map((row,i)=>`<button data-release="${i}">复核 ${esc(label(row.left))} ↔ ${esc(label(row.right))}</button>`).join('')}</div>`);
+  if(solution.previousRun)box.insertAdjacentHTML('beforeend','<button id="undoLockTrial">撤销本次约束调整</button>');
   if(s.shortage)box.insertAdjacentHTML('beforeend',
     '<b>请检查上述端点的信号角色和锁定范围。求解报告列出了各针脚的候选对端。</b>');
 }
 $('outcome').onclick=e=>{
+  if(e.target.closest('#undoLockTrial')){
+    const prev=solution.previousRun;
+    constraints=prev.constraints; pair=prev.pair; after=false;
+    resetLocks();
+    presentSolution(prev.result);
+    return;
+  }
+  const change=e.target.closest('[data-bind],[data-release]');
+  if(change){
+    const run=solution, s=run.solution, adding=change.hasAttribute('data-bind');
+    const conflict=adding?null:s.lock_conflicts[Number(change.dataset.release)];
+    const wire=adding?[s.ambiguity.endpoint,s.ambiguity.options[Number(change.dataset.bind)]]:[conflict.left,conflict.right];
+    const fixed=s.constraints.locked||[];
+    const locked=adding?[...fixed,wire]:fixed.filter(w=>key(w)!==key(wire));
+    const cfg={...s.constraints,locked};
+    const title=adding?'确认新增锁定':'确认解除锁定';
+    dialog(title,`<h3>${esc(wire.map(label).join(' ↔ '))}</h3>
+      <p>锁定数量 ${fixed.length} → ${locked.length} 对。其余约束保持不变。</p>
+      <p>请先核实实物针号和用途。本次只调整当前会话的求解约束，重新审查整图，原工程不变。</p>`,
+      adding?'锁定并重新求解':'解除并重新求解',async()=>{
+        if(solution!==run)throw new Error('求解结果已更新，请重新核实');
+        const sid=original.id, submit=$('confirm');
+        const result=await api('solve',{id:sid,constraints:cfg});
+        if(solution!==run||original.id!==sid||!$('modal').open||submit!==$('confirm'))return;
+        result.previousRun={result:run,constraints,pair};
+        constraints=JSON.stringify(cfg,null,2);
+        close(); presentSolution(result);
+      });
+    return;
+  }
   const target=e.target.closest('[data-route-index]');
   if(target){
     const row=solution.solution.mapping[+target.dataset.routeIndex];

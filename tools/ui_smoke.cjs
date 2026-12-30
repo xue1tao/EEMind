@@ -91,6 +91,16 @@ async function test() {
     await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/UART RX/);
     assert.equal(await count('#routeSummary'),0);
+    await click('[data-release="0"]');
+    await click('#cancel');
+    assert.equal(await count('#outcome.bad'),1);
+    await click('[data-release="0"]');
+    const retry=page.waitForRequest(r=>r.url().endsWith('/api/solve'));
+    await click('#confirm');
+    assert.deepEqual((await retry).postDataJSON().constraints.locked.map(w=>w[0][2]),['1','4']);
+    await wait('#outcome.ok');
+    await click('#undoLockTrial');
+    await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/请核实 1 对冲突锁定/);
     await compare();
     assert.equal(await count('.proposal [href$="wiring.csv"]'),0);
@@ -227,6 +237,14 @@ async function test() {
     assert.equal(await count('.export[href$="wiring.csv"],.export[href$="solved.json"]'),0);
     await click('#close');
 
+    for(const i of [0,1]){
+      await click('[data-bind="'+i+'"]');
+      await click('#confirm');
+      await wait('#outcome.ok');
+      assert.match(await page.locator('[data-route-index="0"][data-side="new"]').innerText(),new RegExp('comm/J1/'+(i+1)));
+      await click('#undoLockTrial');
+      await wait('#outcome.bad');
+    }
     const crossed=JSON.parse(fs.readFileSync(file('upgrade')));
     const wires=crossed.wires;
     [wires[0][1],wires[3][1]]=[wires[3][1],wires[0][1]];
