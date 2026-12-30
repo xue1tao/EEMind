@@ -618,7 +618,7 @@ $('outcome').onclick=e=>{
     const line=Array.from($('canvas').querySelectorAll('[data-route]')).find(el=>el.dataset.route===route);
     if(line){
       line.classList.add('located');
-      const selected=box.querySelector(`[data-route-index="${target.dataset.routeIndex}"][data-side="${target.dataset.side}"]`);
+      const selected=$('outcome').querySelector(`[data-route-index="${target.dataset.routeIndex}"][data-side="${target.dataset.side}"]`);
       selected.setAttribute('aria-current','true');
       selected.focus({preventScroll:true});
       line.scrollIntoView({block:'nearest',inline:'nearest'});
