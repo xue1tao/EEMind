@@ -28,6 +28,12 @@ async function main(){
     }
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    assert.equal(await page.locator('.steps a').count(),3);
+    for (const [index,text] of [/UART-02/,/逐针改线清单/,/两个 RX|UART RX/].entries()){
+      await page.locator('.steps a').nth(index).click();
+      assert.match(await page.locator('body').innerText(),text);
+      await page.goBack();
+    }
     await page.locator('a[href="units/report/datasheet_extract.html"]').click();
     const units = page.locator('table').first();
     assert.match(await units.innerText(),/350.0 mA/);

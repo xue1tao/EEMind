@@ -10,7 +10,55 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
+## 评委快速复现
+
+先运行七例验收，在报告顶部依次打开「旧线束」「锁住电源和地」「再锁第 2 针」，再在工作台选择「主控改版」手动改变锁定条件。[电平裕量与负载下限](docs/levels.md)是两个额外的工作台案例，均可逐针查看计算依据。
+
+|拿到的文件|体验工作台|运行七例验收|
+|---|---|---|
+|完整 Windows x64 评审包|解压后双击「启动工作台.cmd」|双击「一键验收.cmd」，无需另装 Python|
+|GitHub 源码 ZIP 或克隆的仓库|Python 3.12 运行 `python -m eemind ui`|运行 `python -X utf8 -m tools.judge --open`|
+|单独的 Windows 程序包|双击 EEMind.exe|验收脚本随源码和完整评审包提供|
+
+GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过，共核验 31 个导出文件**。通过表示程序给出了预期结果，其中包括识别冲突、无解和资料不足。
+
+|七例验收中的输入|预期结果|单例退出码|
+|---|---|---|
+|主控改版 `upgrade.json`|第 2 针只有接收端，第 3 针有两个发送端|2|
+|共轨供电 `power-budget.json`|总负载 550 mA，供电 500 mA，超出 50 mA|2|
+|设备重址 `i2c-addr-conflict.json`|同一总线上两个设备的地址均为 0x48|2|
+|缺少地址 `i2c-addr-incomplete.json`|待确认，提示补充地址|3|
+|允许改线 `upgrade.json` + `uart-pins.json`|两根线改动，结果与 `rewired.json` 一致|0|
+|追加锁定 `upgrade.json` + `uart-blocked.json`|无解，仅保留四份诊断文件|2|
+|对比版本 `uart.json` → `upgrade.json`|12 项针脚差异，旧线束受影响 2 根，存在改线方案|2|
+
+输入文件位于 [examples/phase2](examples/phase2)。在仓库根目录运行 `python -X utf8 -m tools.judge` 即可执行全部七例。预期全部命中时，验收脚本返回 0。
+
+[逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
+
+### 在工作台验证改线建议
+
+打开「主控改版」，保留第 1、4 针锁定，点击「求解线束」。在「逐针改线」里依次点击原接点和建议接点，观察通信板第 2、3 针如何互换。切回原始接线并追加锁定第 2 针，确认报告指出两个 RX 被锁在一起，且本轮没有接线表。
+
+[查看求解和无解依据](docs/phase4.md) · [资料审批与原值保护](docs/p10.md) · [案例复现指南](docs/judges.md)
+
+[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)
+
+**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+
+完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
+
+|视频位置|可以复核的结果|
+|---|---|
+|00:12 导入 → 00:31 版本对比|两条 UART 冲突。针脚表新增 8 针、变更 4 针，旧线束有两根线受影响|
+|00:51 求解 → 01:11 追加锁定|第 1、4 针不动，交换通信板第 2、3 针。若再锁住第 2 针则无解，不生成接线表|
+|01:34 电平 → 01:54 负载 → 02:09 缺失信息|高电平差 300 mV，电源至少超载 150 mA，传感器地址缺失时保留待确认|
+|02:16 验收报告|对照各案例的预期退出码、报告和导出文件|
+
 [观看 P10 工作台实操 · 35 秒，无声中文字幕](docs/demo/pins.mp4) · [字幕](docs/demo/pins.srt)
+
+<details>
+<summary>扩展复验、STM32 示例与历史发布包</summary>
 
 **P11.2 旧审批复验**　[资料对照](docs/judges.md#四项资料为何只接受一项)把电流上限从 350 mA 改为 900 mA。运行一键验收，打开「查看过期决定」，核对旧决定全部失效。顶部 CI 徽章对应 main，参赛版本请按开发分支的具体提交复验。
 
@@ -42,44 +90,7 @@
 
 复现本分支的新增功能请使用上方参赛开发分支源码，或使用与提交号一致的本地候选包。历史版完整评审包已包含当时的免安装版。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。
 
-[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)
-
-**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
-
-完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
-
-|视频位置|可以复核的结果|
-|---|---|
-|00:12 导入 → 00:31 版本对比|两条 UART 冲突。针脚表新增 8 针、变更 4 针，旧线束有两根线受影响|
-|00:51 求解 → 01:11 追加锁定|第 1、4 针不动，交换通信板第 2、3 针。若再锁住第 2 针则无解，不生成接线表|
-|01:34 电平 → 01:54 负载 → 02:09 缺失信息|高电平差 300 mV，电源至少超载 150 mA，传感器地址缺失时保留待确认|
-|02:16 验收报告|对照各案例的预期退出码、报告和导出文件|
-
-## 评委快速复现
-
-先运行七例验收，再在工作台选择「主控改版」手动改变锁定条件。[电平裕量与负载下限](docs/levels.md)是两个额外的工作台案例，均可逐针查看计算依据。
-
-|拿到的文件|体验工作台|运行七例验收|
-|---|---|---|
-|完整 Windows x64 评审包|解压后双击「启动工作台.cmd」|双击「一键验收.cmd」，无需另装 Python|
-|GitHub 源码 ZIP 或克隆的仓库|Python 3.12 运行 `python -m eemind ui`|运行 `python -X utf8 -m tools.judge --open`|
-|单独的 Windows 程序包|双击 EEMind.exe|验收脚本随源码和完整评审包提供|
-
-GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过，共核验 31 个导出文件**。通过表示程序给出了预期结果，其中包括识别冲突、无解和资料不足。
-
-|七例验收中的输入|预期结果|单例退出码|
-|---|---|---|
-|主控改版 `upgrade.json`|第 2 针只有接收端，第 3 针有两个发送端|2|
-|共轨供电 `power-budget.json`|总负载 550 mA，供电 500 mA，超出 50 mA|2|
-|设备重址 `i2c-addr-conflict.json`|同一总线上两个设备的地址均为 0x48|2|
-|缺少地址 `i2c-addr-incomplete.json`|待确认，提示补充地址|3|
-|允许改线 `upgrade.json` + `uart-pins.json`|两根线改动，结果与 `rewired.json` 一致|0|
-|追加锁定 `upgrade.json` + `uart-blocked.json`|无解，仅保留四份诊断文件|2|
-|对比版本 `uart.json` → `upgrade.json`|12 项针脚差异，旧线束受影响 2 根，存在改线方案|2|
-
-输入文件位于 [examples/phase2](examples/phase2)。在仓库根目录运行 `python -X utf8 -m tools.judge` 即可执行全部七例。预期全部命中时，验收脚本返回 0。
-
-[逐项操作和预期结果](docs/judges.md) · [目标验收表](ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
+</details>
 
 ## 打开可视化工作台
 

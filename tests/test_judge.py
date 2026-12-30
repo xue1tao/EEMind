@@ -68,6 +68,33 @@ class JudgeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "4 组"):
             judge.verify_solution(self.dest, self.data)
 
+    def test_correct_rule_on_wrong_pin_fails_walkthrough(self):
+        rows = [dict(status="error", findings=[dict(code=code)],
+                     endpoints=[["comm", "J1", pin], ["main", "J1", pin]])
+                for code, pin in (("UART-02", "3"), ("UART-01", "2"))]
+        (self.dest / "topology.json").write_text(json.dumps(dict(review=rows)), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "冲突端点"):
+            judge.verify("upgrade", self.dest, self.data)
+
+    def test_walkthrough_requires_verified_original_and_new_endpoints(self):
+        import sys
+        case = next(c for c in judge.CASES if c[0] == "solve")
+        row = judge.run_case([sys.executable, "-X", "utf8", "-m", "eemind"], self.data, self.dest, case)
+        self.assertTrue(row["passed"], row)
+        run = (self.dest / row["report"]).parent
+        sheet = run / "wiring.csv"
+        raw = sheet.read_bytes()
+        sheet.write_bytes(raw.replace(b"comm/J1/2,comm/J1/3", b"comm/J1/1,comm/J1/3"))
+        with self.assertRaisesRegex(ValueError, "接线表"):
+            judge.verify_solution(run, self.data)
+        sheet.write_bytes(raw)
+        path = run / "solution.json"
+        data = judge.read(path)
+        data["mapping"][1]["action"] = "keep"
+        path.write_text(json.dumps(data), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "逐针映射"):
+            judge.verify_solution(run, self.data)
+
     def test_failure_is_reported_and_remaining_cases_still_run(self):
         original = subprocess.run
         def fail_first(*args, **kw):
@@ -84,6 +111,8 @@ class JudgeTests(unittest.TestCase):
         page = (folder / "index.html").read_text(encoding="utf8")
         self.assertIn("6 / 7", page)
         self.assertIn("实际为 1", page)
+        self.assertIn("主案例证据不完整", page)
+        self.assertNotIn('class="steps"', page)
         for row in records:
             self.assertTrue((folder / row["log"]).is_file())
             if row["passed"]:

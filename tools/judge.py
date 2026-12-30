@@ -98,9 +98,22 @@ def verify_solution(run, data):
     require(len(rows) == 4 and all(r["status"] == "no_conflict" for r in rows), "应有 4 组复验且均未见冲突")
     with (run / "wiring.csv").open(encoding="utf-8-sig", newline="") as csvfile:
         records = list(csv.DictReader(csvfile))
-    actual = [(r["左端"], r["新对端"], r["锁定"]) for r in records]
-    require(actual == [(f"main/J1/{i}", f"comm/J1/{j}", "是" if i == j else "否")
-                       for i, j in enumerate((1, 3, 2, 4), 1)], "接线表针脚或锁定状态异常")
+    expected = read(data / "rewired.json")["wires"]
+    require(result.get("added") == 0 and result.get("wires") == expected
+            and read(run / "topology.json").get("wires") == expected, "求解与复验接线不一致")
+    signals = [("POWER GND", "POWER GND"), ("UART RX", "UART TX"),
+               ("UART TX", "UART RX"), ("POWER SOURCE", "POWER SINK")]
+    mapping, sheet = [], []
+    for i, ((left, right), roles) in enumerate(zip(expected, signals), 1):
+        previous = ["comm", "J1", str(i)]
+        keep = i in (1, 4)
+        mapping.append(dict(left=left, previous=previous, right=right, signals=list(roles),
+                            action="keep" if keep else "move", locked=keep))
+        sheet.append(["/".join(left), roles[0], "/".join(previous), "/".join(right), roles[1],
+                      "保留" if keep else "换针", "是" if keep else "否"])
+    require(result.get("mapping") == mapping, "逐针映射与原接点、角色或锁定状态不符")
+    columns = ["左端", "左端信号", "原对端", "新对端", "右端信号", "动作", "锁定"]
+    require(records == [dict(zip(columns, row)) for row in sheet], "接线表针脚、角色、动作或锁定状态异常")
 
 
 def verify(key, run, data):
@@ -110,6 +123,11 @@ def verify(key, run, data):
         found = sorted(f["code"] for r in issues for f in r["findings"])
         state = "unknown" if key == "i2c-addr-incomplete" else "error"
         require(found == RULES[key] and all(r["status"] == state for r in issues), f"实际规则 {found}")
+        if key == "upgrade":
+            endpoints = {f["code"]: sorted(row["endpoints"]) for row in issues for f in row["findings"]}
+            require(endpoints == {code: [["comm", "J1", pin], ["main", "J1", pin]]
+                                  for code, pin in (("UART-02", "2"), ("UART-01", "3"))},
+                    "原线束的 UART 冲突端点不符")
         if key == "power-budget":
             text = issues[0]["findings"][0]["reason"]
             require("550 mA" in text and "缺口 50 mA" in text, "电流预算异常")
@@ -356,6 +374,20 @@ def extended_checks(command, data, dest):
                 robot_revision=audit["revision"], six_board=six, production={"code": result.returncode, "files": 0}, passed=True)
 
 
+def walkthrough(records):
+    evidence = {r["case"]: r["report"] for r in records if r["passed"]}
+    if not {"upgrade", "solve", "blocked"} <= evidence.keys():
+        return '<p class="error">主案例证据不完整，请查看下方失败项及日志。</p>'
+    steps = [("upgrade", "旧线束", "第 2 针两端都是 RX，第 3 针两端都是 TX。"),
+             ("solve", "锁住电源和地", "通信板第 2、3 针互换，四组复验未见冲突。"),
+             ("blocked", "再锁第 2 针", "两个 RX 被固定在一起。无解，不生成接线表。")]
+    links = "".join(f'<a href="{escape(evidence[key])}"><span>0{i}　{title}</span>{text}</a>'
+                    for i, (key, title, text) in enumerate(steps, 1))
+    csv_path = Path(evidence["solve"]).with_name("wiring.csv").as_posix()
+    return (f'<div class="steps">{links}</div><a href="{escape(csv_path)}" download>'
+            '下载第 2 步逐针接线表 CSV</a>')
+
+
 def render(records, mode, stamp, extra):
     passed = sum(r["passed"] for r in records)
     rows = []
@@ -403,7 +435,7 @@ def render(records, mode, stamp, extra):
         detail = f'<p class="error">扩展复验失败 · {escape(extra["error"])}</p>'
     if extra.get("bundle"):
         mode += f" · {extra['bundle']['commit'][:12]} · 已核对 {extra['bundle']['checked_files']} 个随包文件"
-    return template.substitute(extra=detail, outcome="通过" if extra["passed"] else "失败", rows="\n".join(rows), mode=escape(mode), stamp=stamp,
+    return template.substitute(walkthrough=walkthrough(records), extra=detail, outcome="通过" if extra["passed"] else "失败", rows="\n".join(rows), mode=escape(mode), stamp=stamp,
                                total=len(records), passed=passed, failed=len(records)-passed,
                                status="pass" if passed == len(records) and extra["passed"] else "fail",
                                exports=sum(len(r["files"]) for r in records if r["passed"]))
