@@ -778,10 +778,17 @@ $('exports').onclick=()=>{
   const scope=cfg?[cfg.left[0],cfg.right[0]].map(ep=>esc(label(ep.slice(0,2)))).join(' ↔ '):'';
   const saved=current.baseName && !output.files.includes('system.json')?
     '<p>另存副本 · 编辑时的清单与快照</p><button id="copySystem">下载清单</button> <button id="copyBoards">下载快照</button>':'';
-  const asmBtn=!files.includes('assembly.html') && graph().wires.length?
+  const solved=solution?.solution.status==='solved';
+  const context=!solution?'当前审查结果':!solved?'本轮没有可用方案，仅提供诊断文件':
+    after?'当前显示求解后接线':'当前显示原始接线。新系统清单和逐针接线表对应求解后方案';
+  const asmBtn=(!solution || after) && !files.includes('assembly.html') && graph().wires.length?
     `<button id="genAssembly" class="option">${icon('blueprint')}生成当前视图的线束装配图与裁线表</button>`:'';
-  dialog('导出结果',`<p>${cfg?'本次求解范围　'+scope+' · '+(cfg.locked||[]).length+' 对锁定':'当前审查结果'}。文件已保存到本地。</p>
+  const replay=cfg?`<section class="replayConfig">
+    <b>本轮约束 · ${scope}</b><p>${cfg.left.length} 对端子，锁定 ${(cfg.locked||[]).length} 对。与原始清单和同一网表一起导入，可重新求解。</p>
+    <button id="saveConstraints">${icon('download')}下载约束 constraints.json</button></section>`:'';
+  dialog('导出结果',`<p id="exportContext">${context}。</p>${replay}
     <div class="path">${esc(output.directory)}</div>${links.join('')}${asmBtn}${saved}`);
+  if(cfg)$('saveConstraints').onclick=()=>download('constraints.json',JSON.stringify(cfg,null,2));
   if(saved){
     $('copySystem').onclick=()=>download('system.json',current.system);
     $('copyBoards').onclick=()=>download('boards.json',current.snapshots);

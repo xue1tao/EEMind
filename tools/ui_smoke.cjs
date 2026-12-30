@@ -19,6 +19,13 @@ async function test() {
     page.on('pageerror', err=>errors.push(err.message));
     page.setDefaultTimeout(7000);
     const click = sel=>page.locator(sel).first().click();
+    async function saveConstraints(){
+      const pending=page.waitForEvent('download');
+      await click('#saveConstraints');
+      const download=await pending;
+      assert.equal(download.suggestedFilename(),'constraints.json');
+      return JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+    }
     const count = sel=>page.locator(sel).count();
     const wait = sel=>page.waitForSelector(sel);
     const ready = ()=>page.locator('#busy').waitFor({state:'hidden'});
@@ -99,6 +106,15 @@ async function test() {
     await click('#confirm');
     assert.deepEqual((await retry).postDataJSON().constraints.locked.map(w=>w[0][2]),['1','4']);
     await wait('#outcome.ok');
+    await click('#exports');
+    const trialConfig=await saveConstraints();
+    assert.deepEqual(trialConfig.locked.map(w=>w[0][2]),['1','4']);
+    await click('#close');
+    await click('[data-view=old]');
+    await click('#exports');
+    assert.match(await page.locator('#exportContext').innerText(),/当前显示原始接线/);
+    assert.equal(await count('#genAssembly'),0);
+    await click('#close');
     await click('#undoLockTrial');
     await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/请核实 1 对冲突锁定/);
@@ -110,6 +126,11 @@ async function test() {
     assert.equal(await count('[href$="wiring.csv"]'),0);
     await click('#close');
 
+    await click('#exports');
+    assert.equal(await count('#genAssembly'),0);
+    const blockedConfig=await saveConstraints();
+    assert.equal(blockedConfig.locked.length,3);
+    await click('#close');
     const items=await count('[data-case]');
     assert.equal(items,16);
     for(let i=0; i<items; i++) {
@@ -174,7 +195,8 @@ async function test() {
     await click('#open');
     await page.setInputFiles('#system',file('upgrade'));
     await page.setInputFiles('#snap',file('boards'));
-    await page.setInputFiles('#config',file('uart-blocked'));
+    await page.setInputFiles('#config',{name:'constraints.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(blockedConfig))});
     await click('#confirm');
     await wait('#name:text-is("upgrade")');
     await click('#solve');

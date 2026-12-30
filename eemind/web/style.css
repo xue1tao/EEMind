@@ -349,3 +349,6 @@ button.inspect:hover{border-color:var(--blue-border);text-decoration:none}
 }
 .lockActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-basis:100%;min-width:0}
 .lockActions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;padding:8px 12px}
+.replayConfig{padding:12px 14px;margin:10px 0;background:var(--blue-soft);border:1px solid var(--blue-border);border-radius:10px;overflow-wrap:anywhere}
+.replayConfig p{margin:5px 0 10px;font-size:13px}
+.replayConfig button{white-space:normal;height:auto;padding:9px}
