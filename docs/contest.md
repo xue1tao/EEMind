@@ -4,25 +4,30 @@
 
 **参赛方向**　工具生态赛道（CLI / 脚本）
 
-**源码与记录**　[GitHub 参赛分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)
-
-**新版实操**　[逐针改线与锁定复核](demo/route.mp4) · [字幕](demo/route.srt)。约 55 秒，本地合成中文旁白与中文字幕。录自 P12.1 工作台。
-
-**现场复算**　视频下方的交互接线图可切换锁定状态，下载[可解示例](demo/rewire.json)与[无解示例](demo/blocked.json)。在工作台打开复现文件后重新求解，对照两次结果。该功能晚于视频录制。
-
-**完整讲解**　[下载本届演示 MP4，约 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4) · [查看字幕](demo/EEMind.srt)
-
-**P10 补充实操**　[保留 PB6，修复串口重映射冲突](demo/pins.mp4) · [字幕](demo/pins.srt) · [复验步骤](p10.md)。约 35 秒，无声中文字幕。
-
-**复现材料**　[中文 README](../README.md) · [目标验收表](../ACCEPTANCE.md) · [七例复现指南](judges.md)
+**参赛源码**　[参赛版本](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/) · [验收表](https://github.com/xue1tao/EEMind/blob/work/codex-p9/ACCEPTANCE.md) · [复现指南](https://github.com/xue1tao/EEMind/blob/work/codex-p9/docs/judges.md)
 
 ## 视频发布简介
 
 #嘉立创EDA AI生态热身赛
 
-机器人换了主控，旧线束还能用吗？用一组嘉立创 EDA 脱敏快照对比改版前后的接线，定位两根接反的串口信号线。锁住电源和地，查看改线建议。再锁住错误接点，观察无解时工具如何停止导出。新版实操对照原接点和建议接点，复核冲突锁定、下载求解约束并撤销试算。完整讲解展示 P6.4 离线操作，P10 补充演示展示锁定、重分配、文件校验及矩阵复查。电气参数由用户声明，装配前仍需核实实物。开发版验收报告提供对应案例。
+**[换了主控，旧线束还能用吗？下载完整参赛视频](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)** · [中文字幕](demo/contest.srt) · 03:50 · 1080p
 
-源码与七例复现 https://github.com/xue1tao/EEMind/tree/work/codex-p9
+[![完整参赛演示](demo/contest-cover.jpg)](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)
+
+机器人换了主控，连接器仍能插上，串口为什么不通？EEMind 将嘉立创 EDA 脱敏网表与板间清单一起审查，找出两个接收端直连、两个发送端直连的冲突。锁住电源和地后，只需交换通信板的两个接点。如果第 2 针也不能移动，工具会说明无解原因并停止生成接线表。
+
+|时间|演示内容|
+|---|---|
+|00:00|导入网表、定位冲突、比较主控版本|
+|00:47|锁定针脚、最少改线、对照无解时的导出|
+|01:23|电平裕量、共轨负载、资料不足|
+|01:59|保留 PB6，生成并复查串口配置副本|
+|02:33|导出完整复现文件，重新求解、撤销、拦截误配清单|
+|03:16|交互示例、七例验收、适用范围和运行方法|
+
+视频采用多个开发阶段的实际操作画面，使用 Windows 合成中文旁白。片中最新操作录自 46d7a87，画面中的构建号和文件数量对应录制版本。点对点求解依赖输入网表及声明。请下载上方参赛版源码，安装 Python 3.12，在根目录运行 `python -m eemind ui` 和 `python -X utf8 -m tools.judge --open`。预期七例通过，核验 31 个导出文件。
+
+[可解示例](demo/rewire.json) · [无解示例](demo/blocked.json) · [原逐针实操](demo/route.mp4) · [原引脚实操](demo/pins.mp4) · [早期讲解](demo/EEMind.mp4)
 
 ## 作品简介
 
@@ -52,7 +57,7 @@
 
 ## 离线评审包
 
-完整解压后先打开根目录的 `评审入口.html`。新版实操支持七个章节，完整讲解支持十个章节。双击 `启动工作台.cmd` 体验工作台，双击 `一键验收.cmd` 生成可筛选的验收报告。两项均使用随包运行时。代码与测试位于包的根目录，Git 提交历史请到公开仓库查看。完整讲解使用 P6.4 的真实离线操作画面和同批验收报告，复验时以新生成的报告为准。
+解压后打开根目录的 `评审入口.html`，完整版支持六个章节跳转。Windows 完整评审包可双击 `启动工作台.cmd` 和 `一键验收.cmd`。源码复现请使用上方参赛版链接及 Python 命令。
 
 ## 提交要求与复核位置
 
@@ -61,8 +66,8 @@
 |公开源码、连续开发记录|[仓库](https://github.com/xue1tao/EEMind) 和 [Git 历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/)|
 |中文安装、运行命令、预期结果和验收表|[README](../README.md) 与 [目标验收表](../ACCEPTANCE.md)|
 |至少三组可运行案例|[七例复现指南](judges.md) 与 [输入清单](../examples/phase2)，在源码根目录执行 `python -X utf8 -m tools.judge`|
-|目标用户、输入和操作|00:00 机器人多板联调，00:12 导入脱敏快照，00:31 对比主控版本|
-|可核验结果与条件变化|00:51 求解和导出，01:11 追加锁定，01:34 电平，01:54 负载，02:09 资料缺失|
-|完成情况、局限和复现方式|02:16 验收报告与适用范围，结尾给出源码命令及仓库地址|
+|目标用户、输入和操作|00:00 机器人联调，00:11 导入，00:27 对比版本|
+|结果与异常处理|00:47 线束求解，01:08 追加锁定，01:23 电气审查，03:08 清单误配|
+|完成情况、局限和复现方法|02:33 单文件复算，03:16 复现案例，03:30 适用范围，03:38 源码命令|
 
 维护者可在准备好[便携包](windows.md)后，按[制作说明](../tools/demo/README.md)重新验证视频和章节跳转。

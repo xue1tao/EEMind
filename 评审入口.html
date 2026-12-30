@@ -36,18 +36,18 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <main>
 <header><strong>EEMind</strong><span>嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道</span><a href="https://github.com/xue1tao/EEMind/tree/work/codex-p9">GitHub 仓库 ↗</a></header>
 <h1>主控改版后，旧线束还能用吗？</h1>
-<p>主控改版 · 实际工作台录屏 · 中文旁白与字幕。点击章节查看对应操作。</p>
+<p>完整参赛演示 · 1080p · 中文旁白与字幕　#嘉立创EDA AI生态热身赛</p>
 <article>
-<div><video id="routeVideo" poster="docs/demo/route-cover.png" controls playsinline preload="metadata" style="aspect-ratio:40/29" src="docs/demo/route.mp4" aria-label="逐针改线与锁定复核"></video>
-<div class="links"><a href="docs/demo/route.mp4">打开新版实操</a><a download href="docs/demo/route.srt">下载字幕</a><a href="docs/phase4.md">求解与锁定说明</a></div></div>
-<nav aria-label="新版实操章节"><h2>逐针改线　<span>00:55</span></h2>
-<button data-seek="0"><time>00:00</time>旧线束的两个冲突</button>
-<button data-seek="9.589"><time>00:09</time>保护地线与电源</button>
-<button data-seek="13.834"><time>00:13</time>逐针对比原接点和建议接点</button>
-<button data-seek="22.412"><time>00:22</time>追加锁定，复现无解</button>
-<button data-seek="30.777"><time>00:30</time>核实锁定并重新求解</button>
-<button data-seek="39.15"><time>00:39</time>下载本轮约束</button>
-<button data-seek="45.103"><time>00:45</time>撤销试算与验证范围</button>
+<div><video id="contestVideo" poster="docs/demo/contest-cover.jpg" controls playsinline preload="metadata" src="docs/demo/contest.mp4" aria-label="EEMind 完整参赛视频"></video>
+<div class="links"><a href="docs/demo/contest.mp4">打开完整视频</a><a download href="docs/demo/contest.srt">下载中文字幕</a><a href="docs/contest.md">视频简介</a>
+<a href="https://github.com/xue1tao/EEMind/tree/work/codex-p9">参赛源码 ↗</a></div></div>
+<nav aria-label="完整参赛视频章节"><h2>参赛演示　<span>03:50</span></h2>
+<button data-film="0"><time>00:00</time>换板与冲突定位</button>
+<button data-film="47.32"><time>00:47</time>最少改线与无解拦截</button>
+<button data-film="83.68"><time>01:23</time>电平与供电预算</button>
+<button data-film="119.72"><time>01:59</time>串口引脚配置</button>
+<button data-film="153.96"><time>02:33</time>单文件复现与撤销</button>
+<button data-film="196.68"><time>03:16</time>离线验收与复现方法</button>
 </nav></article>
 <section id="experiment">
 <svg viewBox="0 0 420 194" role="img" aria-labelledby="wireTitle">
@@ -94,7 +94,20 @@ document.getElementById('pinToggle').onclick=function(){
   link.textContent=blocked?'下载无解示例':'下载可解示例';
 };
 </script>
-<h2 style="margin-top:32px">完整中文讲解 · P6.4 录制</h2>
+<h2 style="margin-top:32px">分段回看 · 逐针改线</h2>
+<article>
+<div><video id="routeVideo" poster="docs/demo/route-cover.png" controls playsinline preload="metadata" style="aspect-ratio:40/29" src="docs/demo/route.mp4" aria-label="逐针改线与锁定复核"></video>
+<div class="links"><a href="docs/demo/route.mp4">打开新版实操</a><a download href="docs/demo/route.srt">下载字幕</a><a href="docs/phase4.md">求解与锁定说明</a></div></div>
+<nav aria-label="新版实操章节"><h2>逐针改线　<span>00:55</span></h2>
+<button data-seek="0"><time>00:00</time>旧线束的两个冲突</button>
+<button data-seek="9.589"><time>00:09</time>保护地线与电源</button>
+<button data-seek="13.834"><time>00:13</time>逐针对比原接点和建议接点</button>
+<button data-seek="22.412"><time>00:22</time>追加锁定，复现无解</button>
+<button data-seek="30.777"><time>00:30</time>核实锁定并重新求解</button>
+<button data-seek="39.15"><time>00:39</time>下载本轮约束</button>
+<button data-seek="45.103"><time>00:45</time>撤销试算与验证范围</button>
+</nav></article>
+<h2 style="margin-top:32px">早期讲解 · P6.4 录制</h2>
 <p>从导入工程到导出，再看线序正确时电平和负载为什么仍可能超限。</p>
 <article>
 <div><video id="classic" controls playsinline preload="metadata" poster="docs/demo/cover.png" src="docs/demo/EEMind.mp4" aria-label="EEMind 中文演示"></video>
@@ -165,6 +178,7 @@ function bindChapters(id,attr){
  }
  media.addEventListener('timeupdate',sync);sync();
 }
+bindChapters('contestVideo','film');
 bindChapters('classic','t');
 bindChapters('routeVideo','seek');
 </script>

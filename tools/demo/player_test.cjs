@@ -13,6 +13,24 @@ async function test(){
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.join(root,'评审入口.html')).href);
     await page.waitForFunction(()=>document.querySelector('#classic').duration>120,null,{timeout:8000});
+    const film=page.locator('#contestVideo');
+    const chaptersFilm=await page.locator('[data-film]').all();
+    assert.equal(chaptersFilm.length,6);
+    const cues=fs.readFileSync(path.join(root,'docs/demo/contest.srt'),'utf8').trim().split(/\r?\n\r?\n/);
+    assert.equal(cues.length,37);
+    for(const button of chaptersFilm){
+      const t=Number(await button.getAttribute('data-film'));
+      const stamp=new Date(t*1000).toISOString().slice(11,23).replace('.',',');
+      assert.ok(cues.some(c=>c.includes(stamp+' -->')));
+      await button.click();
+      await page.waitForFunction(t=>{
+        const v=document.getElementById('contestVideo');
+        return v.videoWidth===1920 && v.videoHeight===1080 && Math.abs(v.duration-230.2)<0.1 &&
+          !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 && v.webkitAudioDecodedByteCount>0;
+      },t,{timeout:6000});
+    }
+    await film.evaluate(v=>v.pause());
+    console.log('PASS contest film, 6 chapters, 37 captions, 1080p and audio');
     for(const href of await page.locator('a,video').evaluateAll(nodes=>nodes.flatMap(n=>[n.getAttribute('href'),n.getAttribute('src'),n.getAttribute('poster')]).filter(Boolean))){
       if(!href.startsWith('https://'))assert.ok(fs.statSync(path.join(root,href)).size,href);
     }

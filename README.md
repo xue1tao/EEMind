@@ -10,7 +10,11 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
-**[新版工作台实操 · 55 秒](docs/demo/route.mp4)**　[中文字幕](docs/demo/route.srt) · [复核锁定与撤销](docs/phase4.md) · 离线评审入口支持七段定位，含中文旁白和约束下载实操
+**[完整参赛视频 · 3 分 50 秒 · 中文旁白与字幕](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)**　[发布简介与章节](docs/contest.md#视频发布简介) · [字幕](docs/demo/contest.srt)
+
+[![换了主控，旧线束还能用吗？点击下载完整参赛视频](docs/demo/contest-cover.jpg)](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)
+
+视频从串口接反讲到最少改线，02:33 起实录单文件复算、解除锁定、撤销和清单误配拦截。若浏览器自动下载，请在本机播放 MP4。解压源码后也可打开 `评审入口.html` 按六个章节观看。
 
 ## 评委快速复现
 
@@ -46,9 +50,7 @@ GitHub 源码不含 Windows 二进制程序。验收报告预期为 **7/7 通过
 
 [查看求解和无解依据](docs/phase4.md) · [资料审批与原值保护](docs/p10.md) · [案例复现指南](docs/judges.md)
 
-[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)
-
-**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+[早期演示 · P6.4](docs/demo/EEMind.mp4) · [原片字幕](docs/demo/EEMind.srt) · [制作说明](tools/demo/README.md)
 
 完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 
