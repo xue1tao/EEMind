@@ -673,6 +673,28 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
             c["decision"] = "pending"
             c["decision_label"] = DECISION_LABELS["pending"]
 
+    # Distinct parts can feed the same declaration. Only co-approved rows compete
+    # for that slot. A user can resolve the conflict by rejecting one source.
+    writes = defaultdict(list)
+    for c in candidates:
+        if c["decision"] == "accepted" and c["endpoint"]:
+            writes[tuple(c["endpoint"]), c["target_field"]].append(c)
+    for (ep, field), group in writes.items():
+        if all(c["normalized_value"] == group[0]["normalized_value"] for c in group):
+            continue
+        values = "、".join(f"{c['label']} {c['normalized_value']} {c['normalized_unit']}" for c in group)
+        reason = f"同一端点 {'/'.join(ep)} 的 {field} 不能同时写入不同值（{values}），请核实并只接受一致的值"
+        decision_errors.append(reason)
+        contradictions.append({"key": [*ep, field], "candidate_ids": [c["id"] for c in group],
+                               "detail": reason})
+        for c in group:
+            c["status"] = "contradiction"
+            c["status_label"] = CANDIDATE_STATUS_LABELS["contradiction"]
+            c["eligible_for_declaration"] = False
+            c["decision"] = "blocked"
+            c["decision_label"] = DECISION_LABELS["blocked"]
+            c["issues"].append(reason)
+
     conflict_statuses = {"component_mismatch", "package_mismatch", "pin_mismatch", "contradiction", "invalid_unit"}
     counts = {
         "documents": len(docs),

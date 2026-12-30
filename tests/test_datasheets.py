@@ -307,6 +307,43 @@ class DatasheetExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "重新提取"):
                 apply_datasheet_decisions(self.spec, self.boards, decisions, changed, overwrite_existing=True)
 
+    def test_cross_part_write_conflict_is_independent_of_order_and_overwrite(self):
+        first = read_json(ROOT / "examples/p8/units-excerpt.json")[0]
+        first.update(endpoint=["main", "J1", "4"], parameters=first["parameters"][:1])
+        second = dict(first, part_number="OTHER", parameters=[dict(first["parameters"][0], max=.6)])
+        before = deepcopy(self.spec)
+        for docs in ([first, second], [second, first]):
+            rows = extract_datasheets(self.graph, self.boards, docs)["candidates"]
+            decisions = {c["id"]: "accept" for c in rows}
+            report = extract_datasheets(self.graph, self.boards, docs, decisions)
+            self.assertEqual(report["overall_status"], "conflict")
+            self.assertEqual(report["counts"]["accepted"], 0)
+            self.assertEqual(report["counts"]["blocked"], 2)
+            self.assertEqual(report["counts"]["conflicts"], 2)
+            self.assertEqual(report["contradictions"][0]["candidate_ids"], list(decisions))
+            for overwrite in (False, True):
+                with self.assertRaisesRegex(ValueError, "同一端点 main/J1/4"):
+                    apply_datasheet_decisions(self.spec, self.boards, decisions, docs,
+                                              overwrite_existing=overwrite)
+            decisions[rows[1]["id"]] = "reject"
+            applied = apply_datasheet_decisions(self.spec, self.boards, decisions, docs,
+                                                overwrite_existing=True)[3]
+            self.assertEqual([a["value"] for a in applied], [rows[0]["normalized_value"]])
+        self.assertEqual(self.spec, before)
+
+    def test_equal_values_in_different_units_keep_both_citations(self):
+        doc = read_json(ROOT / "examples/p8/units-excerpt.json")[0]
+        doc.update(endpoint=["main", "J1", "4"], parameters=doc["parameters"][:1])
+        docs = [doc, dict(doc, part_number="OTHER", parameters=[dict(doc["parameters"][0], max=350, unit="mA")])]
+        rows = extract_datasheets(self.graph, self.boards, docs)["candidates"]
+        copy, _, _, applied = apply_datasheet_decisions(
+            self.spec, self.boards, {r["id"]: "accept" for r in rows}, docs, overwrite_existing=True)
+        self.assertEqual(len(applied), 2)
+        declaration = next(x for x in copy["declarations"] if x["endpoint"] == doc["endpoint"])
+        self.assertEqual(declaration["max_current_ma"], 350)
+        for row in rows:
+            self.assertIn(row["source_citation"], declaration["source"])
+
     def test_cli_strict_exit_codes_and_exports(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

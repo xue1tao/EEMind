@@ -159,6 +159,19 @@ async function run() {
     await el('#p8DsJson').waitFor();
     assert.equal(await el('#p8DsJson').inputValue(),badDoc);
     assert.ok(await el('#p8DsApply').isDisabled());
+    const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/p8/units-excerpt.json'), 'utf8'))[0];
+    const pair = [0.35, 0.6].map((max, i) => ({...sample, part_number: 'SOURCE-' + i,
+      parameters: [{...sample.parameters[0], max}]}));
+    await el('#p8DsJson').fill(JSON.stringify(pair));
+    await click('#p8DsParse');
+    await el('#p8Body:has-text("SOURCE-1")').waitFor();
+    await click('[data-ds-id^="DS-001-"][data-ds-act="accept"]');
+    await el('#p8DsApply:enabled').waitFor();
+    await click('[data-ds-id^="DS-002-"][data-ds-act="accept"]');
+    await el('#p8Body:has-text("同一端点 host/J1/4")').waitFor();
+    assert.ok(await el('#p8DsApply').isDisabled());
+    await click('[data-ds-id^="DS-002-"][data-ds-act="reject"]');
+    await el('#p8DsApply:enabled').waitFor();
     await el('#p8DsJson').fill('');
     await click('#p8DsParse');
     await el('#p8DsExport:enabled').waitFor();
