@@ -49,6 +49,19 @@ class AgentValidationTests(unittest.TestCase):
             key = task + '/command.json'
             self.assertNotEqual(verify.parse(files[key])['started'], verify.parse(self.files[key])['started'])
 
+    def test_round_02_keeps_conflicting_self_report(self):
+        folder = agent.HERE / 'round-02'
+        archive = folder / 'evidence.zip'
+        result = verify.evaluate(verify.read_zip(archive), self.refs)
+        result['archive_sha256'] = agent.digest(archive.read_bytes())
+        self.assertEqual(result, verify.parse((folder / 'score.json').read_bytes()))
+        self.assertEqual((result['provider'], result['model']), ('Anthropic', 'Sonnet 5'))
+        self.assertEqual((result['cli_replayed'], result['answers_matching']), (5, 5))
+        self.assertFalse(result['identity_verified'])
+        report = (agent.HERE / 'REPORT.md').read_text(encoding='utf8')
+        self.assertIn(result['archive_sha256'], report)
+        self.assertIn('deepseek-flash', report)
+
     def test_wrong_answer_not_a_cli_failure(self):
         answers = verify.parse(self.files['answers.json'])
         answers['T4']['shortfall'] = 0
