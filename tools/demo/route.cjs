@@ -1,4 +1,4 @@
-// Record the actual loopback workbench. Only the pointer and subtitles are added.
+// Record the actual loopback workbench. Hide the local output path before opening the export dialog.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -47,7 +47,8 @@ async function capture() {
     });
     assert.equal(await el('#rows .badge.error').count(),2);
     assert.equal(await el('.padlock.closed').count(),2);
-    await pause(2600);
+    await page.addStyleTag({content:'.path{display:none!important}'});
+    await pause(3500);
     cue('01   /   离线示例中，第 2 针两端都是 RX，第 3 针两端都是 TX。');
     await show('#rows','UART-02',3100);
     await click('#rows tr:has-text("UART-02")');
@@ -65,7 +66,7 @@ async function capture() {
     cue('05   /   回到旧线束。假如第 2 针也不能移动呢？');
     await click('[data-view="old"]');
     await click('[data-lock="1"]');
-    await pause(1900);
+    await pause(2550);
     await click('#solve');
     cue('06   /   两个 RX 被锁在一起。约束无解，不生成新接线表。');
     await show('#outcome.bad','UART RX',3800);
@@ -76,15 +77,24 @@ async function capture() {
     cue('08   /   重新求解后，电源和地线仍锁定。');
     await show('#outcome.ok','撤销本次约束调整',2800);
     assert.equal(await el('.padlock.closed').count(),2);
-    cue('09   /   撤销本次调整，恢复无解现场。原工程未修改。');
+    cue('09   /   下载本轮约束。原清单、网表和约束一起导入，就能重放。');
+    await click('#exports');
+    await show('.replayConfig','锁定 2 对',1800);
+    const pending=page.waitForEvent('download');
+    await click('#saveConstraints');
+    const saved=JSON.parse(fs.readFileSync(await (await pending).path(),'utf8'));
+    assert.deepEqual(saved.locked.map(w=>w[0][2]),['1','4']);
+    await pause(2100);
+    await click('#close');
+    cue('10   /   撤销本次调整，恢复无解现场。原工程未修改。');
     await click('#undoLockTrial');
     await show('#outcome.bad','UART RX',2800);
     cue('本次使用脱敏网表和示例声明。装配前仍需核对实物针号、电平与额定值。');
-    await pause(4600);
+    await pause(5800);
     await page.close();
   } finally { await browser.close(); }
   const stamp = ms => new Date(ms).toISOString().slice(11,23).replace('.',',');
-  const srt = cues.map(([ms,title],i) => [i+1,stamp(i?ms:0)+' --> '+stamp(cues[i+1]?.[0] ?? ms+4300),title,''].join('\n')).join('\n');
+  const srt = cues.map(([ms,title],i) => [i+1,stamp(i?ms:0)+' --> '+stamp(cues[i+1]?.[0] ?? ms+5650),title,''].join('\n')).join('\n');
   fs.writeFileSync(path.join(dir,'route.srt'),srt);
   execFileSync(process.env.FFMPEG || 'ffmpeg',['-v','error','-i',await video.path(),'-vf',
     "pad=1280:928:0:0:0x0b1c32,subtitles=route.srt:force_style='FontName=Microsoft YaHei,FontSize=9,MarginV=8,Outline=0,Shadow=0,PrimaryColour=&H00F6F9FF'",

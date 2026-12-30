@@ -2,9 +2,18 @@
 
 ## P12 新版工作台录屏
 
-使用 f7b06ea 版工作台和下文所列录制环境。先启动 python -X utf8 -m eemind ui --port 18729 --no-browser，另一个终端运行 node tools/demo/route.cjs http://127.0.0.1:18729 artifacts/route-new。输出目录需要是新目录。关闭本次启动的工作台。
+使用 c7ca458 版工作台和下文所列录制环境。先启动 python -X utf8 -m eemind ui --port 18729 --no-browser，另一个终端运行 node tools/demo/route.cjs http://127.0.0.1:18729 artifacts/route-new。输出目录需要是新目录。关闭本次启动的工作台。
 
-录屏脚本核对两个初始错误、电源和地线锁定、四组复验、无解提示、确认解除与撤销。保留原始 WebM 和关键截图，FFmpeg 将字幕放在操作区下方。用第 19 秒的成片帧作封面。重新录制后按实际时间更新评审入口的 data-seek 和时间标签，复核字幕及章节。运行 node tools/demo/player_test.cjs . 验证三个视频。
+录屏脚本核对两个初始错误、电源和地线锁定、四组复验、无解提示、确认解除、下载约束与撤销。导出时隐藏本机路径。保留原始 WebM 和关键截图，FFmpeg 将字幕放在操作区下方。
+
+使用 Windows 中文桌面语音 Huihui，按以下步骤将旁白与录制时间对齐。混音脚本读取同目录字幕，保留原视频速度。将 narrated.mp4 复制到 docs/demo/route.mp4，配套字幕为 route.srt。用第 20 秒的成片帧作封面。
+
+```powershell
+& ./tools/demo/route-voice.ps1 artifacts/route-new
+python tools/demo/route_mix.py artifacts/route-new
+```
+
+重新录制后按实际时间更新评审入口的 data-seek 和时间标签，复核字幕及章节。运行 node tools/demo/player_test.cjs . 验证三个视频。
 
 ## P10 补充实操
 

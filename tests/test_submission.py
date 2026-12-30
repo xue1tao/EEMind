@@ -38,7 +38,8 @@ class SubmissionTests(unittest.TestCase):
     def test_route_demo_chapters(self):
         srt = (ROOT / "docs/demo/route.srt").read_text()
         cues = [block.splitlines() for block in srt.strip().split("\n\n")]
-        self.assertEqual(len(cues), 11)
+        self.assertEqual(len(cues), 12)
+        self.assertEqual(len((ROOT / "tools/demo/route-voice.txt").read_text().splitlines()), len(cues))
         starts = []
         previous = 0
         for i, (number, times, caption) in enumerate(cues, 1):
@@ -49,7 +50,7 @@ class SubmissionTests(unittest.TestCase):
             starts.append(start)
         page = (ROOT / "评审入口.html").read_text()
         times = re.findall(r'<button data-seek="([\d.]+)">', page)
-        self.assertEqual([round(float(t)*1000) for t in times], [starts[i] for i in (0, 2, 3, 5, 7, 9)])
+        self.assertEqual([round(float(t)*1000) for t in times], [starts[i] for i in (0, 2, 3, 5, 7, 9, 10)])
 
     def test_local_links(self):
         for page in [ROOT / "README.md", ROOT / "ACCEPTANCE.md", *(ROOT / "docs").glob("*.md"),

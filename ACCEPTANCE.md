@@ -50,6 +50,7 @@
 |P10 工作台副本复查|浏览器读取下载文件，摘要不一致停止，成功后再查矩阵。非法 UTF-8 不沿用旧输入|[操作说明](docs/p10.md) · [浏览器测试](tools/p8_smoke.cjs)|
 |P9.9 共享信号与锁定|单功能别名参与模式和接线核对，保留首行 BOM 与锁定，拒绝重复资源|[边界及复验](docs/p99.md)|
 |P9.8 交付一致性|候选包逐文件比对源码和免安装版 CubeMX 结果，检查参赛话题。外部视频发布状态须另行确认|[构建说明](docs/release.md) · [发布简介](docs/contest.md)|
+|P12.2 有声实操|重录下载约束与复核锁定，七章定位、中文旁白与字幕|[新版演示](docs/demo/route.mp4) · [复现](tools/demo/README.md)|
 |P12.1 约束复现|重新导入撤销后下载的三对锁定，复现无解，区分当前视图和求解文件|[复验说明](docs/phase4.md) · [工作台测试](tools/ui_smoke.cjs)|
 |P12 实操演示|真实录制逐针改线、冲突锁定、确认与撤销，离线播放和六段定位|[视频](docs/demo/route.mp4) · [录制步骤](tools/demo/README.md) · [播放器回归](tools/demo/player_test.cjs)|
 |P11.9 调整锁定|明确确认后只调整一对约束，复验整图，支持取消、撤销及并列对端选择|[复验步骤](docs/phase4.md) · [工作台验证](tools/ui_smoke.cjs)|

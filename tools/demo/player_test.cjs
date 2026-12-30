@@ -21,14 +21,14 @@ async function test(){
       assert.equal(await page.locator('#margin').innerText(),expected);
     }
     const route=await page.locator('[data-seek]').all();
-    assert.equal(route.length,6);
+    assert.equal(route.length,7);
     for(const button of route){
       const t=Number(await button.getAttribute('data-seek'));
       await button.click();
       await page.waitForFunction(t=>{
         const v=document.querySelector('#routeVideo');
         return !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 &&
-          v.videoWidth===1280 && v.videoHeight===928 && v.duration>45 && v.duration<48;
+          v.videoWidth===1280 && v.videoHeight===928 && v.duration>54 && v.duration<57 && v.webkitAudioDecodedByteCount>0;
       },t,{timeout:5000});
     }
     const chapters=await page.locator('[data-t]').all();
@@ -68,7 +68,7 @@ async function test(){
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
-    console.log('PASS offline player, local links, 6 + 10 chapters, SRT timing, 1920px video, P10 supplement and mobile width');
+    console.log('PASS offline player, local links, 7 + 10 chapters, SRT timing, 1920px video, P10 supplement and mobile width');
   }finally{await browser.close();}
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

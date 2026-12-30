@@ -19,17 +19,18 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <main>
 <header><strong>EEMind</strong><span>嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道</span><a href="https://github.com/xue1tao/EEMind/tree/work/codex-p9">GitHub 仓库 ↗</a></header>
 <h1>主控改版后，旧线束还能用吗？</h1>
-<p>主控改版 · 实际工作台录屏 · 中文字幕，无声。点击章节查看对应操作。</p>
+<p>主控改版 · 实际工作台录屏 · 中文旁白与字幕。点击章节查看对应操作。</p>
 <article>
 <div><video id="routeVideo" poster="docs/demo/route-cover.png" controls playsinline preload="metadata" style="aspect-ratio:40/29" src="docs/demo/route.mp4" aria-label="逐针改线与锁定复核"></video>
 <div class="links"><a href="docs/demo/route.mp4">打开新版实操</a><a download href="docs/demo/route.srt">下载字幕</a><a href="docs/phase4.md">求解与锁定说明</a></div></div>
-<nav aria-label="新版实操章节"><h2>逐针改线　<span>00:47</span></h2>
+<nav aria-label="新版实操章节"><h2>逐针改线　<span>00:55</span></h2>
 <button data-seek="0"><time>00:00</time>旧线束的两个冲突</button>
-<button data-seek="8.682"><time>00:08</time>保护地线与电源</button>
-<button data-seek="12.935"><time>00:12</time>逐针对比原接点和建议接点</button>
-<button data-seek="21.541"><time>00:21</time>追加锁定，复现无解</button>
-<button data-seek="29.262"><time>00:29</time>核实锁定并重新求解</button>
-<button data-seek="37.647"><time>00:37</time>撤销试算与验证范围</button>
+<button data-seek="9.589"><time>00:09</time>保护地线与电源</button>
+<button data-seek="13.834"><time>00:13</time>逐针对比原接点和建议接点</button>
+<button data-seek="22.412"><time>00:22</time>追加锁定，复现无解</button>
+<button data-seek="30.777"><time>00:30</time>核实锁定并重新求解</button>
+<button data-seek="39.15"><time>00:39</time>下载本轮约束</button>
+<button data-seek="45.103"><time>00:45</time>撤销试算与验证范围</button>
 </nav></article>
 <h2 style="margin-top:32px">完整中文讲解 · P6.4 录制</h2>
 <p>从导入工程到导出，再看线序正确时电平和负载为什么仍可能超限。</p>
@@ -75,7 +76,7 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <section><h2>把视频中的两个数值算一遍</h2>
 <p>工作台选「电平裕量」，点 LVL-02 行的「查看裕量」。发送端保证值减去接收门限，<code>2700 − 3000 = −300 mV</code>。反向传输的裕量为正。</p>
 <p>再选「负载下限」，点 PWR-08 行的「查看依据」。已知负载减去供电能力，<code>650 − 500 = 150 mA</code>。还有一路负载未知，实际超出量可能更大。这两个示例可单独操作，未计入七例验收。</p></section>
-<small>新版实操录自 P11.9 工作台。完整讲解记录 P6.4 便携版离线操作，新增扩展复验请以当前工作台和报告为准。视频使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
+<small>新版实操录自 P12.1 工作台。完整讲解记录 P6.4 便携版离线操作，新增扩展复验请以当前工作台和报告为准。视频使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
 </main>
 <script>
 const limit=document.getElementById('limit'), margin=document.getElementById('margin');
