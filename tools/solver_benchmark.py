@@ -69,8 +69,24 @@ def run():
             if result["status"] == "solved":
                 order = tuple(right.index(w[1]) for w in result["wires"])
             actual = result["status"], result.get("changed"), order
+            evidence = None
+            if expected[0] == "unknown":
+                # Confirm both suggested destinations occur in distinct global minima.
+                feasible = [p for p in ORDERS if all(p[i] == j for i, j in locked)
+                            and all(windows[j][0] <= i+1 <= windows[j][1] for i, j in enumerate(p))]
+                costs = {p: sum(a != b for a, b in zip(old, p)) for p in feasible}
+                best = min(costs.values())
+                winners = [p for p in feasible if costs[p] == best]
+                info = result.get("ambiguity", {})
+                evidence = (info.get("minimum_changes") == best and info.get("endpoint") in left
+                            and len(info.get("options", [])) == 2 and any(
+                                first != second
+                                and [right[p[left.index(info["endpoint"])]] for p in (first, second)] == info["options"]
+                                and info["options"][0] != info["options"][1]
+                                and sum(a != b for a, b in zip(first, second)) == info.get("differing_pins")
+                                for first in winners for second in winners))
             records.append(dict(case=name, previous=list(old), expected=expected, actual=actual,
-                                ok=expected == actual))
+                                ambiguity_verified=evidence, ok=expected == actual and evidence is not False))
     counts = {s: sum(r["expected"][0] == s for r in records)
               for s in ("solved", "unsatisfiable", "unknown")}
     counts["failed"] = sum(not r["ok"] for r in records)

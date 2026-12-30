@@ -137,6 +137,10 @@ a{color:#006e66;font-weight:600;margin-right:20px}p{overflow-wrap:anywhere}small
                      '<a href="wiring.csv">下载接线表</a><a href="solved.json">查看新清单</a></p>')
     else:
         parts.append("<h2>" + escape(result["reason"]) + "</h2>")
+        if result.get("ambiguity"):
+            count = result["ambiguity"]["differing_pins"]
+            parts.append(f"<p>两种等成本配对有 {count} 个固定端的去向不同。"
+                         "这里只列出一处差异，可能还有其他选择。核实后在求解约束中锁定配对并重新求解。</p>")
         if result.get("lock_conflicts"):
             parts.append("<p>请核实这些针脚的用途和锁定依据。保留其余约束，确认后再求解。</p>")
         if result.get("shortage"):

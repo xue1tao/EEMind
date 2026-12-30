@@ -601,6 +601,8 @@ function outcome() {
     `${icon('error')}<b>${s.status==='unknown'?'需确认':'约束无解'}</b><span>${esc(reason)}</span>`;
   box.insertAdjacentHTML('beforeend',`<a target="_blank" rel="noopener" href="${url(solution,'solution.html')}">求解报告 ${icon('external')}</a>`);
   if(ok)box.insertAdjacentHTML('beforeend',routeSummary(s));
+  if(s.ambiguity)box.insertAdjacentHTML('beforeend',
+    '<span>只列出一处差异，可能还有其他选择。核实后在「求解约束」中锁定配对并重新求解。</span>');
   if(s.lock_conflicts)box.insertAdjacentHTML('beforeend',
     `<b>请核实 ${s.lock_conflicts.length} 对冲突锁定。保留其余约束，确认针脚用途后重新求解。</b>`);
   if(s.shortage)box.insertAdjacentHTML('beforeend',

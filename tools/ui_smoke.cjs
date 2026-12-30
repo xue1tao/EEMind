@@ -206,6 +206,27 @@ async function test() {
     assert.equal((await next).postDataJSON().constraints.left[0][0],'bus1_a');
     await wait('#outcome.ok');
 
+    // Two indistinguishable ground pins, without a prior route or a lock.
+    const tie=JSON.parse(fs.readFileSync(file('upgrade')));
+    const snap=JSON.parse(fs.readFileSync(file('boards')));
+    const cfg=JSON.parse(fs.readFileSync(file('uart-pins')));
+    tie.wires=[];
+    for(const board of tie.boards)snap[board.project].netlist.components.gge1.pinInfoMap['2'].net='GND';
+    for(const i of [1,5])Object.assign(tie.declarations[i],{net:'GND',protocol:'POWER',signal:'GND'});
+    await click('#open');
+    for(const [input,name,value] of [['system','tie',tie],['snap','boards',snap],
+      ['config','ambiguous',{left:cfg.left.slice(0,2),right:cfg.right.slice(0,2)}]]){
+      await page.setInputFiles('#'+input,{name:name+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
+    }
+    await click('#confirm');
+    await wait('#name:text-is("tie")');
+    await click('#solve');
+    await wait('#outcome.bad');
+    assert.match(await page.locator('#outcome').innerText(),/多个同成本.*main\/J1\/1.*comm\/J1\/1.*comm\/J1\/2/);
+    await click('#exports');
+    assert.equal(await count('.export[href$="wiring.csv"],.export[href$="solved.json"]'),0);
+    await click('#close');
+
     const crossed=JSON.parse(fs.readFileSync(file('upgrade')));
     const wires=crossed.wires;
     [wires[0][1],wires[3][1]]=[wires[3][1],wires[0][1]];

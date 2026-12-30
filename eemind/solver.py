@@ -119,7 +119,8 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
 
     best = None
     best_cost = len(left) + 1
-    tied = exhausted = False
+    alternate = None
+    exhausted = False
     rejected = {}
     pending = {}
     unknown_cost = len(left) + 1
@@ -127,7 +128,7 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
     used = set()
 
     def search(cost):
-        nonlocal best, best_cost, tied, exhausted, unknown_cost
+        nonlocal best, best_cost, alternate, exhausted, unknown_cost
         if exhausted or cost > best_cost:
             return
         if stats["nodes"] >= max_nodes:
@@ -137,7 +138,7 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
         remaining = {a: [b for b in choices[a] if b not in used] for a in left if a not in mapping}
         # Every previous destination already unavailable implies one unavoidable change.
         bound = cost + sum(a in old and old[a] not in options for a, options in remaining.items())
-        if bound > best_cost or (tied and bound == best_cost):
+        if bound > best_cost or (alternate is not None and bound == best_cost):
             return
         if remaining:
             a = min(remaining, key=lambda ep: (len(remaining[ep]), ep))
@@ -165,9 +166,9 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
             for item in issues:
                 pending.setdefault(item["code"], item["reason"])
         elif cost < best_cost:
-            best, best_cost, tied = mapping.copy(), cost, False
+            best, best_cost, alternate = mapping.copy(), cost, None
         else:
-            tied = True
+            alternate = mapping.copy()
 
     search(0)
     if exhausted:
@@ -179,8 +180,17 @@ def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
             return stop("unsatisfiable", "所有完整配对均存在审查冲突", issues=rejected)
         return stop("unsatisfiable", "兼容端子不足，无法一一配对",
                     candidates=[{"left": list(a), "right": [list(b) for b in choices[a]]} for a in left])
-    if tied:
-        return stop("unknown", "存在多个同成本最优配对，请锁定更多针脚以明确用途")
+    if alternate is not None:
+        # Provide one question for the user, never an unconfirmed wiring list.
+        differences = [a for a in left if best[a] != alternate[a]]
+        pivot = differences[0]
+        options = [list(best[pivot]), list(alternate[pivot])]
+        ambiguity = dict(endpoint=list(pivot), options=options, minimum_changes=best_cost,
+                         differing_pins=len(differences))
+        reason = (f"存在多个同成本最优配对，最少改动 {best_cost} 条旧线。"
+                  f"请先核实 {_label(pivot)} 的用途，两个示例对端为 "
+                  f"{_label(options[0])} 和 {_label(options[1])}。")
+        return stop("unknown", reason, ambiguity=ambiguity)
     rows = []
     for a in left:
         b = best[a]

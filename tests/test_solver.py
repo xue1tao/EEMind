@@ -201,6 +201,22 @@ class SolverTests(unittest.TestCase):
         result = self.run_case()
         self.assertEqual(result["status"], "unknown")
         self.assertIn("多个", result["reason"])
+        info = result["ambiguity"]
+        self.assertEqual(info["endpoint"], self.config["left"][0])
+        self.assertCountEqual(info["options"], self.config["right"])
+        self.assertEqual((info["minimum_changes"], info["differing_pins"]), (0, 2))
+        self.assertNotIn("mapping", result)
+        self.assertNotIn("ambiguity", self.run_case(max_reviews=1))
+        from eemind.solution import render_solution
+        page = render_solution(result)
+        self.assertIn("一处差异", page)
+        self.assertNotIn("wiring.csv", page)
+        for option in info["options"]:
+            self.config["locked"] = [[info["endpoint"], option]]
+            resolved = self.run_case()
+            self.assertEqual(resolved["status"], "solved")
+            self.assertNotIn("ambiguity", resolved)
+            self.assertEqual(resolved["wires"][0][1], option)
         self.assertNotIn("wires", result)
         self.config["locked"] = [read("uart-pins")["locked"][0]]
         self.assertEqual(self.run_case()["status"], "solved")
