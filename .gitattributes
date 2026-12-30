@@ -1,2 +1,5 @@
 # Preserve the original ST board template in checkouts and git archive.
 examples/p97/*.ioc -text
+
+# Match the offline player downloads after HTML newline normalization.
+docs/demo/*.json text eol=lf
