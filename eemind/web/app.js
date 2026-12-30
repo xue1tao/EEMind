@@ -1,4 +1,4 @@
-import {diagram, scopes, allPorts, key, esc, label, rowPins, portId} from './diagram.js';
+import {diagram, scopes, allPorts, key, esc, label, rowPins, portId, wireKey} from './diagram.js';
 import {compareView, comparisonDialog} from './compare.js';
 import {evidence} from './evidence.js';
 import {openImport} from './importer.js';
@@ -252,6 +252,7 @@ $('open').onclick=()=>{
   openImport({api,dialog,close,readFile,select,example:current?.id||'upgrade'});
 };
 function draw() {
+  $('outcome').querySelector('[aria-current]')?.removeAttribute('aria-current');
   $('canvas').style.width=zoom*100+'%';
   renderFaces({graph:graph(), scope:designer?.isActive()?null:ports(), designer, views,
     dialog, close, flipView, editProperties, after});
@@ -564,6 +565,28 @@ $('solve').onclick=()=>task('正在求解并重新审查完整拓扑…',async()
   }
   focus=-1; filter='all'; render();
 });
+function routeSummary(s) {
+  const changes=[], retained=[];
+  const endpoint=(ep,i,side)=>ep
+    ? `<button class="routeEnd" data-route-index="${i}" data-side="${side}"
+         aria-label="定位${side==='old'?'原接点':'建议接点'} ${esc(label(ep))}">${esc(label(ep))}</button>`
+    : '<span>未接线</span>';
+  s.mapping.forEach((row,i)=>{
+    const keep=row.action==='keep';
+    const action={keep:'保留',move:'改接',add:'新增'}[row.action];
+    const tag=row.locked ? '锁定 · '+action : action;
+    (keep?retained:changes).push(`<div class="routeLine">
+      <span class="routeTag">${tag}</span>
+      <span><b>${esc(label(row.left))}</b><small>${esc(row.signals.join(' ↔ '))}</small></span>
+      ${endpoint(row.previous,i,'old')}<span aria-hidden="true">→</span>${endpoint(row.right,i,'new')}
+    </div>`);
+  });
+  return `<section id="routeSummary" aria-label="逐针改线对照">
+    <div class="routeCaption"><b>逐针改线</b> 原接点 → 建议接点 · 点击接点定位导线</div>
+    ${changes.join('')}
+    ${retained.length?`<details><summary>保留 ${retained.length} 条，其中锁定 ${s.mapping.filter(r=>r.locked && r.action==='keep').length} 条</summary>${retained.join('')}</details>`:''}
+  </section>`;
+}
 function outcome() {
   const box=$('outcome');
   box.hidden=!solution || designer.isActive();
@@ -572,13 +595,36 @@ function outcome() {
   const ok=s.status==='solved';
   box.className=ok?'ok':'bad';
   const reason = [s.reason,...Object.entries(s.issues||{}).map(x=>x.join(' '))].filter(Boolean).join(' · ');
-  box.innerHTML=ok?`${icon('check')}<b>求解完成</b><span>改动 ${s.changed} 条 · 新增 ${s.added} 条 · 复验未见冲突</span>
+  box.innerHTML=ok?`${icon('check')}<b>求解完成</b><span>改动 ${s.changed} 条 · 新增 ${s.added} 条 · ${after?'方案复验未见冲突':'当前显示原始接线'}</span>
     <div class="grow"></div><div class="switch"><button data-view="old" class="${after?'':'active'}">原始接线</button>
     <button data-view="new" class="${after?'active':''}">求解后</button></div>`:
     `${icon('error')}<b>${s.status==='unknown'?'需确认':'约束无解'}</b><span>${esc(reason)}</span>`;
   box.insertAdjacentHTML('beforeend',`<a target="_blank" rel="noopener" href="${url(solution,'solution.html')}">求解报告 ${icon('external')}</a>`);
+  if(ok)box.insertAdjacentHTML('beforeend',routeSummary(s));
 }
 $('outcome').onclick=e=>{
+  const target=e.target.closest('[data-route-index]');
+  if(target){
+    const row=solution.solution.mapping[+target.dataset.routeIndex];
+    const next=target.dataset.side==='new';
+    const route=wireKey(row.left,next?row.right:row.previous);
+    const index=scopes((next?solution:original).graph).findIndex(p=>p.wires.some(w=>wireKey(...w)===route));
+    if(index<0){say('当前图中找不到该配对，请重新求解');return;}
+    const expanded=$('routeSummary').querySelector('details')?.open;
+    after=next; pair=index; focus=-1; filter='all';
+    if(!after)resetLocks();
+    render();
+    if(expanded)$('routeSummary').querySelector('details').open=true;
+    const line=Array.from($('canvas').querySelectorAll('[data-route]')).find(el=>el.dataset.route===route);
+    if(line){
+      line.classList.add('located');
+      const selected=box.querySelector(`[data-route-index="${target.dataset.routeIndex}"][data-side="${target.dataset.side}"]`);
+      selected.setAttribute('aria-current','true');
+      selected.focus({preventScroll:true});
+      line.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    return;
+  }
   const b=e.target.closest('[data-view]');
   if(!b)return;
   const previous=ports()?.id;

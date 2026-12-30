@@ -59,6 +59,15 @@ async function test() {
     assert.equal(await count('#rows .no_conflict'),4);
     await page.mouse.move(0,0);
     await capture('workbench-after');
+    assert.equal(await count('#routeSummary > .routeLine'),2);
+    assert.match(await page.locator('#routeSummary summary').innerText(),/保留 2 条，其中锁定 2 条/);
+    for(const side of ['old','new']){
+      await click(`[data-route-index="1"][data-side="${side}"]`);
+      assert.equal(await page.locator('#routeSummary [aria-current=true]').getAttribute('data-side'),side);
+      const hit=page.locator('.wire.located title');
+      assert.match(await hit.textContent(),side==='old'?/main\/J1\/2 ↔ comm\/J1\/2/:/main\/J1\/2 ↔ comm\/J1\/3/);
+      assert.equal(await count('#rows .no_conflict'),side==='old'?2:4);
+    }
     await compare();
     assert.equal(await count('.stage.error'),2);
     assert.equal(await count('.stage.no_conflict'),1);
@@ -81,6 +90,7 @@ async function test() {
     await click('#solve');
     await wait('#outcome.bad');
     assert.match(await page.locator('#outcome').innerText(),/UART RX/);
+    assert.equal(await count('#routeSummary'),0);
     await compare();
     assert.equal(await count('.proposal [href$="wiring.csv"]'),0);
     assert.match(await page.locator('.proposal').innerText(),/UART RX/);
@@ -169,6 +179,9 @@ async function test() {
       const overflow=await page.locator(sel).evaluate(el=>el.scrollWidth-el.clientWidth);
       assert.ok(overflow<2,sel+' overflows');
     }
+    await click('[data-route-index="1"][data-side="new"]');
+    await wait('.wire.located');
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await capture('workbench-mobile');
     await compare();
     await click('[data-tab="1"]');

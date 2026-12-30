@@ -330,3 +330,20 @@ button.inspect:hover{border-color:var(--blue-border);text-decoration:none}
 .ev-pin b{margin-right:12px;font:600 14.5px Consolas,monospace;color:var(--text)}
 .ev-pin strong{color:var(--blue)}
 .ev-pin small{display:block;color:var(--muted);font-size:12px}
+#routeSummary{flex:1 0 100%;min-width:0;color:var(--text);border-top:1px solid var(--teal-border);padding:10px 12px}
+.routeCaption{color:var(--muted);margin-bottom:6px}
+.routeCaption b{color:var(--text);margin-right:10px}
+.routeLine{display:grid;grid-template-columns:92px minmax(0,1.25fr) minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--surface);border-bottom:1px solid var(--line)}
+.routeLine small{display:block;color:var(--muted);margin-top:2px}
+.routeLine .routeEnd{height:auto;white-space:normal;min-width:0;overflow-wrap:anywhere;color:var(--blue);font:600 13px/1.4 Consolas,monospace;padding:6px}
+.routeTag{font-weight:650;color:var(--teal)}
+#routeSummary summary{cursor:pointer;padding-top:8px;color:var(--teal)}
+.routeEnd[aria-current=true]{border-color:var(--blue);background:var(--blue-soft)}
+.wire.located path:nth-of-type(2){stroke-width:5;filter:drop-shadow(0 0 6px currentColor)}
+#canvas:has(.located) .wire:not(.located){opacity:.25}
+@media(max-width:710px){
+  #routeSummary{padding:9px 8px}
+  .routeLine{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px}
+  .routeLine>span:nth-child(2){grid-column:2/4;text-align:right}
+  .routeLine small{font-size:11px}
+}

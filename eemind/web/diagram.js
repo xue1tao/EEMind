@@ -367,7 +367,7 @@ export function diagram(graph, scope, locks, focus, solved, compact, opts = {}) 
         ${solved ? '' : `role="button" tabindex="0" data-lock="${i}" aria-label="${esc(text)}" aria-pressed="${locked}"`}>
         <title>${solved ? '已锁定' : esc(text)}</title><circle r="14" fill="#112136" stroke="${locked ? '#83a4c7' : '#3e5472'}"/>
         <g fill="none" stroke="${locked ? '#e4effe' : '#8ea7c4'}" stroke-width="1.6" stroke-linecap="round">${lockIcon(locked)}</g></g>`);
-    return `<g class="wire ${active ? 'focused' : ''} ${warning ? 'warn-wire' : ''}" data-row="${index}" opacity="${selected.size && !active ? '.42' : '1'}" style="color:${color}">
+    return `<g class="wire ${active ? 'focused' : ''} ${warning ? 'warn-wire' : ''}" data-row="${index}" data-route="${esc(wireKey(a,b))}" opacity="${selected.size && !active ? '.42' : '1'}" style="color:${color}">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))}</title>
       <path d="${d}" fill="none" stroke="#0d192b" stroke-width="9.5"/>
       <path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 4 : 2.5}" ${warning ? 'stroke-dasharray="8 5"' : ''} stroke-linecap="round"/>
@@ -412,7 +412,7 @@ function compactDiagram(scope, leftList, rightList, leftPort, rightPort, leftVie
     const color = palette[status], locked = locks.has(key([a, b]));
     const spec = specs.get(wireKey(a, b));
     const d = `M152 ${from}H185C224 ${from} 218 ${to} 268 ${to}`;
-    return `<g data-row="${index}" class="wire">
+    return `<g data-row="${index}" data-route="${esc(wireKey(a,b))}" class="wire">
       <title>${esc(label(a) + ' ↔ ' + label(b) + specTitle(spec))}</title>
       <path d="${d}" fill="none" stroke="#0d192b" stroke-width="9"/>
       <path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" ${status === 'no_conflict' ? '' : 'stroke-dasharray="6 4"'}/>
