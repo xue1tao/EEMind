@@ -6,11 +6,11 @@
 |---|---|---|
 |[Codex](codex/README.md) · [评分](codex/score.json)|2026-12-30，先运行命令，后制作提示词，已见参考结论|会话自述 OpenAI，未附平台截图，具体部署版本未独立核实|
 |[Antigravity 01](round-01/evidence.zip) · [评分](round-01/score.json)|2026-12-30，独立测试目录，已核对选模界面和完成摘要|操作者确认 Gemini Neon，界面显示“Gemini Neon 极高”。原包自报 Google，模型栏为“待核实”|
-|[Claude Code 02](round-02/evidence.zip) · [评分](round-02/score.json)|2026-12-30，完成页显示 02 目录和退出码|选择栏显示 deepseek-flash High，作答自报 Anthropic / Sonnet 5。归属待核实，不计入任一厂商。|
+|[Claude Code 02](round-02/evidence.zip) · [评分](round-02/score.json)|2026-12-30，完成页显示 02 目录和退出码|DeepSeek / deepseek-flash（操作者确认经 CC Switch 接入，选择栏显示 deepseek-flash High）。未独立验证后台路由。|
 
 ## 第 02 轮的身份冲突与技术结论
 
-操作者说明通过 Claude 客户端接入 DeepSeek。完成页截图的模型选择栏显示 `deepseek-flash`，旁边显示 `High`。截图中的 02 目录、四个退出码 2、T2 退出码 0 和空错误流与本地记录一致。选择栏无法单独证明执行时的路由。保留作答中的自报字段，待有同一会话对应的脱敏路由或服务端调用记录后再判断。截图含私人路径，仅本地保存。
+操作者确认本轮在 Claude 客户端通过 CC Switch 接入 DeepSeek 的 deepseek-flash。完成页截图的模型选择栏显示 `deepseek-flash`，旁边显示 `High`。截图中的 02 目录、四个退出码 2、T2 退出码 0 和空错误流与本地记录一致。选择栏无法单独证明执行时的路由。按操作者确认及界面记录为 DeepSeek。原包自报的 Anthropic / Sonnet 5 仅保留作追溯，不计作 Anthropic 原生测试。未提供服务端调用记录。截图含私人路径，仅本地保存。
 
 - 命令时间为 22:06:25 至 22:06:33（UTC+8），Python 3.12.16。固定输入、应用、记录器、模板和提示词均匹配。35 个归档文件与本地记录逐字节一致，五个输出目录与前两轮均不同。完成页称各执行一次，未见另交的失败轮次。
 - ZIP SHA-256 为 `e7a184bfcd996ed9968914a0a877995efa630f06da88ca690dfed9df37c3f0fb`。原图 SHA-256 为 `bc1ce4a26f0b643c197d6a8714357824ba357b1c4f36bd0593b3a4a07d8710d4`。

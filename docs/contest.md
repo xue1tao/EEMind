@@ -8,7 +8,7 @@
 
 ## 模型操作验证
 
-Codex、Antigravity（Gemini Neon）与 Claude Code 各完成 UART 审查、线束求解、锁定无解、电流预算和 I²C 地址冲突五项任务。每份记录的 18 个导出文件和五项结构化回答均与离线复跑结果相符。Codex 已见参考结论，Gemini Neon 已核对界面和输出目录。Claude Code 界面显示 deepseek-flash，作答自报 Sonnet 5，底层厂商待核实。三轮不作盲测排名，也未验证云端 API。详见[兼容性报告](../validation/REPORT.md)和[复现步骤](../validation/README.md)。
+Codex、Antigravity（Gemini Neon）与 Claude Code 各完成 UART 审查、线束求解、锁定无解、电流预算和 I²C 地址冲突五项任务。每份记录的 18 个导出文件和五项结构化回答均与离线复跑结果相符。Codex 已见参考结论，Gemini Neon 已核对界面和输出目录。操作者确认通过 CC Switch 在 Claude Code 中使用 DeepSeek 的 deepseek-flash，与界面一致。原包自报 Sonnet 5，不计作 Anthropic 原生测试，后台路由未独立验证。三轮不作盲测排名，也未验证云端 API。详见[兼容性报告](../validation/REPORT.md)和[复现步骤](../validation/README.md)。
 
 ## 视频发布简介
 
