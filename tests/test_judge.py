@@ -35,7 +35,7 @@ class JudgeTests(unittest.TestCase):
         revision = "a" * 40
         files = {}
         for name in ("REVISION.txt", "tools/judge.py", "README.md", "评审入口.html", "docs/demo/EEMind.mp4",
-                     "docs/demo/pins.mp4", "EEMind-Windows-x64/EEMind.exe"):
+                     "docs/demo/route.mp4", "docs/demo/route.srt", "docs/demo/pins.mp4", "EEMind-Windows-x64/EEMind.exe"):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             data = f"https://github.com/xue1tao/EEMind/tree/{revision}" if name == "REVISION.txt" else name
@@ -44,7 +44,7 @@ class JudgeTests(unittest.TestCase):
         def write(commit=revision, **extra):
             (root / "BUNDLE.json").write_text(json.dumps(dict(commit=commit, files={**files, **extra})), encoding="utf8")
         write()
-        self.assertEqual(judge.verify_bundle(root, exe), dict(commit=revision, checked_files=7))
+        self.assertEqual(judge.verify_bundle(root, exe), dict(commit=revision, checked_files=9))
         write("b" * 40)
         with self.assertRaisesRegex(ValueError, "提交号不一致"):
             judge.verify_bundle(root, exe)

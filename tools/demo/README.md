@@ -1,5 +1,11 @@
 # 重新制作中文演示
 
+## P12 新版工作台录屏
+
+使用 f7b06ea 版工作台和下文所列录制环境。先启动 python -X utf8 -m eemind ui --port 18729 --no-browser，另一个终端运行 node tools/demo/route.cjs http://127.0.0.1:18729 artifacts/route-new。输出目录需要是新目录。关闭本次启动的工作台。
+
+录屏脚本核对两个初始错误、电源和地线锁定、四组复验、无解提示、确认解除与撤销。保留原始 WebM 和关键截图，FFmpeg 将字幕放在操作区下方。用第 19 秒的成片帧作封面。重新录制后按实际时间更新评审入口的 data-seek 和时间标签，复核字幕及章节。运行 node tools/demo/player_test.cjs . 验证三个视频。
+
 ## P10 补充实操
 
 在仓库根目录启动 python -X utf8 -m eemind ui --port 18697 --no-browser。使用下述 Playwright、Chrome 和带 libass 的 FFmpeg，执行 node tools/demo/pins.cjs http://127.0.0.1:18697 artifacts/pins-new。输出目录须未使用。录制实际本机工作台，自动断言重映射冲突、双锁无解、单锁预览、生成副本和回读结果。后期只添加字幕栏，鼠标位置由录制页圆环标出。检查画面、路径、字幕和时序后，将 pins.mp4 和 pins.srt 放入 docs/demo。首版补片录自 c3b15bc 的源码工作台，无声。关闭本轮启动的工作台。

@@ -35,6 +35,22 @@ class SubmissionTests(unittest.TestCase):
                     "power", "missing", "judge")
         self.assertEqual([round(float(t) * 1000) for t in times], [starts[key] for key in chapters])
 
+    def test_route_demo_chapters(self):
+        srt = (ROOT / "docs/demo/route.srt").read_text()
+        cues = [block.splitlines() for block in srt.strip().split("\n\n")]
+        self.assertEqual(len(cues), 11)
+        starts = []
+        previous = 0
+        for i, (number, times, caption) in enumerate(cues, 1):
+            start, end = map(millis, times.split(" --> "))
+            self.assertEqual((int(number), start), (i, previous))
+            self.assertTrue(caption and end > start)
+            previous = end
+            starts.append(start)
+        page = (ROOT / "评审入口.html").read_text()
+        times = re.findall(r'<button data-seek="([\d.]+)">', page)
+        self.assertEqual([round(float(t)*1000) for t in times], [starts[i] for i in (0, 2, 3, 5, 7, 9)])
+
     def test_local_links(self):
         for page in [ROOT / "README.md", ROOT / "ACCEPTANCE.md", *(ROOT / "docs").glob("*.md"),
                      ROOT / "tools/demo/README.md", ROOT / "评审入口.html"]:

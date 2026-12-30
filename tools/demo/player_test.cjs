@@ -12,7 +12,7 @@ async function test(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.join(root,'评审入口.html')).href);
-    await page.waitForFunction(()=>document.querySelector('video').duration>120,null,{timeout:8000});
+    await page.waitForFunction(()=>document.querySelector('#classic').duration>120,null,{timeout:8000});
     for(const href of await page.locator('a,video').evaluateAll(nodes=>nodes.flatMap(n=>[n.getAttribute('href'),n.getAttribute('src'),n.getAttribute('poster')]).filter(Boolean))){
       if(!href.startsWith('https://'))assert.ok(fs.statSync(path.join(root,href)).size,href);
     }
@@ -20,9 +20,20 @@ async function test(){
       await page.locator('#limit').fill(limit);
       assert.equal(await page.locator('#margin').innerText(),expected);
     }
-    const chapters=await page.locator('button').all();
+    const route=await page.locator('[data-seek]').all();
+    assert.equal(route.length,6);
+    for(const button of route){
+      const t=Number(await button.getAttribute('data-seek'));
+      await button.click();
+      await page.waitForFunction(t=>{
+        const v=document.querySelector('#routeVideo');
+        return !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 &&
+          v.videoWidth===1280 && v.videoHeight===928 && v.duration>45 && v.duration<48;
+      },t,{timeout:5000});
+    }
+    const chapters=await page.locator('[data-t]').all();
     assert.equal(chapters.length,10);
-    const duration=await page.locator('video').first().evaluate(v=>v.duration);
+    const duration=await page.locator('#classic').evaluate(v=>v.duration);
     const stamps=fs.readFileSync(path.join(root,'docs/demo/EEMind.srt'),'utf8')
       .match(/\d\d:\d\d:\d\d,\d{3}/g).map(stamp=>{
         const [h,m,s]=stamp.replace(',','.').split(':').map(Number);
@@ -37,11 +48,12 @@ async function test(){
       assert.equal(await button.locator('time').innerText(),new Date(t*1000).toISOString().slice(14,19));
       await button.click();
       await page.waitForFunction(t=>{
-        const v=document.querySelector('video');
+        const v=document.querySelector('#classic');
         return !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 && v.videoWidth===1920;
       },t,{timeout:5000});
     }
-    await page.locator('video').first().evaluate(v=>v.pause());
+    assert.ok(await page.locator('#routeVideo').evaluate(v=>v.paused));
+    await page.locator('#classic').evaluate(v=>v.pause());
     await page.locator('#pinsDemo summary').click();
     await page.locator('#pinsVideo').evaluate(v => v.play());
     await page.waitForFunction(()=>{
@@ -56,7 +68,7 @@ async function test(){
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
-    console.log('PASS offline player, local links, 10 chapters, SRT timing, 1920px video, P10 supplement and mobile width');
+    console.log('PASS offline player, local links, 6 + 10 chapters, SRT timing, 1920px video, P10 supplement and mobile width');
   }finally{await browser.close();}
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

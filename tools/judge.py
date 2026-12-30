@@ -51,7 +51,7 @@ def verify_bundle(root, exe):
     require(isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision), "提交号错误")
     hashes = manifest.get("files")
     needed = {"REVISION.txt", "tools/judge.py", "EEMind-Windows-x64/EEMind.exe",
-              "README.md", "评审入口.html", "docs/demo/EEMind.mp4", "docs/demo/pins.mp4"}
+              "README.md", "评审入口.html", "docs/demo/EEMind.mp4", "docs/demo/route.mp4", "docs/demo/route.srt", "docs/demo/pins.mp4"}
     require(isinstance(hashes, dict) and needed <= hashes.keys(), "评审包文件清单不完整")
     for name, expected in hashes.items():
         require(not any(part in ("", ".", "..") for part in name.split("/"))
