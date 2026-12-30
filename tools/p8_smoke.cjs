@@ -160,7 +160,7 @@ async function run() {
     assert.equal(await el('#p8DsJson').inputValue(),badDoc);
     assert.ok(await el('#p8DsApply').isDisabled());
     const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/p8/units-excerpt.json'), 'utf8'))[0];
-    const pair = [0.35, 0.6].map((max, i) => ({...sample, part_number: 'SOURCE-' + i,
+    const pair = [1, 0.6].map((max, i) => ({...sample, part_number: 'SOURCE-' + i,
       parameters: [{...sample.parameters[0], max}]}));
     await el('#p8DsJson').fill(JSON.stringify(pair));
     await click('#p8DsParse');
@@ -172,6 +172,13 @@ async function run() {
     assert.ok(await el('#p8DsApply').isDisabled());
     await click('[data-ds-id^="DS-002-"][data-ds-act="reject"]');
     await el('#p8DsApply:enabled').waitFor();
+    await el('#dsPlan:has-text("补充来源")').waitFor();
+    await click('[data-ds-id^="DS-001-"][data-ds-act="reject"]');
+    await el('#dsPlan').waitFor({state:'detached'});
+    await click('[data-ds-id^="DS-002-"][data-ds-act="accept"]');
+    await el('#dsPlan:has-text("整批暂停")').waitFor();
+    assert.match(await el('#dsPlan').innerText(), /1000 mA.*600/);
+    assert.ok(await el('#p8DsApply').isDisabled());
     await el('#p8DsJson').fill('');
     await click('#p8DsParse');
     await el('#p8DsExport:enabled').waitFor();

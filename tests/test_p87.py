@@ -165,6 +165,35 @@ class ReliabilityTests(unittest.TestCase):
             self.work.datasheet(dict(req, action="apply", decisions={"DS-001": "accept"}))
         self.assertEqual(before, set(self.folder.rglob("*")))
 
+    def test_manual_limit_is_not_silently_skipped_or_partially_applied(self):
+        doc = deepcopy(self.spec["datasheets"][0])
+        limit = doc["parameters"][0]
+        limit["max"] = .6
+        doc["parameters"] = [limit, dict(limit, name="voltage", target_field="range_v",
+                                         min=3.2, max=3.4, unit="V")]
+        req = dict(id=self.session, datasheets=[doc])
+        rows = self.work.datasheet(req)["datasheet"]["candidates"][:2]
+        req["decisions"] = {row["id"]: "accept" for row in rows}
+        preview = self.work.datasheet(req)["datasheet"]["write_plan"]
+        self.assertEqual([x["action"] for x in preview], ["conflict", "cite"])
+        self.assertEqual((preview[0]["current"], preview[0]["proposed"]), (1000, 600))
+        before = set(self.folder.rglob("*"))
+        with self.assertRaisesRegex(ValueError, "1000 mA.*600"):
+            self.work.datasheet(dict(req, action="apply"))
+        self.assertEqual(set(self.folder.rglob("*")), before)
+        copy = self.work.datasheet(dict(req, action="apply", overwrite_existing=True))
+        self.assertEqual(len(copy["applied"]), 2)
+        self.assertEqual(self.work.datasheet(req)["datasheet"]["write_plan"], preview)
+
+    def test_stale_declaration_is_protected_even_when_overwriting(self):
+        spec = deepcopy(self.spec)
+        next(d for d in spec["declarations"] if d["endpoint"] == ["host", "J1", "4"])["net"] = "OLD"
+        sid = self.work.review(dict(system=json.dumps(spec), snapshots=json.dumps(self.boards),
+                                    source="offline"))["id"]
+        key = self.work.datasheet(dict(id=sid))["datasheet"]["candidates"][0]["id"]
+        with self.assertRaisesRegex(ValueError, "原声明"):
+            self.work.datasheet(dict(id=sid, decisions={key: "accept"}, overwrite_existing=True, action="apply"))
+
     def test_saved_approval_evidence_matches_preview(self):
         req = dict(id=self.session)
         key = self.work.datasheet(req)["datasheet"]["candidates"][0]["id"]

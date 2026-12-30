@@ -305,6 +305,41 @@ def _binding_issue(doc, parts, pins):
     return None
 
 
+def _write_plan(candidates, pins):
+    """Separate extraction decisions from proposed edits to the current declarations."""
+    plan = []
+    for row in candidates:
+        if row["decision"] != "accepted":
+            continue
+        ep = row["endpoint"] or []
+        pin = pins.get(tuple(ep), {})
+        decl = pin.get("declaration") or {}
+        field = row["target_field"]
+        logical = field in ("voh_min_mv", "vol_max_mv", "vih_min_mv", "vil_max_mv", "vin_max_mv")
+        current = ((decl.get("logic_mv") or {}) if logical else decl).get(field)
+        value, unit = row["normalized_value"], row["normalized_unit"]
+        if not ep or pin.get("net") is None:
+            action, note = "invalid", "缺少绑定端点或网络，仅供参考"
+        elif decl.get("status") in ("stale", "conflict"):
+            action, note = "invalid", "原声明与网络或角色不符，请先核实端点"
+        elif not logical and field not in ("range_v", "max_current_ma", "load_ma"):
+            action, note = "invalid", f"声明不支持字段 {field}"
+        elif current is None:
+            action, note = "fill", "补全缺失值"
+        elif current != value:
+            action, note = "conflict", "与已有声明不同，默认保留原值"
+        elif row["source_citation"] in (decl.get("source") or ""):
+            action, note = "unchanged", "值与来源均已记录"
+        else:
+            action, note = "cite", "数值一致，补充来源"
+        original = "未填写" if current is None else f"{current} {unit}"
+        target = "/".join(ep) or "未绑定"
+        plan.append(dict(candidate_id=row["id"], action=action, current=current, proposed=value,
+                         field=field, unit=unit, endpoint=ep,
+                         summary=f"{row['label']} · {target} · {field} · {original} → {value} {unit} · {note}"))
+    return plan
+
+
 def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *, include_builtin=True):
     """Extract and validate electrical attribute candidates from traceable datasheet excerpts.
 
@@ -728,6 +763,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
         "counts": counts,
         "contradictions": contradictions,
         "decision_errors": decision_errors,
+        "write_plan": _write_plan(candidates, pins_by_ep),
         "candidates": candidates,
         "pin_capabilities": pin_capabilities,
     }
@@ -750,6 +786,11 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
     if report["decision_errors"]:
         raise ValueError("；".join(report["decision_errors"]))
 
+    blocked = [item["summary"] for item in report["write_plan"]
+               if item["action"] == "invalid" or (item["action"] == "conflict" and not overwrite_existing)]
+    if blocked:
+        raise ValueError("整批未写入。请核实或拒绝以下候选。" + "；".join(blocked))
+
     new_spec = deepcopy(spec)
     decls = new_spec.setdefault("declarations", [])
     decl_by_ep = {tuple(d["endpoint"]): d for d in decls}
@@ -760,18 +801,11 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
         if c["decision"] != "accepted":
             continue
         ep = c.get("endpoint")
-        if not ep or tuple(ep) not in pins_by_ep:
-            continue
         key = tuple(ep)
         pin = pins_by_ep[key]
-        if pin.get("net") is None:
-            raise ValueError(f"候选 {c['id']} 绑定端点 {'/'.join(ep)} 缺少网络名，无法写入声明")
         field = c["target_field"]
         val = c["normalized_value"]
 
-        if field not in ("range_v", "max_current_ma", "load_ma", "voh_min_mv", "vol_max_mv",
-                         "vih_min_mv", "vil_max_mv", "vin_max_mv"):
-            raise ValueError(f"候选 {c['id']} 仅供参考，声明不支持字段 {field}")
         existing = decl_by_ep.get(key)
         if existing is None:
             proto = c.get("protocol") or "POWER"
@@ -786,24 +820,12 @@ def apply_datasheet_decisions(spec, snapshots, decisions, extra_docs=None, *, ov
             decls.append(existing)
             decl_by_ep[key] = existing
 
-        # Write target field carefully without silently overwriting a different manual value unless requested
         if field == "range_v":
-            if "range_v" in existing and existing["range_v"] != val and not overwrite_existing:
-                continue
-            existing["range_v"] = val
+            existing[field] = val
         elif field in ("max_current_ma", "load_ma"):
-            iv = int(val)
-            if field in existing and existing[field] != iv and not overwrite_existing:
-                continue
-            existing[field] = iv
-        elif field in ("voh_min_mv", "vol_max_mv", "vih_min_mv", "vil_max_mv", "vin_max_mv"):
-            lmv = existing.setdefault("logic_mv", {})
-            iv = int(val)
-            if field in lmv and lmv[field] != iv and not overwrite_existing:
-                continue
-            lmv[field] = iv
+            existing[field] = int(val)
         else:
-            continue
+            existing.setdefault("logic_mv", {})[field] = int(val)
 
         if c["source_citation"] not in existing["source"]:
             existing["source"] = existing["source"] + " ; " + c["source_citation"]
@@ -872,6 +894,7 @@ th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Cons
   <div>资料 {report['counts']['documents']} 份 · 候选 {report['counts']['candidates']} 项（合规 {report['counts']['ready']} · 绝对最大额定 {report['counts']['absolute_maximum']} · 冲突/错封装/矛盾 {report['counts']['conflicts']} · 缺页缺项 {report['counts']['missing_data']}）</div>
 </div>
 <div>{escape("；".join(report.get("decision_errors", [])))}</div>
+<div>{'<strong>副本写入预览（按默认保留原值策略）</strong>' if report.get('write_plan') else ''}{''.join('<p>' + escape(item['summary']) + '</p>' for item in report.get('write_plan', []))}</div>
 <h2>1. 电气属性提取候选（区分推荐工作条件与绝对最大额定值）</h2>
 <div class="card"><table><thead><tr><th>编号</th><th>料号 / 封装 / 版本</th><th>绑定端点</th><th>参数与类别</th><th>原始值</th><th>换算值</th><th>页码 / 表项 / 条件</th><th>核查与决策</th><th>说明</th></tr></thead><tbody>{rows}</tbody></table></div>
 <h2>2. 器件引脚能力表（按封装区分）</h2>

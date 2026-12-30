@@ -482,7 +482,12 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     const r = dsData;
     const c = r.counts;
     const nCls = r.overall_status === 'verified' ? 'ok' : r.overall_status === 'conflict' ? 'err' : 'warn';
-    const acceptedCount = r.decision_errors.length ? 0 : c.accepted;
+    const plan = r.write_plan;
+    const blocked = plan.some(x => ['conflict', 'invalid'].includes(x.action));
+    const acceptedCount = r.decision_errors.length || blocked ? 0 : plan.filter(x => x.action !== 'unchanged').length;
+    const preview = plan.length ? `<section id="dsPlan" class="p8Notice ${blocked ? 'err' : 'ok'}" role="status">
+      <strong>${blocked ? '整批暂停，请核实或拒绝冲突项' : acceptedCount ? '副本写入预览' : '没有可写入的变更'}</strong>
+      <ul class="p8List">${plan.map(x => `<li>${esc(x.summary)}</li>`).join('')}</ul></section>` : '';
 
     const candRows = r.candidates.map(item => {
       const dec = dsDecisions[item.id] || item.decision || 'pending';
@@ -520,6 +525,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     $('p8Body').innerHTML = `
       <div class="p8Notice ${nCls}"><strong>${esc(r.overall_label)}</strong><span>严格区分推荐工作条件与绝对最大额定值；逐项接受/拒绝，错误或高风险候选禁止写入。</span></div>
       ${errBanner}
+      ${preview}
       <div class="p8Kpis">
         <div class="p8Kpi"><small>资料摘录</small><strong>${c.documents}</strong></div>
         <div class="p8Kpi ok"><small>合规候选</small><strong>${c.ready}</strong></div>
@@ -553,6 +559,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     function invalidateDraft() {
       dsRevision++;
       dsDraft = draft.value;
+      $('dsPlan')?.remove();
       dsDecisions = {};
       dsExport = null;
       $('p8Body').querySelectorAll('[data-ds-id], #p8DsApply, #p8DsExport').forEach(btn => btn.disabled = true);

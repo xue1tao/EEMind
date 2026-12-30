@@ -524,6 +524,8 @@ class Workbench:
                 spec, base.snapshots, decisions,
                 overwrite_existing=request.get("overwrite_existing", False),
             )
+            if new_spec == self._get(request.get("id")).spec:
+                raise ValueError("没有需要写入的变更，未生成副本")
             compact = compact_snapshots(new_graph, base.snapshots)
             folder = self.artifacts / datetime.now().strftime("datasheet-%Y%m%d-%H%M%S-%f")
             folder.mkdir(parents=True)
