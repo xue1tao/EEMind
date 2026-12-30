@@ -140,3 +140,22 @@ class PreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "混用"):
                 fresh.replay(dict(package, source="eda"))
         capture.assert_not_called()
+
+    def test_demo_replays_match_independent_expected_ends(self):
+        from eemind.replay import outcome_digest, unpack
+        from eemind.solver import solve
+        for name, pins in (("rewire", ["1", "4"]), ("blocked", ["1", "2", "4"])):
+            file = Path(__file__).resolve().parents[1] / "docs" / "demo" / (name + ".json")
+            data, expected = unpack(file.read_text(encoding="utf8"))
+            spec, snaps, cfg = (json.loads(data[k]) for k in ("system", "snapshots", "constraints"))
+            self.assertEqual(spec, read_json(EXAMPLES / "upgrade.json"))
+            self.assertEqual(snaps, read_json(EXAMPLES / "boards.json"))
+            self.assertEqual([w[0][2] for w in cfg["locked"]], pins)
+            result = solve(spec, snaps, cfg)
+            self.assertEqual(outcome_digest(result), expected)
+            if name == "rewire":
+                self.assertEqual([w[1][2] for w in result["wires"]], ["1", "3", "2", "4"])
+                self.assertEqual(result["changed"], 2)
+            else:
+                self.assertEqual(result["status"], "unsatisfiable")
+                self.assertNotIn("wires", result)

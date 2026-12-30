@@ -20,6 +20,16 @@ async function test(){
       await page.locator('#limit').fill(limit);
       assert.equal(await page.locator('#margin').innerText(),expected);
     }
+    for(const sample of ['blocked','rewire']){
+      await page.locator('#pinToggle').click();
+      assert.equal(await page.locator('#pinToggle').getAttribute('aria-pressed'),String(sample==='blocked'));
+      assert.equal(await page.locator('#experiment .straight').isVisible(),sample==='blocked');
+      const pending=page.waitForEvent('download',{timeout:5000});
+      await page.locator('#sampleFile').click();
+      const file=await pending;
+      assert.equal(file.suggestedFilename(),sample+'.json');
+      assert.deepEqual(fs.readFileSync(await file.path()),fs.readFileSync(path.join(root,'docs/demo',sample+'.json')));
+    }
     const route=await page.locator('[data-seek]').all();
     assert.equal(route.length,7);
     for(const button of route){

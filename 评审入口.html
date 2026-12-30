@@ -15,6 +15,23 @@ button:hover,button[aria-current=true]{background:#203d58;color:white}time{color
 .links{margin-top:10px;font-size:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:28px 0 18px}
 section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;font:17px/1.5 Consolas,monospace;color:#64f2ce;overflow-wrap:anywhere}section p{margin:6px 0 9px}small{display:block;border-top:1px solid #304463;padding-top:16px}
 @media(max-width:940px){article,.grid{grid-template-columns:1fr}header{gap:10px;font-size:14px}nav{padding:12px}button{padding:7px}header a{margin-left:0}.links{gap:12px}}
+#experiment{margin:26px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center}
+#experiment svg{width:100%;display:block;background:#10223a;border-radius:15px}
+#experiment text{fill:#e1ecff;font:16px Consolas,monospace}
+#experiment .title{fill:#a5bcdc;font:14px "Microsoft YaHei",sans-serif}
+#experiment path{fill:none;stroke:#7798b8;stroke-width:3;stroke-linecap:round}
+#experiment .signal{stroke:#47e3c3}
+#experiment .straight,#experiment.blocked .cross{display:none}
+#experiment.blocked .straight{display:block}
+#experiment.blocked .signal{stroke:#ff947a}
+#experiment button,#sampleFile{width:auto;display:inline-block;padding:9px 15px;font-size:15px;border-radius:8px}
+#experiment button{border:1px solid #7699b9}
+#experiment button[aria-pressed=true]{border-color:#ff947a;color:#ffbaaa}
+#sampleFile{background:#47e3c3;color:#091426;font-weight:bold}
+#experiment .links{gap:10px}
+#resultHint{color:#65ead4;font-weight:bold}
+#experiment.blocked #resultHint{color:#ffae99}
+@media(max-width:800px){#experiment{grid-template-columns:1fr;gap:14px}}
 </style>
 <main>
 <header><strong>EEMind</strong><span>嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道</span><a href="https://github.com/xue1tao/EEMind/tree/work/codex-p9">GitHub 仓库 ↗</a></header>
@@ -32,6 +49,35 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <button data-seek="39.15"><time>00:39</time>下载本轮约束</button>
 <button data-seek="45.103"><time>00:45</time>撤销试算与验证范围</button>
 </nav></article>
+<section id="experiment">
+<svg viewBox="0 0 420 194" role="img" aria-labelledby="wireTitle">
+<title id="wireTitle">建议接线，通信板第 2 和第 3 针互换</title>
+<text class="title" x="20" y="28">主控板 J1</text><text class="title" x="400" y="28" text-anchor="end">通信板 J1</text>
+<text x="20" y="60">1  GND</text><text x="20" y="96">2  RX</text><text x="20" y="132">3  TX</text><text x="20" y="168">4  3V3</text>
+<g text-anchor="end"><text x="400" y="60">GND  1</text><text x="400" y="96">RX  2</text><text x="400" y="132">TX  3</text><text x="400" y="168">3V3  4</text></g>
+<path d="M100 55H320 M100 163H320"/>
+<g class="cross"><path class="signal" d="M100 91H155L265 127H320"/><path style="stroke:#10223a;stroke-width:10" d="M155 127L265 91"/><path class="signal" d="M100 127H155L265 91H320"/></g>
+<g class="straight"><path class="signal" d="M100 91H320 M100 127H320" stroke-dasharray="7 6"/><text x="210" y="114" text-anchor="middle" style="fill:#ffae99">RX ↔ RX</text></g>
+</svg>
+<div><h2>如果第 2 针也不能动呢？</h2>
+<p>保留地线和电源。切换第 2 针的锁定状态，对照两次求解记录。</p>
+<p id="resultHint" aria-live="polite">可解 · 只改通信板的两个接点，RX 接 TX。</p>
+<div class="links"><button id="pinToggle" aria-pressed="false">再锁第 2 针</button>
+<a id="sampleFile" href="docs/demo/rewire.json" download>下载可解示例</a></div>
+<p>在工作台选「导入工程 → 打开复现文件」，导入后点「求解线束」。本页展示固定案例，实际复算在工作台进行。</p></div>
+</section>
+<script>
+document.getElementById('pinToggle').onclick=function(){
+  const blocked=document.getElementById('experiment').classList.toggle('blocked');
+  this.setAttribute('aria-pressed',String(blocked));
+  this.textContent=blocked?'解除第 2 针锁定':'再锁第 2 针';
+  document.getElementById('resultHint').textContent=blocked?'无解 · 两个 RX 被锁在一起。虚线为原接线，无新接线表。':'可解 · 只改通信板的两个接点，RX 接 TX。';
+  document.getElementById('wireTitle').textContent=blocked?'原接线，第 2 针两端都是 RX':'建议接线，通信板第 2 和第 3 针互换';
+  const link=document.getElementById('sampleFile');
+  link.href=blocked?'docs/demo/blocked.json':'docs/demo/rewire.json';
+  link.textContent=blocked?'下载无解示例':'下载可解示例';
+};
+</script>
 <h2 style="margin-top:32px">完整中文讲解 · P6.4 录制</h2>
 <p>从导入工程到导出，再看线序正确时电平和负载为什么仍可能超限。</p>
 <article>

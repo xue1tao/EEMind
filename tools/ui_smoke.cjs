@@ -372,6 +372,16 @@ async function test() {
     await click('#undoLockTrial');
     await wait('#outcome.bad #replayCheck.same');
     await capture('replay-verified');
+    for(const [sample,status] of [['rewire','ok'],['blocked','bad']]){
+      await click('#open');
+      await click('#openReplay');
+      await page.setInputFiles('#replayFile',path.join(root,'docs/demo',sample+'.json'));
+      await click('#confirm');
+      await wait('#name:text-is("'+sample+'")');
+      await click('#solve');
+      await wait('#outcome.'+status+' #replayCheck.same');
+      assert.equal(await count('#routeSummary'),status==='ok'?1:0);
+    }
     assert.deepEqual(errors,[]);
     console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, JSON editor, validation, download, mobile layout, ECO and pinned baseline');
   } finally { await browser.close(); }

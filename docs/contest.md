@@ -8,6 +8,8 @@
 
 **新版实操**　[逐针改线与锁定复核](demo/route.mp4) · [字幕](demo/route.srt)。约 55 秒，本地合成中文旁白与中文字幕。录自 P12.1 工作台。
 
+**现场复算**　视频下方的交互接线图可切换锁定状态，下载[可解示例](demo/rewire.json)与[无解示例](demo/blocked.json)。在工作台打开复现文件后重新求解，对照两次结果。该功能晚于视频录制。
+
 **完整讲解**　[下载本届演示 MP4，约 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/6b8aa1894a4ae50f1433b3a15294c09535a27dae/docs/demo/EEMind.mp4) · [查看字幕](demo/EEMind.srt)
 
 **P10 补充实操**　[保留 PB6，修复串口重映射冲突](demo/pins.mp4) · [字幕](demo/pins.srt) · [复验步骤](p10.md)。约 35 秒，无声中文字幕。
