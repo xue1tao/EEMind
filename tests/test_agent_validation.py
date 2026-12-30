@@ -29,6 +29,26 @@ class AgentValidationTests(unittest.TestCase):
         self.assertEqual(public.pop('archive_sha256'), agent.digest(self.sample.read_bytes()))
         self.assertEqual(report, public)
 
+    def test_round_01_replay_and_report(self):
+        folder = agent.HERE / 'round-01'
+        archive = folder / 'evidence.zip'
+        files = verify.read_zip(archive)
+        result = verify.evaluate(files, self.refs)
+        result['archive_sha256'] = agent.digest(archive.read_bytes())
+        self.assertEqual(result, verify.parse((folder / 'score.json').read_bytes()))
+        self.assertEqual((result['cli_replayed'], result['answers_matching']), (5, 5))
+        self.assertFalse(result['identity_verified'])
+        self.assertEqual(result['model'], '待核实')
+        report = (agent.HERE / 'REPORT.md').read_text(encoding='utf8')
+        self.assertIn(result['archive_sha256'], report)
+        outputs = {n.split('/')[2] for n in files if '/out/' in n}
+        self.assertEqual(len(outputs), 5)
+        self.assertTrue(all(name in report for name in outputs))
+        self.assertTrue(outputs.isdisjoint(n.split('/')[2] for n in self.files if '/out/' in n))
+        for task in agent.TASKS:
+            key = task + '/command.json'
+            self.assertNotEqual(verify.parse(files[key])['started'], verify.parse(self.files[key])['started'])
+
     def test_wrong_answer_not_a_cli_failure(self):
         answers = verify.parse(self.files['answers.json'])
         answers['T4']['shortfall'] = 0

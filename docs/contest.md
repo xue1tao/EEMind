@@ -6,6 +6,10 @@
 
 **参赛源码**　[参赛版本](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/) · [验收表](https://github.com/xue1tao/EEMind/blob/work/codex-p9/ACCEPTANCE.md) · [复现指南](https://github.com/xue1tao/EEMind/blob/work/codex-p9/docs/judges.md)
 
+## 模型操作验证
+
+Codex 与 Antigravity（Gemini Neon）各完成 UART 审查、线束求解、锁定无解、电流预算和 I²C 地址冲突五项任务。每份记录的 18 个导出文件和五项结构化回答均与离线复跑结果相符。Codex 已见参考结论，Gemini Neon 已核对界面和输出目录。两轮不作盲测排名，也未验证云端 API。详见[兼容性报告](../validation/REPORT.md)和[复现步骤](../validation/README.md)。
+
 ## 视频发布简介
 
 #嘉立创EDA AI生态热身赛

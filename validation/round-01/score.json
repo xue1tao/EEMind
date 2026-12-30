@@ -1,0 +1,37 @@
+{
+  "provider": "Google",
+  "model": "待核实",
+  "agent": "Antigravity",
+  "tasks": {
+    "T1": {
+      "exit_code": 2,
+      "files": 2,
+      "discrepancies": []
+    },
+    "T2": {
+      "exit_code": 0,
+      "files": 8,
+      "discrepancies": []
+    },
+    "T3": {
+      "exit_code": 2,
+      "files": 4,
+      "discrepancies": []
+    },
+    "T4": {
+      "exit_code": 2,
+      "files": 2,
+      "discrepancies": []
+    },
+    "T5": {
+      "exit_code": 2,
+      "files": 2,
+      "discrepancies": []
+    }
+  },
+  "cli_replayed": 5,
+  "answers_matching": 5,
+  "identity_verified": false,
+  "review": "需人工核实厂商、实际会话和工程建议，不自动计入厂商数",
+  "archive_sha256": "66899fd1b21856d6b847568bee359c533836ad3141e9a6a5eb7487dc1a5a17ae"
+}

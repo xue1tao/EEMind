@@ -1,6 +1,6 @@
 # P13.1 · 同一组 EEMind 任务的模型实测
 
-目前有 **1 份 OpenAI Codex 实操记录**。五条 CLI 命令复跑一致，18 份导出匹配，五项结构化结论匹配。范围为模型操作本地工具和解释结果，不涉及云端模型 API 适配器。厂商归属仍需对照平台记录，竞赛认可情况以主办方审核为准。
+[P13.2 兼容性复核报告](REPORT.md) 收录 **Codex 和 Antigravity（Gemini Neon）两份操作记录**。每份均完成五项任务。五条 CLI 命令复跑一致，18 份导出匹配，五项结构化结论匹配。范围为模型操作本地工具和解释结果，不涉及云端模型 API 适配器。厂商归属仍需对照平台记录，竞赛认可情况以主办方审核为准。
 
 [Codex 逐项记录](codex/README.md) · [脱敏证据](codex/evidence.zip) · [复核报告](codex/score.json) · [固定源码](https://github.com/xue1tao/EEMind/tree/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4)
 
@@ -22,18 +22,19 @@ Codex 在制作统一提示词前已运行原始命令并见过参考结论。�
 python -X utf8 verify.py "../厂商A/第1轮/evidence.zip" "../厂商B/第1轮/evidence.zip"
 ```
 
-每轮单独保存复核输出和原始证据，手工核对 note 中的工程建议。建议按下表登记。公开前检查姓名、账号、密钥、私有路径及聊天内容，原件留在本机。相同厂商的不同工具只计一次，不能仅凭自报字段或自动得分确认厂商。
+每轮单独保存复核输出和原始证据，手工核对 note 中的工程建议。下表按操作记录登记。公开前检查姓名、账号、密钥、私有路径及聊天内容，原件留在本机。相同厂商的不同工具只计一次，不能仅凭自报字段或自动得分确认厂商。
 
 | 厂商及模型 | 平台与日期 | CLI 复跑 | 结构化回答 | 证据与限制 |
 |---|---|---|---|---|
 | OpenAI，具体部署版本未独立核验 | Codex，2026-12-30 | 5/5 | 5/5 | [记录](codex/README.md)，未附平台截图 |
+| Google（包内自报），Gemini Neon（界面与操作者确认） | Antigravity，2026-12-30 | 5/5 | 5/5 | [证据](round-01/evidence.zip) · [评分](round-01/score.json) · [身份与建议复核](REPORT.md) |
 
 ## 从源码复现
 
 在当前参赛版本仓库根目录使用 Python 3.12。第一条复核所附证据，第二条覆盖便携包与拒绝篡改等回归测试，第三条重新生成两份分发包。源码和样例指纹已固定，后续变更需另建协议版本，旧记录请继续用本版复核。
 
 ```powershell
-python -X utf8 validation/verify.py validation/codex/evidence.zip
+python -X utf8 validation/verify.py validation/codex/evidence.zip validation/round-01/evidence.zip
 python -X utf8 -m unittest discover -s tests -p test_agent_validation.py -v
 python -X utf8 validation/build.py
 ```

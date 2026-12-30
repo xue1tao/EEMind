@@ -8,6 +8,8 @@
 
 [参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md) · [P13 模型实测与验证包](validation/README.md)
 
+[P13.2 兼容性报告](validation/REPORT.md) 收录 Codex 和 Antigravity（Gemini Neon）的本地 CLI 操作记录。两份记录各复现 5 项任务、18 个导出文件，均未验证云端 API。
+
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
 **[完整参赛视频 · 3 分 50 秒 · 中文旁白与字幕](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)**　[发布简介与章节](docs/contest.md#视频发布简介) · [字幕](docs/demo/contest.srt)
