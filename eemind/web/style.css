@@ -352,3 +352,9 @@ button.inspect:hover{border-color:var(--blue-border);text-decoration:none}
 .replayConfig{padding:12px 14px;margin:10px 0;background:var(--blue-soft);border:1px solid var(--blue-border);border-radius:10px;overflow-wrap:anywhere}
 .replayConfig p{margin:5px 0 10px;font-size:13px}
 .replayConfig button{white-space:normal;height:auto;padding:9px}
+
+#openReplay{width:100%;color:var(--blue);background:var(--blue-soft);border-color:var(--blue-border)}
+.replayConfig button{margin:3px 4px 3px 0}
+#replayCheck{flex-basis:100%;font-weight:600;padding:8px 12px;border-radius:8px}
+#replayCheck.same{background:#e8f1ff;color:#184d87}
+#replayCheck.different{background:#fff0cf;color:#804200}

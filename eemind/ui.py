@@ -98,6 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed() or self.headers.get("X-EEMind") != self.server.token:
             return self.respond(403, {"error": "本地工作台已重启，请刷新页面"})
         routes = {"/api/review": self.server.workspace.review, "/api/solve": self.server.workspace.solve,
+                  "/api/replay": self.server.workspace.replay,
                   "/api/electrical": self.server.workspace.electrical,
                   "/api/harness": self.server.workspace.harness,
                   "/api/assembly": self.server.workspace.assembly,

@@ -129,6 +129,10 @@ async function test() {
     await click('#exports');
     assert.equal(await count('#genAssembly'),0);
     const blockedConfig=await saveConstraints();
+    const replayDownload=page.waitForEvent('download');
+    await click('#saveReplay');
+    const portable=await replayDownload;
+    assert.equal(portable.suggestedFilename(),'eemind-replay.json');
     assert.equal(blockedConfig.locked.length,3);
     assert.equal(blockedConfig.replay.version,1);
     assert.deepEqual(blockedConfig.replay,trialConfig.replay);
@@ -354,6 +358,20 @@ async function test() {
     await draft.fill('{"boards":[],"boards":[]}');
     await wait('#draftStatus.invalid:has-text("Duplicate")');
     await click('#cancel');
+    await click('#open');
+    await click('#openReplay');
+    await page.setInputFiles('#replayFile',{name:'portable.json',mimeType:'application/json',
+      buffer:fs.readFileSync(await portable.path())});
+    await click('#confirm');
+    await wait('#name:text-is("portable")');
+    await click('#solve');
+    await wait('#outcome.bad #replayCheck.same');
+    await click('[data-release]');
+    await click('#confirm');
+    await wait('#outcome.ok #replayCheck.different');
+    await click('#undoLockTrial');
+    await wait('#outcome.bad #replayCheck.same');
+    await capture('replay-verified');
     assert.deepEqual(errors,[]);
     console.log('OK: '+items+' examples, pin locks, filters, solve, no solution, 8 exports, JSON editor, validation, download, mobile layout, ECO and pinned baseline');
   } finally { await browser.close(); }

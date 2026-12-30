@@ -112,3 +112,31 @@ class PreflightTests(unittest.TestCase):
         for source in (None, {}, {"version": True}, {"version": 2}, {"version": 1, "boards": ""}):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "约束重放"):
                 self.work.preflight(dict(case="upgrade", constraints=dict(self.config, replay=source)))
+
+    @patch("eemind.workbench.capture")
+    def test_portable_replay_recomputes_success_and_failure_offline(self, capture):
+        base = self.work.review(dict(case="upgrade", source="offline"))
+        with self.assertRaisesRegex(ValueError, "先求解"):
+            self.work.replay(dict(id=base["id"]))
+        for blocked in (False, True):
+            cfg = json.loads(json.dumps(self.config))
+            if blocked:
+                cfg["locked"].append([cfg["left"][1], cfg["right"][1]])
+            run = self.work.solve(dict(id=base["id"], constraints=cfg))
+            self.assertEqual(run["solution"]["status"], "unsatisfiable" if blocked else "solved")
+            package = self.work.replay(dict(id=run["id"]))
+            fresh = Workbench(None, self.path)
+            data = fresh.replay(package)
+            self.assertFalse(fresh.sessions)
+            self.assertEqual(json.loads(data["system"]), read_json(EXAMPLES / "upgrade.json"))
+            old = fresh.review(dict(data, source="offline"))
+            result = fresh.solve(dict(id=old["id"], constraints=data["constraints"]))
+            self.assertEqual(result["outcome"], data["expected"])
+            self.assertEqual(result["solution"].get("mapping"), run["solution"].get("mapping"))
+            broken = json.loads(package["file"])
+            broken["constraints"]["locked"] = []
+            with self.assertRaisesRegex(ValueError, "已变化"):
+                fresh.replay(dict(file=json.dumps(broken)))
+            with self.assertRaisesRegex(ValueError, "混用"):
+                fresh.replay(dict(package, source="eda"))
+        capture.assert_not_called()

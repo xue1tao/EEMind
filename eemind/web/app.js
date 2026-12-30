@@ -602,6 +602,11 @@ function outcome() {
     <button data-view="new" class="${after?'active':''}">求解后</button></div>`:
     `${icon('error')}<b>${s.status==='unknown'?'需确认':'约束无解'}</b><span>${esc(reason)}</span>`;
   box.insertAdjacentHTML('beforeend',`<a target="_blank" rel="noopener" href="${url(solution,'solution.html')}">求解报告 ${icon('external')}</a>`);
+  if(current.expected){
+    const same=current.expected===solution.outcome;
+    box.insertAdjacentHTML('beforeend',`<div id="replayCheck" class="${same?'same':'different'}" role="status">${same?
+      '离线复算 · 结果与导出时一致':'离线复算 · 结果已变化，请核对锁定、输入和程序版本'}</div>`);
+  }
   if(ok)box.insertAdjacentHTML('beforeend',routeSummary(s));
   if(s.ambiguity)box.insertAdjacentHTML('beforeend',
     `<div class="lockActions"><b>核实 ${esc(label(s.ambiguity.endpoint))} 的实际去向后选择。这里只展示两个示例。</b>
@@ -785,9 +790,21 @@ $('exports').onclick=()=>{
     `<button id="genAssembly" class="option">${icon('blueprint')}生成当前视图的线束装配图与裁线表</button>`:'';
   const replay=cfg?`<section class="replayConfig">
     <b>本轮约束 · ${scope}</b><p>${cfg.left.length} 对端子，锁定 ${(cfg.locked||[]).length} 对。重放时核对原清单与网表摘要。</p>
-    <button id="saveConstraints">${icon('download')}下载约束 constraints.json</button></section>`:'';
+    <button id="saveReplay" class="primary">${icon('download')}下载完整复现文件</button>
+    <button id="saveConstraints">${icon('download')}下载约束 constraints.json</button>
+    <p>完整文件含原清单、全部网表快照和约束，分享前请检查敏感信息。通过「导入工程 → 打开复现文件」离线重算。</p></section>`:'';
   dialog('导出结果',`<p id="exportContext">${context}。</p>${replay}
     <div class="path">${esc(output.directory)}</div>${links.join('')}${asmBtn}${saved}`);
+  if(cfg)$('saveReplay').onclick=async e=>{
+    const button=e.currentTarget;
+    button.disabled=true;
+    try{
+      const {file}=await api('replay',{id:solution.id});
+      if(button.isConnected)download('eemind-replay.json',file);
+    }catch(err){
+      if(button.isConnected){$('formError').hidden=false;$('formError').textContent=err.message;}
+    }finally{button.disabled=false;}
+  };
   if(cfg)$('saveConstraints').onclick=()=>download('constraints.json',JSON.stringify({...cfg,replay:solution.replay},null,2));
   if(saved){
     $('copySystem').onclick=()=>download('system.json',current.system);

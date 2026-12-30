@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from secrets import token_hex
 
+from .replay import outcome_digest, pack, unpack
 from .capture import capture, connector_options
 from .bridge import available_projects
 from .prepare import compact_draft, compact_snapshots
@@ -147,6 +148,7 @@ class Session:
     snapshots: dict
     directory: Path
     source: str
+    replay_inputs: tuple | None = None
 
 
 class Workbench:
@@ -698,6 +700,18 @@ class Workbench:
             )
         raise ValueError(f"未知修复操作 {action!r}")
 
+    def replay(self, request):
+        if set(request) == {"id"}:
+            inputs = self._get(request["id"]).replay_inputs
+            if inputs is None:
+                raise ValueError("请先求解再导出复现文件")
+            return {"file": pack(*inputs)}
+        if set(request) != {"file"}:
+            raise ValueError("复现文件不能与其他输入混用")
+        data, expected = unpack(request["file"])
+        info = self.preflight(data)
+        return dict(data, projects=info["projects"], expected=expected)
+
     def solve(self, request):
         original = self._get(request.get("id"))
         constraints = request.get("constraints")
@@ -710,7 +724,9 @@ class Workbench:
         spec = original.spec
         if result["status"] == "solved":
             spec = read_json(folder / "solved.json")
-        response = dict(self._save(Session(spec, original.snapshots, folder, original.source)), solution=result,
+        session = Session(spec, original.snapshots, folder, original.source,
+                          (original.spec, original.snapshots, result))
+        response = dict(self._save(session), solution=result, outcome=outcome_digest(result),
                         replay=replay_source(original.spec, original.snapshots))
         if result["status"] == "solved":
             response["graph"] = read_json(folder / "topology.json")

@@ -5,6 +5,7 @@ export function openImport({api,dialog,close,readFile,select,example}) {
   let sample=null, revision=0, timer, pending=Promise.resolve();
   dialog('导入工程',`<div id="importPane">
     <div class="importFiles">
+      <button id="openReplay">打开复现文件 · 离线重算</button>
       <label>系统清单 · JSON<input type="file" accept=".json" id="system"></label>
       <div class="draftTools">
         <button id="editDraft">编辑或粘贴清单</button>
@@ -119,6 +120,19 @@ export function openImport({api,dialog,close,readFile,select,example}) {
     draft.focus();
     queueCheck();
   }
+  $('openReplay').onclick=()=>{
+    clearTimeout(timer);
+    ++revision;
+    dialog('打开复现文件',`<p>选择工作台导出的 eemind-replay.json。只使用文件内的原清单和快照，不连接嘉立创客户端。</p>
+      <label>复现文件<input type="file" accept=".json" id="replayFile"></label>
+      <p>导入后点击「求解线束」，对照本次结果与导出时的结果。</p>`,'校验并导入',async()=>{
+      const field=$('replayFile'), file=field.files[0];
+      const data=await api('replay',{file:await readFile('replayFile')});
+      if(!field.isConnected || !$('modal').open || file!==field.files[0])return;
+      close();
+      select({...data,custom:true,source:'offline',name:file.name.replace(/\.json$/i,''),tag:'离线复现'},'offline');
+    });
+  };
   $('editDraft').onclick=async()=>{
     try{
       const text=await readFile('system',false);
