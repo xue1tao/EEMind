@@ -207,6 +207,8 @@ def analyze(args):
         print("Status:", report["overall_status"], "candidates:", report["counts"]["candidates"],
               "conflicts:", report["counts"]["conflicts"], "missing:", report["counts"]["missing_data"],
               "pending:", report["counts"]["pending"])
+        if report["decision_errors"]:
+            print("Decision errors:", len(report["decision_errors"]), report["decision_errors"][0])
         if args.strict:
             if report["overall_status"] == "conflict":
                 return 2

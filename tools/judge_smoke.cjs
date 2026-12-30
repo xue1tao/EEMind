@@ -35,6 +35,11 @@ async function main(){
     assert.equal(await units.locator('tr').filter({hasText:'已拦截'}).count(),3);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.goBack();
+    await page.locator('a[href="units/stale/datasheet_extract.html"]').click();
+    assert.match(await page.locator('main').innerText(), /重新提取/);
+    assert.match(await page.locator('table').first().innerText(), /900.0 mA/);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.goBack();
     await page.locator('a[href="cubemx/repair/board/report/cubemx.html"]').click();
     assert.match(await page.locator('header').innerText(), /STM32G071RBTx/);
     assert.equal(await page.locator('table').first().locator('tr').count(),10);

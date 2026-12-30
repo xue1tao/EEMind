@@ -1,6 +1,6 @@
 # EEMind · 多板电气审查与智能线束生成平台
 
-[![EEMind CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
+[![main 分支 CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
 
 **换了主控，原来的四芯线束还能用吗？** 两块板各自通过 DRC，插头也能插上，但第 2 针接了两个 RX，第 3 针接了两个 TX。EEMind 把板内网表和板间线束连在一起检查，定位到具体针脚，再按锁定条件寻找改动最少的接法。
 
@@ -11,6 +11,8 @@
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
 [观看 P10 工作台实操 · 35 秒，无声中文字幕](docs/demo/pins.mp4) · [字幕](docs/demo/pins.srt)
+
+**P11.2 旧审批复验**　[资料对照](docs/judges.md#四项资料为何只接受一项)把电流上限从 350 mA 改为 900 mA。运行一键验收，打开「查看过期决定」，核对旧决定全部失效。顶部 CI 徽章对应 main，参赛版本请按开发分支的具体提交复验。
 
 **P10.9 资料核查**　打开一键验收的「查看换算与拦截依据」，检查四项候选中哪些可写入。工作台编辑资料后，旧决定和导出链接自动失效。[四项对照](docs/judges.md#四项资料为何只接受一项)
 

@@ -123,6 +123,14 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "资料换算"):
             rc.check_reports(self.root)
         data.write_bytes(raw)
+        stale = self.root / "units/stale/datasheet_extract.json"
+        original = stale.read_bytes()
+        changed = json.loads(original)
+        changed["candidates"][0]["decision"] = "accepted"
+        stale.write_text(json.dumps(changed), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "过期决定"):
+            rc.check_reports(self.root)
+        stale.write_bytes(original)
         contrast = self.root / "cubemx/repair/crossed/report/cubemx.json"
         original = contrast.read_bytes()
         altered = json.loads(original)

@@ -340,6 +340,11 @@ class DatasheetExtractionTests(unittest.TestCase):
             )
             self.assertEqual(p0.returncode, 0, p0.stdout + p0.stderr)
 
+            dec_ok.write_text(json.dumps({"DS-001": "accept"}), encoding="utf8")
+            stale = subprocess.run(p0.args, cwd=tmp, env=env, capture_output=True, encoding="utf8")
+            self.assertEqual(stale.returncode, 2)
+            self.assertIn("重新提取", stale.stdout)
+
             # Package mismatch -> exit 2
             ds_bad = tmp_path / "ds_bad.json"
             ds_bad.write_text(json.dumps([{
@@ -357,7 +362,7 @@ class DatasheetExtractionTests(unittest.TestCase):
             self.assertEqual(p2.returncode, 2, p2.stdout + p2.stderr)
 
             runs = list(tmp_path.glob("datasheet-*"))
-            self.assertEqual(len(runs), 3)
+            self.assertEqual(len(runs), 4)
             for r in runs:
                 self.assertTrue((r / "datasheet_extract.json").is_file())
                 self.assertTrue((r / "datasheet_extract.csv").is_file())

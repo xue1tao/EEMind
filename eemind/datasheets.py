@@ -698,7 +698,7 @@ def extract_datasheets(graph, snapshots=None, extra_docs=None, decisions=None, *
         "schema": "p8.2-datasheets-v1",
         "library_version": LIBRARY_VERSION,
         "overall_status": overall_status,
-        "overall_label": {
+        "overall_label": "资料决定已过期或编号不存在，请重新提取并确认" if unknown_ids else {
             "verified": "提取核对完成（无矛盾，有效候选均已明确处理）",
             "conflict": "检出参数矛盾、封装/引脚不符或非法单位（已拦截写入）",
             "incomplete": "存在缺页/缺表项或待逐项确认的候选",

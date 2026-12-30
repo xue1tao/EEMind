@@ -264,7 +264,20 @@ def check_units(folder):
             and len(report["decision_errors"]) == 3, "资料换算或写入拦截结果错误")
     require(all((folder / f"report/datasheet_extract.{ext}").stat().st_size for ext in ("csv", "html")),
             "缺少资料复验报告")
-    return dict(accepted=1, blocked=3)
+    old = {row["id"]: "accept" for row in rows}
+    require(read(folder / "decisions.json") == old, "决定文件与原候选不符")
+    changed = read(folder / "system.json")
+    changed["datasheets"][0]["parameters"][0]["max"] = .9
+    require(read(folder / "changed.json") == changed, "过期决定对照输入有误")
+    stale = read(folder / "stale/datasheet_extract.json")
+    revised = [row for row in stale["candidates"] if row["doc_id"] == "TEST-UNITS"]
+    require(len(revised) == 4 and revised[0]["normalized_value"] == 900
+            and stale["overall_status"] == "conflict" and stale["counts"]["accepted"] == 0
+            and all(row["decision"] == "pending" and row["id"] not in old for row in revised)
+            and len(stale["decision_errors"]) == 4
+            and all(any(key in msg for msg in stale["decision_errors"]) for key in old),
+            "过期决定未全部失效")
+    return dict(accepted=1, blocked=3, stale=4)
 
 
 def units_replay(command, data, dest):
@@ -291,6 +304,16 @@ def units_replay(command, data, dest):
     require(proc.returncode == 2, "资料错误决策未按预期拦截")
     run, = output.iterdir()
     run.rename(folder / "report")
+    # Replay the original decisions verbatim against one changed electrical value.
+    changed = folder / "changed.json"
+    spec["datasheets"][0]["parameters"][0]["max"] = .9
+    changed.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf8")
+    proc = subprocess.run([*command, "datasheet", "--system", changed, "--snapshots", p8 / "p8-boards.json",
+                           "--decisions", decisions, "--strict"], cwd=ROOT, capture_output=True, encoding="utf8",
+                          timeout=45, env=dict(os.environ, EEMIND_OUTPUT_DIR=str(output)))
+    require(proc.returncode == 2, "过期决定未按预期拦截")
+    run, = output.iterdir()
+    run.rename(folder / "stale")
     return check_units(folder)
 
 
@@ -348,6 +371,9 @@ def render(records, mode, stamp, extra):
         detail = """<p>器件资料 · 合成样例中的四项参数均请求接受。0.35 A 换算为 350 mA，另三项被拦截。未写入工程。
         <a href="units/report/datasheet_extract.html">查看换算与拦截依据</a> ·
         <a href="units/system.json">输入清单</a> · <a href="units/decisions.json">四项决定</a></p>
+        <p>旧决定复验 · 仅把上限从 350 mA 改为 900 mA，沿用原决定。四项均需重新确认，接受 0 项。
+        <a href="units/stale/datasheet_extract.html">查看过期决定</a> ·
+        <a href="units/changed.json">修改后的输入</a></p>
         <p>STM32CubeMX · 用同一份示例配置核对两套接线。预期映射一致，接反时定位 PA9 和 PA10。
         <a href="cubemx/normal/report/cubemx.html">正常接线</a> ·
         <a href="cubemx/swapped/report/cubemx.html">串口接反</a></p>
