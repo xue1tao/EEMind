@@ -6,7 +6,7 @@
 
 #嘉立创EDA AI生态热身赛
 
-[参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md)
+[参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md) · [P13 模型实测与验证包](validation/README.md)
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 

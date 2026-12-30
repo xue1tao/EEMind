@@ -10,3 +10,7 @@ build/
 *.log
 .local/
 artifacts/
+
+# Private P13 local sessions
+/validation/run/
+/validation/evidence.zip
