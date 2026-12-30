@@ -27,7 +27,7 @@ from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply, list_adapters
 from .repair import RepairError, apply_repair, preview_repair, project_fingerprint, propose_repairs
 from .compare import power_locks
-from .contracts import constraint_parts, parse_json, read_json
+from .contracts import check_replay, constraint_parts, parse_json, read_json, replay_source
 from .eco import export_eco
 from .review import review
 from .solution import export_solution, _json
@@ -128,10 +128,12 @@ def _inputs(request):
     spec = manifest(request)
     names = projects(spec)
     cfg = _constraints(request) if "constraints" in request else None
+    check_replay(cfg, spec)
     return spec, names, cfg
 
 
 def _graph(spec, snapshots, cfg):
+    check_replay(cfg, spec, snapshots)
     graph = build(spec, snapshots)
     if cfg is not None:
         pins = {(p["board"], p["ref"], p["number"]) for p in graph["pins"]}
@@ -247,6 +249,10 @@ class Workbench:
 
     def preflight(self, request):
         """Check the draft only. Never capture, save a session or write a report."""
+        if set(request) == {"id", "constraints"}:
+            session = self._get(request["id"])
+            _graph(session.spec, session.snapshots, _constraints(request))
+            return {"valid": True}
         spec, names, cfg = _inputs(request)
         if "snapshots" in request:
             _graph(spec, _input(request["snapshots"], "网表快照"), cfg)
@@ -704,7 +710,8 @@ class Workbench:
         spec = original.spec
         if result["status"] == "solved":
             spec = read_json(folder / "solved.json")
-        response = dict(self._save(Session(spec, original.snapshots, folder, original.source)), solution=result)
+        response = dict(self._save(Session(spec, original.snapshots, folder, original.source)), solution=result,
+                        replay=replay_source(original.spec, original.snapshots))
         if result["status"] == "solved":
             response["graph"] = read_json(folder / "topology.json")
         return response

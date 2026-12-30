@@ -1,5 +1,7 @@
 """Source-labelled declarations apply to one exact terminal and net revision."""
 import json
+from hashlib import sha256
+import re
 from math import isfinite
 
 from .netlist import require_text
@@ -62,13 +64,40 @@ def read_constraints(path):
     return data
 
 
+def input_digest(data):
+    body = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(body.encode("utf8")).hexdigest()
+
+
+def replay_source(spec, snapshots):
+    return dict(version=1, system=input_digest(spec), boards=input_digest(snapshots))
+
+
+def check_replay(config, spec, snapshots=None):
+    if not isinstance(config, dict) or "replay" not in config:
+        return
+    constraint_parts(config)
+    source = config["replay"]
+    if input_digest(spec) != source["system"]:
+        raise ValueError("系统清单与导出约束时不一致。请选择改线前的原始清单，勿用 solved.json。")
+    if snapshots is not None and input_digest(snapshots) != source["boards"]:
+        raise ValueError("网表快照与导出约束时不一致。请选择同一版本的 boards.json。")
+
+
 def constraint_parts(config):
     """Check structure and lock membership before a netlist is available."""
     if not isinstance(config, dict):
         raise ValueError("求解约束必须是 JSON 对象")
-    extra = set(config) - {"left", "right", "locked"}
+    extra = set(config) - {"left", "right", "locked", "replay"}
     if extra:
-        raise ValueError(f"求解约束含未知字段 {sorted(extra)}，仅允许 left、right、locked")
+        raise ValueError(f"求解约束含未知字段 {sorted(extra)}，仅允许 left、right、locked、replay")
+    if "replay" in config:
+        src = config["replay"]
+        if not isinstance(src, dict) or type(src.get("version")) is not int or src["version"] != 1:
+            raise ValueError("不支持的约束重放版本，请使用导出时的工作台或升级后重试")
+        if set(src) != {"version", "system", "boards"} or not all(
+                isinstance(src[k], str) and re.fullmatch("[0-9a-f]{64}", src[k]) for k in ("system", "boards")):
+            raise ValueError("约束重放摘要缺失或损坏，请重新导出")
 
     def endpoint(ep, path):
         if (not isinstance(ep, list) or len(ep) != 3 or

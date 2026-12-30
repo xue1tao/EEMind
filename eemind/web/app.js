@@ -192,8 +192,8 @@ function review(item, source, prepared=null, preparedMeta=null) {
       pair = idx >= 0 ? idx : 0;
     } else if(!prepared) pair=0;
     zoom=1; solution=null; after=false; filter='all'; focus=-1;
-    if (preparedMeta?.kind === 'harness' && wiresChanged) {
-      if (constraints) say('接线已变化，副本已切回图上锁定。请重新核对求解约束。');
+    if ((preparedMeta?.kind === 'harness' && wiresChanged) || (prepared && constraints && JSON.parse(constraints).replay)) {
+      if (constraints) say('工程已变化，副本已切回图上锁定。请重新核对求解约束。');
       constraints = null;
       item.constraints = null;
     }
@@ -539,7 +539,7 @@ $('scope').onclick=()=>{
     <small>使用 left、right 和 locked 声明端子范围和必选配对。适用于空线束与部分接线。</small></div>`,'保存约束',async()=>{
       if($('lockMode').value==='file'){
         const raw=$('jsonText').value;
-        await api('preflight',{...(current.custom?{system:current.system}:{case:current.id}),constraints:raw});
+        await api('preflight',{id:original.id,constraints:raw});
         constraints=raw;
       } else {
         constraints=null;
@@ -784,11 +784,11 @@ $('exports').onclick=()=>{
   const asmBtn=(!solution || after) && !files.includes('assembly.html') && graph().wires.length?
     `<button id="genAssembly" class="option">${icon('blueprint')}生成当前视图的线束装配图与裁线表</button>`:'';
   const replay=cfg?`<section class="replayConfig">
-    <b>本轮约束 · ${scope}</b><p>${cfg.left.length} 对端子，锁定 ${(cfg.locked||[]).length} 对。与原始清单和同一网表一起导入，可重新求解。</p>
+    <b>本轮约束 · ${scope}</b><p>${cfg.left.length} 对端子，锁定 ${(cfg.locked||[]).length} 对。重放时核对原清单与网表摘要。</p>
     <button id="saveConstraints">${icon('download')}下载约束 constraints.json</button></section>`:'';
   dialog('导出结果',`<p id="exportContext">${context}。</p>${replay}
     <div class="path">${esc(output.directory)}</div>${links.join('')}${asmBtn}${saved}`);
-  if(cfg)$('saveConstraints').onclick=()=>download('constraints.json',JSON.stringify(cfg,null,2));
+  if(cfg)$('saveConstraints').onclick=()=>download('constraints.json',JSON.stringify({...cfg,replay:solution.replay},null,2));
   if(saved){
     $('copySystem').onclick=()=>download('system.json',current.system);
     $('copyBoards').onclick=()=>download('boards.json',current.snapshots);

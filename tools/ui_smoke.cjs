@@ -130,6 +130,9 @@ async function test() {
     assert.equal(await count('#genAssembly'),0);
     const blockedConfig=await saveConstraints();
     assert.equal(blockedConfig.locked.length,3);
+    assert.equal(blockedConfig.replay.version,1);
+    assert.deepEqual(blockedConfig.replay,trialConfig.replay);
+    assert.match(blockedConfig.replay.boards,/^[a-f0-9]{64}$/);
     await click('#close');
     const items=await count('[data-case]');
     assert.equal(items,16);
@@ -195,6 +198,11 @@ async function test() {
     await click('#open');
     await page.setInputFiles('#system',file('upgrade'));
     await page.setInputFiles('#snap',file('boards'));
+    const stale={...blockedConfig,replay:{...blockedConfig.replay,system:'0'.repeat(64)}};
+    await page.setInputFiles('#config',{name:'stale.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(stale))});
+    await click('#confirm');
+    await wait('#formError:has-text("原始清单")');
     await page.setInputFiles('#config',{name:'constraints.json',mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify(blockedConfig))});
     await click('#confirm');

@@ -86,3 +86,29 @@ class PreflightTests(unittest.TestCase):
         capture.assert_not_called()
         self.assertFalse(self.work.sessions)
         self.assertEqual(list(self.path.iterdir()), [])
+
+    def test_replay_checks_both_inputs_and_rejects_stale_before_export(self):
+        from eemind.solver import solve
+        sample = self.work.template({"case": "upgrade"})
+        original = self.work.review(dict(case="upgrade", source="offline"))
+        run = self.work.solve(dict(id=original["id"], constraints=self.config))
+        cfg = dict(self.config, replay=run["replay"])
+        spec, snaps = (json.loads(sample[k]) for k in ("system", "snapshots"))
+        self.assertEqual(solve(dict(reversed(list(spec.items()))), snaps, cfg)["status"], "solved")
+        self.work.preflight(dict(id=original["id"], constraints=cfg))
+        for key, message in (("system", "系统清单"), ("snapshots", "网表快照")):
+            data = dict(sample, constraints=cfg)
+            modified = dict(json.loads(data[key]), revision="B")
+            data[key] = json.dumps(modified)
+            with self.assertRaisesRegex(ValueError, message):
+                self.work.preflight(data)
+            with self.assertRaisesRegex(ValueError, message):
+                self.work.review(dict(data, source="offline"))
+            with self.assertRaisesRegex(ValueError, message):
+                solve(modified if key == "system" else spec, modified if key == "snapshots" else snaps, cfg)
+        self.assertEqual(len(list(self.path.iterdir())), 1)
+
+    def test_replay_rejects_invalid_metadata(self):
+        for source in (None, {}, {"version": True}, {"version": 2}, {"version": 1, "boards": ""}):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "约束重放"):
+                self.work.preflight(dict(case="upgrade", constraints=dict(self.config, replay=source)))

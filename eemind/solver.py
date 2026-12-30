@@ -1,5 +1,5 @@
 """Constrained one-to-one repinning. Never edit a board or the input manifest."""
-from .contracts import constraint_parts
+from .contracts import check_replay, constraint_parts
 from .harness import sync_harness
 from .review import review
 from .topology import build
@@ -73,6 +73,7 @@ def _shortage(choices):
 
 
 def solve(spec, snapshots, config, *, max_nodes=20000, max_reviews=512):
+    check_replay(config, spec, snapshots)
     graph = build(spec, snapshots)
     pins = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     left, right, old, fixed, locks = validate_scope(config, pins, graph["wires"])

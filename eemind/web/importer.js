@@ -104,10 +104,10 @@ export function openImport({api,dialog,close,readFile,select,example}) {
       pending=pending.then(async()=>{
         if(!live() || revision!==version)return;
         try{
-          const data=await inputs(false);
+          const data=await inputs(!!$('config').files.length && !!($('snap').files.length || sample?.snapshots));
           const info=await api('preflight',data);
           if(live() && revision===version)
-            show(`结构有效　${info.projects.length} 块板 · ${info.wires} 根导线 · ${info.declarations} 条端子声明 · ${info.devices} 个 I²C 设备`);
+            show(`结构有效　${info.projects.length} 块板 · ${info.wires} 根导线 · ${info.declarations} 条端子声明 · ${info.devices} 个 I²C 设备${!data.constraints?'':!JSON.parse(data.constraints).replay?' · 旧版或手写约束，未绑定来源':data.snapshots?' · 清单和网表摘要一致':' · 网表待核对'}`);
         }catch(e){if(live() && revision===version)show(e.message,true);}
       });
     },300);
