@@ -12,13 +12,31 @@ async function test(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.join(root,'评审入口.html')).href);
-    await page.waitForFunction(()=>document.querySelector('video').duration>120,null,{timeout:8000});
+    await page.waitForFunction(()=>document.querySelector('#classic').duration>120,null,{timeout:8000});
+    const film=page.locator('#contestVideo');
+    const chaptersFilm=await page.locator('[data-film]').all();
+    assert.equal(chaptersFilm.length,6);
+    const cues=fs.readFileSync(path.join(root,'docs/demo/contest.srt'),'utf8').trim().split(/\r?\n\r?\n/);
+    assert.equal(cues.length,37);
+    for(const button of chaptersFilm){
+      const t=Number(await button.getAttribute('data-film'));
+      const stamp=new Date(t*1000).toISOString().slice(11,23).replace('.',',');
+      assert.ok(cues.some(c=>c.includes(stamp+' -->')));
+      await button.click();
+      await page.waitForFunction(t=>{
+        const v=document.getElementById('contestVideo');
+        return v.videoWidth===1920 && v.videoHeight===1080 && Math.abs(v.duration-230.2)<0.1 &&
+          !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 && v.webkitAudioDecodedByteCount>0;
+      },t,{timeout:6000});
+    }
+    await film.evaluate(v=>v.pause());
+    console.log('PASS contest film, 6 chapters, 37 captions, 1080p and audio');
     for(const href of await page.locator('a,video').evaluateAll(nodes=>nodes.flatMap(n=>[n.getAttribute('href'),n.getAttribute('src'),n.getAttribute('poster')]).filter(Boolean))){
       if(!href.startsWith('https://'))assert.ok(fs.statSync(path.join(root,href)).size,href);
     }
-    const chapters=await page.locator('button').all();
+    const chapters=await page.locator('[data-t]').all();
     assert.equal(chapters.length,10);
-    const duration=await page.locator('video').evaluate(v=>v.duration);
+    const duration=await page.locator('#classic').evaluate(v=>v.duration);
     const stamps=fs.readFileSync(path.join(root,'docs/demo/EEMind.srt'),'utf8')
       .match(/\d\d:\d\d:\d\d,\d{3}/g).map(stamp=>{
         const [h,m,s]=stamp.replace(',','.').split(':').map(Number);
@@ -33,11 +51,11 @@ async function test(){
       assert.equal(await button.locator('time').innerText(),new Date(t*1000).toISOString().slice(14,19));
       await button.click();
       await page.waitForFunction(t=>{
-        const v=document.querySelector('video');
+        const v=document.querySelector('#classic');
         return !v.paused && !v.seeking && v.currentTime>t && v.currentTime<t+3 && v.videoWidth===1920;
       },t,{timeout:5000});
     }
-    await page.locator('video').evaluate(v=>v.pause());
+    await page.locator('#classic').evaluate(v=>v.pause());
     const output=path.resolve('artifacts/demo');
     fs.mkdirSync(output,{recursive:true});
     await page.screenshot({path:path.join(output,'player.png')});

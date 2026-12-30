@@ -2,11 +2,15 @@
 
 #嘉立创EDA AI生态热身赛
 
-**评委入口**　[参赛版源码与七例运行说明](https://github.com/xue1tao/EEMind/tree/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d) · [目标验收表](https://github.com/xue1tao/EEMind/blob/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/)
+**评委入口**　[参赛源码与七例复现](https://github.com/xue1tao/EEMind/tree/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4) · [目标验收表](https://github.com/xue1tao/EEMind/blob/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4/ACCEPTANCE.md) · [连续开发记录](https://github.com/xue1tao/EEMind/commits/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4/) · [下载参赛源码 ZIP](https://github.com/xue1tao/EEMind/archive/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4.zip)
 
-[完整演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/demo/EEMind.mp4) · [新版实操 · 55 秒](https://raw.githubusercontent.com/xue1tao/EEMind/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/demo/route.mp4) · [视频发布简介](https://github.com/xue1tao/EEMind/blob/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/contest.md#视频发布简介)
+**[完整参赛视频 · 3 分 50 秒 · 中文旁白与字幕](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)**　[发布简介与章节](docs/contest.md#视频发布简介) · [字幕](docs/demo/contest.srt)
 
-请使用上方固定版本复现参赛功能。下方 main 分支的发布包为早期版本。
+[![换了主控，旧线束还能用吗？点击下载完整参赛视频](docs/demo/contest-cover.jpg)](https://raw.githubusercontent.com/xue1tao/EEMind/80750588a50fffc0fa6186fa4f5e44c71d37e4a3/docs/demo/contest.mp4)
+
+视频从串口接反讲到最少改线，02:33 起实录单文件复算、解除锁定、撤销和清单误配拦截。若浏览器自动下载，请在本机播放 MP4。解压源码后也可打开 `评审入口.html` 按六个章节观看。
+
+请使用上方参赛版复现视频中的功能。下方为 main 分支的早期版本及使用说明。
 
 [![EEMind CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
 
@@ -14,13 +18,11 @@
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
 
-**[下载完整评审包](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
+**[下载早期评审包 v1.0.1](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-contest-41405e9.zip)**　·　[Windows x64 免安装版](https://github.com/xue1tao/EEMind/releases/download/v1.0.1/EEMind-Windows-x64.zip)　·　[v1.0.1 发布说明及校验值](https://github.com/xue1tao/EEMind/releases/tag/v1.0.1)
 
 完整评审包已包含免安装版，两个包任选其一。使用自定义清单或约束文件的用户建议升级到 v1.0.1。新版会提示 `i2c_devices` 等关键字段的常见拼写错误，并拒绝内容为 `null` 的约束文件。
 
-[![主控改版后，旧线束还能用吗？](docs/demo/cover.png)](https://github.com/xue1tao/EEMind/raw/refs/heads/main/docs/demo/EEMind.mp4)
-
-**[下载中文演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/main/docs/demo/EEMind.mp4)** · [字幕](docs/demo/EEMind.srt) · [作品说明](docs/contest.md) · [制作脚本](tools/demo/README.md)
+[早期演示 · P6.4](docs/demo/EEMind.mp4) · [原片字幕](docs/demo/EEMind.srt) · [制作说明](tools/demo/README.md)
 
 完整解压源码或离线评审包后，双击根目录的 `评审入口.html`，可按章节观看视频。GitHub 网页只显示 HTML 源码。
 

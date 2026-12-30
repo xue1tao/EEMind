@@ -19,9 +19,23 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <main>
 <header><strong>EEMind</strong><span>嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道</span><a href="https://github.com/xue1tao/EEMind">GitHub 仓库 ↗</a></header>
 <h1>主控改版后，旧线束还能用吗？</h1>
-<p>从一条四芯线束开始，找出串口收发冲突，验证最少要改哪两根线。再看线序正确时，电平和负载为什么仍可能超限。</p>
+<p>完整参赛演示 · 1080p · 中文旁白与字幕　#嘉立创EDA AI生态热身赛</p>
 <article>
-<div><video controls playsinline preload="metadata" poster="docs/demo/cover.png" src="docs/demo/EEMind.mp4" aria-label="EEMind 中文演示"></video>
+<div><video id="contestVideo" poster="docs/demo/contest-cover.jpg" controls playsinline preload="metadata" src="docs/demo/contest.mp4" aria-label="EEMind 完整参赛视频"></video>
+<div class="links"><a href="docs/demo/contest.mp4">打开完整视频</a><a download href="docs/demo/contest.srt">下载中文字幕</a><a href="docs/contest.md">视频简介</a>
+<a href="https://github.com/xue1tao/EEMind/tree/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4">参赛源码 ↗</a></div></div>
+<nav aria-label="完整参赛视频章节"><h2>参赛演示　<span>03:50</span></h2>
+<button data-film="0"><time>00:00</time>换板与冲突定位</button>
+<button data-film="47.32"><time>00:47</time>最少改线与无解拦截</button>
+<button data-film="83.68"><time>01:23</time>电平与供电预算</button>
+<button data-film="119.72"><time>01:59</time>串口引脚配置</button>
+<button data-film="153.96"><time>02:33</time>单文件复现与撤销</button>
+<button data-film="196.68"><time>03:16</time>离线验收与复现方法</button>
+</nav></article>
+<p>本目录为 main 早期程序。复现单文件交接等新功能，请下载上方参赛源码。</p>
+<h2>早期演示 · P6.4</h2>
+<article>
+<div><video id="classic" controls playsinline preload="metadata" poster="docs/demo/cover.png" src="docs/demo/EEMind.mp4" aria-label="EEMind 中文演示"></video>
 <div class="links"><a href="docs/demo/EEMind.mp4">单独打开视频</a><a download href="docs/demo/EEMind.srt">下载字幕</a><a href="docs/judges.md">评审指南</a><a href="ACCEPTANCE.md">目标验收表</a></div></div>
 <nav aria-label="视频章节"><h2>演示章节　<span>02:36</span></h2>
 <button data-t="0"><time>00:00</time>应用场景</button>
@@ -45,12 +59,22 @@ section{border-top:1px solid #304463;padding-top:18px}code{display:inline-block;
 <small>画面来自便携版离线操作，使用脱敏网表快照和人工声明。求解仅覆盖指定点对点连接器，未写回工程。装配前仍需核对实物与接口定义。</small>
 </main>
 <script>
-const media=document.querySelector("video"), chapters=[...document.querySelectorAll("button")];
-for(const button of chapters)button.onclick=()=>{media.currentTime=Number(button.dataset.t);media.play().catch(()=>media.focus())};
-function sync(){
- const i=chapters.filter(b=>Number(b.dataset.t)<=media.currentTime).length-1;
- chapters.forEach((b,j)=>b.setAttribute("aria-current",String(i===j)));
+const videos=[...document.querySelectorAll('video')];
+for(const v of videos)v.onplay=()=>videos.forEach(other=>{if(other!==v)other.pause()});
+function bindChapters(id,attr){
+ const media=document.getElementById(id), buttons=[...document.querySelectorAll('button[data-'+attr+']')];
+ for(const button of buttons)button.onclick=()=>{
+   media.currentTime=Number(button.dataset[attr]);
+   media.play().catch(()=>media.focus());
+   if(innerWidth<=940)media.scrollIntoView({block:'center'});
+ };
+ function sync(){
+   const i=buttons.filter(b=>Number(b.dataset[attr])<=media.currentTime).length-1;
+   buttons.forEach((b,j)=>b.setAttribute('aria-current',String(i===j)));
+ }
+ media.addEventListener('timeupdate',sync);sync();
 }
-media.addEventListener("timeupdate",sync);sync();
+bindChapters('contestVideo','film');
+bindChapters('classic','t');
 </script>
 </html>
