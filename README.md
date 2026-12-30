@@ -1,5 +1,13 @@
 # EEMind · 多板电气审查与智能线束生成平台
 
+#嘉立创EDA AI生态热身赛
+
+**评委入口**　[参赛版源码与七例运行说明](https://github.com/xue1tao/EEMind/tree/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d) · [目标验收表](https://github.com/xue1tao/EEMind/blob/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/ACCEPTANCE.md) · [开发记录](https://github.com/xue1tao/EEMind/commits/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/)
+
+[完整演示 · 2 分 36 秒](https://raw.githubusercontent.com/xue1tao/EEMind/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/demo/EEMind.mp4) · [新版实操 · 55 秒](https://raw.githubusercontent.com/xue1tao/EEMind/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/demo/route.mp4) · [视频发布简介](https://github.com/xue1tao/EEMind/blob/46d7a87aa18ab71b3e2c2e24c723e099ed15e40d/docs/contest.md#视频发布简介)
+
+请使用上方固定版本复现参赛功能。下方 main 分支的发布包为早期版本。
+
 [![EEMind CI](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xue1tao/EEMind/actions/workflows/ci.yml) · [自动化测试与 Windows 候选包复现](docs/release.md)
 
 **换了主控，原来的四芯线束还能用吗？** 两块板各自通过 DRC，插头也能插上，但第 2 针接了两个 RX，第 3 针接了两个 TX。EEMind 把板内网表和板间线束连在一起检查，定位到具体针脚，再按锁定条件寻找改动最少的接法。
