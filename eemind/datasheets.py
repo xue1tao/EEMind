@@ -829,7 +829,7 @@ def render_datasheets_html(report):
 <title>EEMind P8.2 · 器件资料与电气属性提取报告</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f3f6fa;color:#14283e;font:13.5px/1.6 'Segoe UI','Microsoft YaHei',sans-serif}}
-main{{max-width:1200px;margin:auto;padding:24px 3% 40px}}
+main{{overflow-wrap:anywhere;max-width:1200px;margin:auto;padding:24px 3% 40px}}
 header{{background:#142d46;color:#fff;padding:18px 24px;border-radius:12px}}
 h1{{margin:4px 0 0;font-size:21px}}h2{{font-size:16px;color:#142d46;margin:20px 0 8px}}
 .banner{{margin:14px 0;padding:12px 16px;border-radius:10px;border:1px solid #cbd5e1}}
