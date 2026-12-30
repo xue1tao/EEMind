@@ -133,12 +133,15 @@ def parse_structured_excerpt_lines(lines):
     Format: 'name | rating_class | target_field | min=.. max=.. typ=.. unit=.. | page=.. | table=.. | condition=..'
     """
     params = []
-    for raw in lines or []:
-        if not isinstance(raw, str) or not raw.strip():
+    for index, raw in enumerate(lines or []):
+        where = f"raw_lines[{index}]"
+        if not isinstance(raw, str):
+            raise ValueError(f"{where} 必须为字符串")
+        if not raw.strip():
             continue
         parts = [p.strip() for p in raw.split("|")]
-        if len(parts) < 4:
-            continue
+        if len(parts) < 4 or not all(parts[:3]):
+            raise ValueError(f"{where} 需要名称、额定类别、目标字段和参数")
         entry = {
             "name": parts[0],
             "rating_class": parts[1],
@@ -146,20 +149,27 @@ def parse_structured_excerpt_lines(lines):
             "min": None, "typ": None, "max": None, "unit": "",
             "page": "", "table": "", "condition": "",
         }
+        seen = set()
+        # Only split before known keys. Conditions can contain commas and '='.
+        separator = r"(?:\s*,\s*|\s+)(?=(?:min|max|typ|unit|page|table|condition)\s*=)"
         for seg in parts[3:]:
-            for tok in re.split(r"\s*,\s*|\s+(?=(?:min|max|typ|unit|page|table|condition)=)", seg):
-                if "=" not in tok:
-                    continue
-                k, v = tok.split("=", 1)
-                k = k.strip().lower()
-                v = v.strip()
-                if k in ("min", "max", "typ"):
-                    try:
-                        entry[k] = float(v)
-                    except ValueError:
-                        entry[k] = v
-                elif k in ("unit", "page", "table", "condition"):
-                    entry[k] = v
+            for tok in re.split(separator, seg, flags=re.I):
+                key, eq, value = tok.partition("=")
+                key, value = key.strip().lower(), value.strip()
+                if not eq or key not in ("min", "max", "typ", "unit", "page", "table", "condition"):
+                    raise ValueError(f"{where} 无法识别字段 {key!r}")
+                if key in seen:
+                    raise ValueError(f"{where} 重复字段 {key}")
+                seen.add(key)
+                if key in ("min", "max", "typ"):
+                    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value):
+                        raise ValueError(f"{where} {key} 需要十进制数")
+                    number = float(value)
+                    if not isfinite(number) or (number == 0 and re.search("[1-9]", value.lower().split("e")[0])):
+                        raise ValueError(f"{where} {key} 数值超出范围")
+                    entry[key] = number
+                else:
+                    entry[key] = value
         params.append(entry)
     return params
 

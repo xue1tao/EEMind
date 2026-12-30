@@ -28,6 +28,27 @@ class DatasheetExtractionTests(unittest.TestCase):
         self.spec = read_json(EX / "rewired.json")
         self.graph = build(self.spec, self.boards)
 
+    def test_raw_lines_reject_ambiguous_fields_before_apply(self):
+        prefix = "limit | recommended_operating | max_current_ma | "
+        before = deepcopy(self.spec)
+        for fields in ("max=1 MAX = 2 unit=A", "max=1 unit=A | unit=mA",
+                       "max=1, max=2 unit=A", "max=1 unit=A | page=1 | PAGE=2",
+                       "max=1e-999 unit=A", "max=1e999 unit=A", "max=NaN unit=A",
+                       "max=0,35 unit=A", "max=1+2 unit=A", "max=1 unt=A"):
+            doc = {"part_number": "TEST", "raw_lines": ["", prefix + fields]}
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, r"raw_lines\[1\]"):
+                apply_datasheet_decisions(self.spec, self.boards, {"DS-001": "accept"}, [doc])
+        self.assertEqual(self.spec, before)
+
+    def test_raw_lines_preserve_conditions_and_zero(self):
+        line = ("limit | recommended_operating | max_current_ma | MIN = 0, Max=3.5e-1 unit=A"
+                " | table=Table 2 | condition=Ta=25C, Vin=5V")
+        entry, = parse_structured_excerpt_lines([line])
+        self.assertEqual((entry["min"], entry["max"], entry["unit"]), (0, .35, "A"))
+        self.assertEqual(entry["condition"], "Ta=25C, Vin=5V")
+        with self.assertRaisesRegex(ValueError, "raw_lines"):
+            parse_structured_excerpt_lines(["limit | recommended_operating"])
+
     def test_prefix_case_and_extreme_values(self):
         for unit, expected in [("mΩ", .001), ("mOhm", .001), ("MΩ", 1e6), ("MOhm", 1e6),
                                ("kΩ", 1000), ("Ohm", 1), ("μA", .001), ("uA", .001)]:
