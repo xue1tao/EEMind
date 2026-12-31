@@ -18,7 +18,7 @@ from .solution import write_csv
 TOPOLOGIES = {"buck", "boost", "buck_boost", "ldo", "load_switch", "ideal_diode"}
 PROTECTION_TYPES = {"oring_diode", "ideal_diode", "load_switch"}
 
-POWER_TREE_FIELDS = {"sources", "converters", "loads", "protections", "notes"}
+POWER_TREE_FIELDS = {"sources", "converters", "loads", "protections", "notes", "scenarios"}
 SOURCE_FIELDS = {"id", "board", "net", "voltage_v", "range_v", "max_current_ma", "max_power_mw", "reverse_blocking", "source"}
 CONVERTER_FIELDS = {
     "id", "board", "part_number", "topology", "input_net", "output_net",
@@ -188,6 +188,22 @@ def validate_power_tree(cfg):
         if not isinstance(cfg["notes"], list) or not all(isinstance(n, str) for n in cfg["notes"]):
             raise ValueError("power_tree.notes 必须是字符串列表")
         out["notes"] = list(cfg["notes"])
+    scenarios = cfg.get("scenarios", [])
+    if not isinstance(scenarios, list):
+        raise ValueError("power_tree.scenarios 需要数组")
+    names = set()
+    for item in scenarios:
+        if not isinstance(item, dict) or set(item) != {"name", "shares_ppm", "voltage_v"}:
+            raise ValueError("工况需要 name、shares_ppm、voltage_v")
+        name = require_text(item["name"], "scenarios.name")
+        shares = item["shares_ppm"]
+        if (name in names or not isinstance(shares, dict) or not shares or
+                any(type(n) is not int or n < 0 for n in shares.values()) or sum(shares.values()) != 1000000):
+            raise ValueError("工况名称须唯一，分配比例须为合计 1000000 的非负整数")
+        names.add(name)
+        _num(item["voltage_v"], "scenarios.voltage_v", 0.001, 1000)
+    if scenarios:
+        out["scenarios"] = scenarios
     return out
 
 
@@ -685,6 +701,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             loss_mw = None
             eff_used = eff
             formula = ""
+            scenario = None
 
             linear = topo in ("ldo", "load_switch", "ideal_diode")
             unknown_efficiency = not linear and eff is None
@@ -709,6 +726,14 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                         and not unknown_efficiency and conv.get("vin_v") and vout
                         and any(w and w[0] <= vin <= w[1] for w in dom["windows"])):
                     estimate = _input_current(child_ma, vin, vout, iq, None if linear else eff)
+                    scenario = {
+                        "vin_v": vin, "vout_v": vout, "input_current_ma": _display(estimate),
+                        "assumption": "按声明输入工作点，来源及分配未确认",
+                        "candidate_feeds": sorted(
+                            f["id"] for f, window in zip(dom["sources"] + dom["incoming_converters"],
+                                                         dom["windows"])
+                            if window and window[0] <= vin <= window[1]),
+                    }
                     formula = (f"条件估算：{conv['id']} 按声明输入 {vin} V、输出 {vout} V，"
                                f"输入电流 {_display(estimate)} mA，未计入实际供电分配")
                     missing_reasons.append(formula)
@@ -785,6 +810,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 "input_power_mw": round(float(in_mw), 2) if in_mw is not None else None,
                 "loss_mw": round(float(loss_mw), 2) if loss_mw is not None else None,
                 "formula": formula,
+                "conditional_estimate": scenario,
                 "reverse_blocking": conv["reverse_blocking"],
                 "issues": c_issues,
                 "source": conv["source"],
@@ -852,6 +878,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
     # 6. Check per-domain supply capacity, dual sources, backfeed evidence, and GND short
     domain_reports = []
+    local_room = {}
     for did in sorted(domains):
         dom = domains[did]
         ev = eval_cache[did]
@@ -879,6 +906,23 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
         has_backfeed_prot = any(pr["blocks_backfeed"] for pr in dom["protections"])
         backfeed_evidence = []
+
+        # An optimistic ceiling can disprove feasibility, never prove sharing.
+        # Power-only ratings need a strictly positive lower voltage bound.
+        ceiling = None
+        if len(feeds) > 1 and not ev["in_cycle"]:
+            limits = [current_limit(f, window[0] if window else None)
+                      for f, window in zip(feeds, dom["windows"])]
+            if None not in limits:
+                ceiling = sum(limits)
+                minimum = ev["total_current_ma"]
+                if minimum is not None and minimum > ceiling:
+                    add_finding("error", "PT-OVERLOAD", did,
+                                f"{did} 已知需求 {_display(minimum)} mA 超出所有供电端额定上界之和 "
+                                f"{_display(ceiling)} mA，至少超出 {_display(minimum - ceiling)} mA",
+                                feeds=sorted(f["id"] for f in feeds),
+                                required_ma=_display(minimum), limit_ma=_display(ceiling),
+                                overload_ma=_display(minimum - ceiling))
 
         # Dual / multi-source & backfeed analysis
         if len(feeds) > 1:
@@ -971,7 +1015,13 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             margin_ma = None
         # Partial sums prove lower-bound overloads but are not total demand.
         complete = not ev.get("incomplete_load")
+        if complete and supply_limit_ma is not None and ev["total_current_ma"] is not None:
+            local_room[did] = supply_limit_ma - ev["total_current_ma"]
         domain_reports.append({
+            "local_margin_ma": _display(local_room[did]) if did in local_room else None,
+            "capacity_ceiling_ma": _display(ceiling) if ceiling is not None else None,
+            "demand_lower_bound_ma": (_display(ev["total_current_ma"])
+                                      if ev["total_current_ma"] is not None else None),
             "id": did,
             "label": dom["label"],
             "status": dom_status,
@@ -996,6 +1046,66 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             "backfeed_evidence": backfeed_evidence,
             "findings": dom_findings,
         })
+
+    # These alternatives check local ratings only. An inactive feed is assumed
+    # isolated, never inferred from a reverse-blocking flag.
+    for scenario in pt.get("scenarios", []):
+        shares = scenario["shares_ppm"]
+        matches = [d for d in domain_reports if len(d["feeds"]) == len(shares)
+                   and {f["id"] for f in d["feeds"]} == set(shares)]
+        if len(matches) != 1:
+            raise ValueError("工况须列出同一电源域的全部唯一供电端，未启用端填零")
+        d = matches[0]
+        voltage = scenario["voltage_v"]
+        ev = eval_cache[d["id"]]
+        known = ev["total_current_ma"] if voltage == d["nominal_v"] else None
+        # At a different operating voltage, reuse only directly declared loads.
+        if known is None and not domains[d["id"]]["outgoing_converters"] and not d["in_cycle"]:
+            loads = domains[d["id"]]["loads"]
+            if all(x.get("load_ma") is not None or x.get("load_mw") is not None for x in loads):
+                known = sum((_exact(x["load_ma"]) if x.get("load_ma") is not None else
+                             _exact(x["load_mw"]) / _exact(voltage)) for x in loads)
+        result = dict(name=scenario["name"], voltage_v=voltage, shares_ppm=shares, allocations=[])
+        for f, window in zip(d["feeds"], domains[d["id"]]["windows"]):
+            share = shares[f["id"]]
+            if not share:
+                continue
+            need = None if known is None else known * Fraction(share, 1000000)
+            cap = current_limit(f, voltage)
+            invalid = outside(voltage, window) or (cap is not None and need is not None and need > cap)
+            uncertain = (not window or cap is None or need is None or ev.get("incomplete_load")
+                         or domains[d["id"]]["tap_conflict"])
+            result["allocations"].append(dict(
+                feed=f["id"], required_lower_ma=_display(need) if need is not None else None,
+                limit_ma=_display(cap) if cap is not None else None,
+                rating="exceeded" if invalid else "unknown" if uncertain else "within"))
+        d.setdefault("scenarios", []).append(result)
+
+    # Evaluate the incremental headroom of ONE additional load with all other
+    # loads fixed. Sibling headrooms compete for the same upstream budget.
+    reports = {d["id"]: d for d in domain_reports}
+    available = {}
+    for did in reversed(finished):
+        d = reports[did]
+        dom = domains[did]
+        room = local_room.get(did)
+        if d["status"] != "ok" or did in blocked or len(d["feeds"]) != 1:
+            room = None
+        parents = sorted({c["input_domain"] for c in dom["incoming_converters"]})
+        if room is not None and parents:
+            c = conv_results.get(dom["incoming_converters"][0]["id"])
+            upstream = available.get(parents[0])
+            if upstream is None or not c or c["input_current_ma"] is None:
+                room = None
+            else:
+                if c["topology"] in ("buck", "boost", "buck_boost"):
+                    upstream *= _exact(c["vin_v"]) * _exact(c["efficiency_declared"]) / _exact(c["vout_v"])
+                room = min(room, upstream)
+        available[did] = room
+        d["available_margin_ma"] = _display(room) if room is not None else None
+        d["supply_path"] = ("confirmed" if room is not None else
+                            "error" if d["status"] == "error" else "unconfirmed")
+        d["upstream_domains"] = parents
 
     err_n = sum(1 for f in findings if f["level"] == "error")
     unk_n = sum(1 for f in findings if f["level"] == "unknown")
@@ -1125,8 +1235,17 @@ def render_power_tree_svg(report):
 
 def _domain_evidence(domain):
     reasons = [f["reason"] for f in domain["findings"]]
+    if "supply_path" in domain:
+        for key, title in (("local_margin_ma", "局部额定余量"), ("capacity_ceiling_ma", "多源乐观上界")):
+            if domain[key] is not None:
+                reasons.append(f"{title} {domain[key]} mA")
+        room = domain["available_margin_ma"]
+        reasons.append(f"单支路可增载 {room} mA" if room is not None else "供电路径可用余量未确认")
     if domain["total_current_ma"] is None and domain["has_missing_data"]:
         reasons.append("合计未定，分项仅列已知贡献")
+    for case in domain.get("scenarios", []):
+        reasons.append(f"条件工况 {case['name']}（仅本域额定检查）" +
+                       json.dumps(case, ensure_ascii=False, sort_keys=True))
     return list(dict.fromkeys(reasons + domain["missing_reasons"]))
 
 
@@ -1183,7 +1302,7 @@ th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Cons
 <h2>1. 跨板电源树拓扑图</h2>
 <div class="card svgBox">{render_power_tree_svg(report)}</div>
 <h2>2. 电源域预算汇总</h2>
-<div class="card"><table><thead><tr><th>电源域</th><th>标称电压</th><th>直接负载</th><th>下游折算</th><th>总电流需求</th><th>供电上限</th><th>余量</th><th>状态</th><th>证据与告警</th></tr></thead><tbody>{dom_rows}</tbody></table></div>
+<div class="card"><table><thead><tr><th>电源域</th><th>标称电压</th><th>直接负载</th><th>下游折算</th><th>总电流需求</th><th>供电上限</th><th>本域余量</th><th>本域状态</th><th>证据与告警</th></tr></thead><tbody>{dom_rows}</tbody></table></div>
 <h2>3. 变换级跨电压域折算明细</h2>
 <div class="card"><table><thead><tr><th>变换级</th><th>电压域路径</th><th>效率</th><th>输出电流</th><th>折算输入电流</th><th>损耗</th><th>计算依据</th></tr></thead><tbody>{conv_rows}</tbody></table></div>
 </main></html>"""

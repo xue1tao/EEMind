@@ -647,7 +647,10 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       <td class="code">${d.supply_limit_ma !== null ? esc(d.supply_limit_ma + ' mA') : '未声明'}</td>
       <td class="code">${d.margin_ma !== null ? esc(d.margin_ma + ' mA') : '—'}</td>
       <td><span class="p8Badge ${d.status}">${esc(d.status_label)}</span></td>
-      <td>${domainEvidence(d)}</td>
+      <td>${domainEvidence(d)}
+        <div>${d.local_margin_ma != null ? '局部额定余量 ' + esc(d.local_margin_ma) + ' mA' : ''}
+        ${d.capacity_ceiling_ma != null ? '多源乐观上界 ' + esc(d.capacity_ceiling_ma) + ' mA' : ''}</div>
+        <strong>${d.available_margin_ma != null ? '单支路可增载 ' + esc(d.available_margin_ma) + ' mA' : '供电路径可用余量未确认'}</strong></td>
     </tr>`).join('') || '<tr><td colspan="9" class="empty">未检测到电源域</td></tr>';
 
     const convRows = r.converters.map(cv => `<tr>
@@ -701,7 +704,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
           <div class="barActions"><button id="p8PtExport">导出电源树报告</button></div>
         </div>
         <div class="p8SvgWrap">${ptData.svg || ''}</div>
-        <div class="p8TableWrap"><table><thead><tr><th>电源域</th><th>电压</th><th>直接负载</th><th>下游折算</th><th>总需求</th><th>供电上限</th><th>余量</th><th>状态</th><th>证据与告警</th></tr></thead><tbody>${domRows}</tbody></table></div>
+        <div class="p8TableWrap"><table><thead><tr><th>电源域</th><th>电压</th><th>直接负载</th><th>下游折算</th><th>总需求</th><th>供电上限</th><th>本域余量</th><th>本域状态</th><th>证据与告警</th></tr></thead><tbody>${domRows}</tbody></table></div>
         ${dl}
       </div>
       <div class="p8Card">

@@ -42,3 +42,68 @@ class Conversion(unittest.TestCase):
         self.assertTrue({"PT-TOPOLOGY", "PT-MISSING-EFFICIENCY", "PT-MISSING-CAPACITY"}
                         <= {f["code"] for f in r["findings"]})
         self.assertEqual(r["overall_status"], "error")
+
+
+class SupplyPaths(unittest.TestCase):
+    def test_shared_bound_not_a_sharing_promise(self):
+        for load in (999, 1000, 1000.0001):
+            t = circuit("buck", 10, 5, load)
+            t["sources"].append(source("z", 12, 2000))
+            t["converters"][0].update(reverse_blocking=True)
+            t["converters"].append(stage("d", "z", "y", 12, 5, efficiency=.9, reverse_blocking=True))
+            for reverse in (False, True):
+                if reverse:
+                    t["converters"].reverse()
+                r = run_tree(t)
+                d = domain(r, "y")
+                self.assertEqual(d["capacity_ceiling_ma"], 1000)
+                self.assertEqual(r["overall_status"], "error" if load > 1000 else "unknown")
+                self.assertIsNone(d["available_margin_ma"])
+                self.assertIsNone(d["local_margin_ma"])
+
+    def test_path_bottleneck_and_independent_source(self):
+        for cap, expected in [(100, None), (102, 0), (112, 18), (1000, 320)]:
+            t = circuit("buck", 10, 5, 180)
+            t["sources"][0]["max_current_ma"] = cap
+            t["sources"].append(source("independent", 20, 30))
+            r = run_tree(t)
+            d = domain(r, "y")
+            self.assertEqual(d["local_margin_ma"], 320)
+            self.assertEqual(d["available_margin_ma"], expected)
+            self.assertEqual(domain(r, "independent")["available_margin_ma"], 30)
+
+    def test_unavailable_input_keeps_nameplate(self):
+        t = circuit("buck", 12, 5, 75)
+        t["sources"].clear()
+        d = domain(run_tree(t), "y")
+        self.assertIsNone(d["available_margin_ma"])
+        self.assertEqual(d["local_margin_ma"], 425)
+
+    def test_power_only_ceiling_uses_low_voltage(self):
+        t = tree(201)
+        t["loads"] = t["loads"][:1]
+        t["converters"] = []
+        t["sources"].append(dict(source(), id="backup", range_v=[8, 11], max_power_mw=880))
+        del t["sources"][1]["max_current_ma"]
+        d = domain(run_tree(t), "x")
+        self.assertEqual(d["capacity_ceiling_ma"], 210)
+        self.assertEqual(d["status"], "unknown")
+        del t["sources"][1]["max_power_mw"]
+        self.assertIsNone(domain(run_tree(t), "x")["capacity_ceiling_ma"])
+
+    def test_single_backup_and_declared_sharing(self):
+        t = tree(150)
+        t["loads"] = t["loads"][:1]
+        t["converters"] = []
+        t["sources"].append(dict(source(), id="backup"))
+        t["scenarios"] = [dict(name=str(n), voltage_v=10,
+                               shares_ppm={"src10": n, "backup": 1000000-n})
+                          for n in (0, 500000, 1000000)]
+        d = domain(run_tree(t), "x")
+        self.assertEqual(d["supply_path"], "unconfirmed")
+        self.assertEqual([[a["rating"] for a in s["allocations"]] for s in d["scenarios"]],
+                         [["exceeded"], ["within", "within"], ["exceeded"]])
+        for shares in ({"src10": 1000000}, {"wrong": 1000000}, {"backup": True}, {"backup": -1}):
+            t["scenarios"][0]["shares_ppm"] = shares
+            with self.assertRaises(ValueError):
+                run_tree(t)
