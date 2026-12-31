@@ -6,6 +6,10 @@
 
 **参赛源码**　[参赛版本](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [提交历史](https://github.com/xue1tao/EEMind/commits/work/codex-p9/) · [验收表](https://github.com/xue1tao/EEMind/blob/work/codex-p9/ACCEPTANCE.md) · [复现指南](https://github.com/xue1tao/EEMind/blob/work/codex-p9/docs/judges.md)
 
+## P14.7 工程诊断
+
+P14.7.1 对六种变换拓扑核对标称转换方向。缺效率或容量时仍检查独立矛盾，拒绝用无效工作点折算输入。等压仅表示方向不矛盾，器件压差、占空比及旁路能力仍须查资料。
+
 ## 多板电气黑盒验证
 
 [P14.6 电源预算与三轮验证](p146.md)　转换效率未知时，已知静态电流仍可证明过载。三轮原始核心盲测分别为 203/204、264/265、334/336。已知题回归分别为 204/204、264/265、334/336。源码与 Windows 便携版的 1,062 个退出码、总体状态及 3,034 份导出一致。第三轮另按工程事实严格判卷为 308/336。 第三轮保留参考分歧和重复设计，不能据此推算任意实际工程的正确率。

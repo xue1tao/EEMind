@@ -643,10 +643,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                     c_issues.append(msg)
                     add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
 
-            if topo == "ldo" and vin is not None and vout is not None and vin < vout:
-                msg = f"LDO {conv['id']} 输入电压 {vin} V 低于输出电压 {vout} V"
-                c_issues.append(msg)
-                add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
+            if vin is not None and vout is not None:
+                step_up = topo in ("buck", "ldo", "load_switch", "ideal_diode") and vin < vout
+                step_down = topo == "boost" and vin > vout
+                if step_up or step_down:
+                    msg = (f"{topo.upper()} {conv['id']} 输入电压 {vin} V "
+                           f"{'低于' if step_up else '高于'}输出电压 {vout} V，声明拓扑不支持该转换方向")
+                    c_issues.append(msg)
+                    add_finding("error", "PT-TOPOLOGY", did, msg, converter=conv["id"],
+                                output_domain=out_did, topology=topo, vin_v=vin, vout_v=vout)
 
             voltage_invalid = bool(c_issues)
             if voltage_invalid:
@@ -718,15 +723,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 add_finding("unknown", "PT-MISSING-VOLTAGE", did, msg, converter=conv["id"])
             elif linear:
                 in_ma = _input_current(child_ma, vin, vout, iq, None)
-                out_mw = vout * child_ma
-                in_mw = vin * in_ma
+                out_mw = _exact(vout) * child_ma
+                in_mw = _exact(vin) * in_ma
                 loss_mw = in_mw - out_mw
-                eff_used = round(out_mw / in_mw, 4) if in_mw > 0 else 0.0
+                eff_used = round(float(out_mw / in_mw), 4) if in_mw > 0 else 0.0
                 formula = f"I_in = I_out({_display(child_ma, 2)}mA) + Iq({iq}mA) = {_display(in_ma, 2)} mA (LDO/线性级)"
             elif not unknown_efficiency:
-                out_mw = vout * child_ma
+                out_mw = _exact(vout) * child_ma
                 in_ma = _input_current(child_ma, vin, vout, iq, eff)
-                in_mw = vin * in_ma
+                in_mw = _exact(vin) * in_ma
                 loss_mw = in_mw - out_mw
                 formula = (
                     f"I_in = ({vout}V × {_display(child_ma, 2)}mA) / ({eff} × {vin}V)"
@@ -775,10 +780,10 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 "iq_ma": iq,
                 "max_current_ma": conv.get("max_current_ma"),
                 "output_current_ma": _display(child_ma, 4) if child_ma is not None else None,
-                "output_power_mw": round(out_mw, 2) if out_mw is not None else None,
+                "output_power_mw": round(float(out_mw), 2) if out_mw is not None else None,
                 "input_current_ma": _display(in_ma, 4) if in_ma is not None else None,
-                "input_power_mw": round(in_mw, 2) if in_mw is not None else None,
-                "loss_mw": round(loss_mw, 2) if loss_mw is not None else None,
+                "input_power_mw": round(float(in_mw), 2) if in_mw is not None else None,
+                "loss_mw": round(float(loss_mw), 2) if loss_mw is not None else None,
                 "formula": formula,
                 "reverse_blocking": conv["reverse_blocking"],
                 "issues": c_issues,
