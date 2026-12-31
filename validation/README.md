@@ -39,6 +39,10 @@ python -X utf8 validation/verify.py validation/codex/evidence.zip validation/rou
 python -X utf8 -m unittest discover -s tests -p test_agent_validation.py -v
 ```
 
+## 三轮原始盲测及 P14.6 回归
+
+[工程说明与复现](../docs/p146.md) · [分轮汇总](p146-summary.csv)。各轮保留原始核心分母，第三轮额外统计必要事实和最优解等严格要求。
+
 ## 两轮工程黑盒测试
 
 [判卷与回归说明](../docs/p144.md)及[逐题状态](p144-regression.csv)独立于上文的模型操作记录。题库和原始日志不随仓库分发。
