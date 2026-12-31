@@ -8,6 +8,8 @@
 
 [参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md) · [P13 模型实测与验证包](validation/README.md)
 
+[P14.2 黑盒验证](docs/p14.md)　外部出题的 282 个黑盒案例中，核心集首轮盲测 203/204（99.51%）。修复直挂 I²C 同址漏判、双电源均流待确认和电流等值误报后，同题回归核心集 204/204，电源树专项由 24/25 提升至 25/25。复测已知答案，不能外推到新工程。
+
 [P13.3 兼容性报告](validation/REPORT.md) 收录 Codex、Antigravity（Gemini Neon）和 Claude Code（操作者确认通过 CC Switch 接入 DeepSeek 的 deepseek-flash）的本地 CLI 操作记录。三份记录各复现 5 项任务、18 个导出文件，均未验证云端 API。
 
 嘉立创 AI 驱动硬件开发工具生态热身赛 · 工具生态赛道。支持嘉立创 EDA 专业版 CLI 只读采集和脱敏网表离线复现，无需模型密钥。
