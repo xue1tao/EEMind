@@ -3,30 +3,42 @@ from fractions import Fraction
 from collections import Counter
 
 
-def review_pullups(declared, add):
+def review_pullups(declared, add, complete=True):
     if not any("pullup" in f for _, f in declared):
         return
-    nets = {}
+    nets, excluded = {}, set()
     for ep, fact in declared:
         key = (ep[0], fact["net"])
         pu = fact.get("pullup")
         if pu is None or nets.setdefault(key, pu) != pu:
-            add("unknown", "I2C-08", "上拉参数缺失或同一板内网络的重复声明不一致")
-            return
+            excluded.add(key)
+    for key in excluded:
+        nets.pop(key, None)
+    if excluded or not complete:
+        complete = False
+        add("unknown", "I2C-08", "上拉参数缺失、线序异常或同一网络声明不一致，仅检查已知支路")
+    if not nets:
+        return
     if len({p["rail"] for p in nets.values()}) != 1:
         add("unknown", "I2C-08", "上拉电源域不同，请核对电平转换和供电关系")
         return
     low = max(p["window_ohm"][0] for p in nets.values())
     high = min(p["window_ohm"][1] for p in nets.values())
     conductance = sum(Fraction(1, p["ohm"]) for p in nets.values() if p["ohm"] is not None)
+    if low > high:
+        add("error", "I2C-10", "各端允许的等效上拉阻值范围没有交集")
+    if not complete:
+        if conductance and 1 / conductance < low <= high:
+            add("error", "I2C-10", f"仅已知支路的并联上拉已低至 {1 / conductance} Ω，低于下限 {low} Ω")
+        return
     if not conductance:
         add("error", "I2C-09", "所有已声明支路均未安装上拉，无法满足声明的阻值范围")
         return
     resistance = 1 / conductance
     value = f"{resistance} Ω"
     if low > high:
-        add("error", "I2C-10", "各端允许的等效上拉阻值范围没有交集")
-    elif resistance < low or resistance > high:
+        return
+    if resistance < low or resistance > high:
         add("error", "I2C-10", f"并联上拉 {value}，超出共同允许范围 [{low}, {high}] Ω")
     else:
         add("info", "I2C-11", f"并联上拉 {value}，在共同允许范围 [{low}, {high}] Ω 内")

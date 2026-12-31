@@ -106,6 +106,20 @@ def review_i2c_devices(graph, group_rows):
             add("unknown", "I2C-05",
                 f"总线 SDA G{sda_gid:02} / SCL G{scl_gid:02} 所在连通组存在线序或接口冲突，无法判定目标地址冲突")
 
+            # A swapped pair can split the intended bus into opposite group
+            # orders. Compare declarations only, never assert actual visibility.
+            reverse = by_bus.get((scl_gid, sda_gid), [])
+            candidates = defaultdict(set)
+            for item in members + reverse:
+                dev = item["dev"]
+                if (item["pins_valid"] and dev["role"] == "target" and
+                        not dev.get("via_mux") and item["addr_issue"] is None):
+                    candidates[dev["address"]].add(item["label"])
+            for addr, names in sorted(candidates.items()):
+                if len(names) > 1 and (not reverse or sda_gid < scl_gid):
+                    add("unknown", "I2C-12", f"若修复后同属一条总线，{'、'.join(sorted(names))} "
+                        f"声明地址相同 {_fmt_addr(addr)}，需复查；当前连通性未确认")
+
         one_wire_members = [m for m in members if m["one_wire_only"]]
         if one_wire_members:
             sample = one_wire_members[0]

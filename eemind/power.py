@@ -14,7 +14,7 @@ def review_power(declared, complete, add):
     roles = {f["signal"] for _, f in declared}
     if "GND" in roles and len(roles) > 1:
         add("error", "PWR-01", "声明的电源轨与地线相连")
-        return
+        complete = False
     if ambiguous:
         return
     sources = [f for f in rails.values() if f["signal"] == "SOURCE"]
@@ -24,6 +24,11 @@ def review_power(declared, complete, add):
     elif sinks and not sources and complete:
         add("unknown", "PWR-03", "没有声明供电端")
     if len(sources) != 1:
+        if complete and sources and all("max_current_ma" in s for s in sources):
+            ceiling = sum(s["max_current_ma"] for s in sources)
+            known = sum(s.get("load_ma", 0) for s in sinks)
+            if known > ceiling:
+                add("error", "PWR-08", f"已知负载 {known} mA 超出全部额定上界之和 {ceiling} mA")
         return
     source = sources[0]
     supply = source.get("range_v")

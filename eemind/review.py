@@ -49,6 +49,27 @@ def review(graph):
         roles = [f["signal"] for f in facts]
         if len(protocols) > 1:
             add("error", "LINK-01", "同一连通组混接不同接口类型，请核对引脚映射")
+            # A mixed connector still has verifiable subsets. Never infer a
+            # missing peer from a partial set or issue a pass on that basis.
+            for protocol in sorted(protocols):
+                subset = [(ep, f) for ep, f in declared if f["protocol"] == protocol]
+                signals = {f["signal"] for _, f in subset}
+                if protocol == "GPIO":
+                    review_gpio(subset, False, add)
+                elif protocol == "POWER":
+                    review_power(subset, False, add)
+                elif protocol == "UART":
+                    drivers = {(e[0], f["net"]) for e, f in subset if f["signal"] == "TX"}
+                    if len(drivers) > 1:
+                        add("error", "UART-01", "混接组中多个独立 TX 输出相连")
+                elif protocol == "CAN" and signals == {"H", "L"}:
+                    add("error", "CAN-01", "混接组中 CAN_H 和 CAN_L 相连")
+                elif protocol == "I2C":
+                    if signals == {"SDA", "SCL"}:
+                        add("error", "I2C-01", "混接组中 SDA 和 SCL 相连")
+                    review_pullups(subset, add, complete=False)
+                elif protocol == "SPI":
+                    review_spi(subset, ports, False, add)
         elif protocols == {"UART"}:
             # J1 and J2 can break out the same physical UART net.
             by_net = {}
@@ -81,7 +102,7 @@ def review(graph):
                 addr = "设备地址另见 I2C 总线项" if group_id in i2c_device_groups else "设备地址冲突未检查"
                 pullup = "上拉另列" if any("pullup" in f for f in facts) else "上拉电阻未检查"
                 add("info", "I2C-02", f"仅确认同类 I2C ({signal}) 线序未交叉；{addr}；{pullup}")
-                review_pullups(declared, add)
+            review_pullups(declared, add, complete=len(facts) == len(endpoints) and not (sda and scl))
         elif protocols == {"SPI"}:
             review_spi(declared, ports, len(facts) == len(endpoints), add)
         elif protocols == {"GPIO"}:
@@ -98,7 +119,17 @@ def review(graph):
                 if finding["code"] in {"DATA-01", "DATA-02", "DATA-03"}:
                     finding["reason"] += f"，{scope or '接口检查'}无法完整核实"
         levels = None
-        if not any(f["level"] == "error" for f in findings):
+        if any(f["level"] == "error" for f in findings):
+            # Preserve independently provable limits, without issuing a
+            # compatibility verdict for a connection with wiring errors.
+            def independent(level, code, reason):
+                if level == "error":
+                    add(level, code, reason)
+            before = len(findings)
+            margins = review_levels(declared, endpoints, independent)
+            if len(findings) > before:
+                levels = margins
+        else:
             levels = review_levels(declared, endpoints, add)
         status = ("error" if any(f["level"] == "error" for f in findings) else
                   "unknown" if any(f["level"] == "unknown" for f in findings) else

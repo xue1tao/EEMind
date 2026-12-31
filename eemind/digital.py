@@ -24,7 +24,6 @@ def review_spi(declared, context, complete, add):
     if len(signals) > 1:
         mapped = "、".join(f"{'/'.join(e)}={f['signal']}" for e, f in declared)
         add("error", "SPI-01", f"四线 SPI 信号混接（{mapped}）")
-        return
     if not complete:
         return
     participants = {tuple(e[:2]) for e, _ in declared}
@@ -34,18 +33,18 @@ def review_spi(declared, context, complete, add):
         roles = {f.get("spi_role") for f in facts}
         if len(roles) != 1 or None in roles:
             add("unknown", "SPI-02", f"{'/'.join(port)} 的控制端/外设角色缺失或不一致")
-            continue
         if sorted(f["signal"] for f in facts) != ["CS", "MISO", "MOSI", "SCK"]:
             add("unknown", "SPI-03", f"{'/'.join(port)} 未接齐四种信号或存在重复信号")
         elif len(peers[port]) > 1:
             add("unknown", "SPI-06", f"{'/'.join(port)} 各信号的对端集合不同，请核对总线与片选归属")
+        if len(roles) != 1 or None in roles:
+            continue
         target = controllers if "controller" in roles else peripherals
         target.append(port)
-    if len(controllers) + len(peripherals) != len(participants):
-        return
+    all_roles = len(controllers) + len(peripherals) == len(participants)
     if len(controllers) > 1:
         add("unknown", "SPI-04", "多个控制端接入，需核实是否同一信号引出或存在仲裁")
-    elif not controllers:
+    elif all_roles and not controllers:
         add("unknown", "SPI-04", "没有已声明的控制端，请核对时钟与片选来源")
     if signals == {"CS"} and len(peripherals) > 1:
         add("unknown", "SPI-05", "多个外设端口共用片选，需核实广播、级联及 MISO 互斥")

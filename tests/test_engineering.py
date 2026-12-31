@@ -123,3 +123,55 @@ class SupplyPaths(unittest.TestCase):
                 self.assertEqual("conditional_estimate" in report["converters"][0], extended)
                 self.assertEqual("topology" in report["findings"][0], extended)
                 self.assertEqual("topology" in report["domains"][0]["findings"][0], extended)
+
+
+class FaultIsolation(unittest.TestCase):
+    @staticmethod
+    def group(*facts):
+        from eemind.review import review
+        eps = [[str(i), "J", "1"] for i in range(len(facts))]
+        pins = []
+        for e, fact in zip(eps, facts):
+            pin = dict(board=e[0], ref="J", number="1")
+            if fact:
+                pin["declaration"] = dict(dict(status="declared", net="n"), **fact)
+            pins.append(pin)
+        return review(dict(pins=pins, groups=[eps], wires=[[eps[0], e] for e in eps[1:]]))[0]
+
+    def codes(self, *facts):
+        return {f["code"] for f in self.group(*facts)["findings"]}
+
+    def test_voltage_limit_survives_protocol_error(self):
+        tx = dict(protocol="UART", signal="TX", logic_mv=dict(vol_max=300, voh_min=4000, vout_max=5000))
+        rx = dict(protocol="GPIO", signal="IN", logic_mv=dict(vil_max=700, vih_min=2000, vin_max=3600))
+        for pair in [(tx, rx), (rx, tx)]:
+            self.assertEqual(self.codes(*pair), {"LINK-01", "LVL-04"})
+        self.assertNotIn("LVL-04", self.codes(tx, dict(rx, status="stale")))
+        self.assertNotIn("LVL-04", self.codes(tx, rx, rx))
+        rx["logic_mv"]["vin_max"] = 5100
+        self.assertEqual(self.codes(tx, rx), {"LINK-01"})
+
+    def test_protocol_fault_does_not_mask_subgroup(self):
+        for protocol, roles, code in [
+            ("GPIO", ["OUT", "OUT"], "GPIO-02"), ("UART", ["TX", "TX"], "UART-01"),
+            ("POWER", ["SOURCE", "GND"], "PWR-01"), ("CAN", ["H", "L"], "CAN-01"),
+            ("SPI", ["MISO", "MOSI"], "SPI-01"), ("I2C", ["SDA", "SCL"], "I2C-01")
+        ]:
+            facts = [dict(protocol=protocol, signal=s, drive="push_pull") for s in roles]
+            other = dict(protocol="UART", signal="RX") if protocol == "GPIO" else dict(protocol="GPIO", signal="IN")
+            self.assertTrue({"LINK-01", code} <= self.codes(other, *facts))
+
+    def test_incomplete_pullups_only_prove_one_direction(self):
+        a = dict(protocol="I2C", signal="SDA", pullup=dict(window_ohm=[2000, 5000], ohm=1800, rail="A"))
+        for n in (1800, 2000, 4700, 6000, None):
+            a["pullup"]["ohm"] = n
+            result = self.codes(a, None)
+            self.assertTrue({"I2C-08", "DATA-01"} <= result)
+            self.assertEqual("I2C-10" in result, n == 1800)
+            self.assertFalse({"I2C-09", "I2C-11"} & result)
+
+    def test_shared_capacity_and_missing_load(self):
+        src = dict(protocol="POWER", signal="SOURCE", max_current_ma=35)
+        sink = dict(protocol="POWER", signal="SINK", load_ma=71)
+        self.assertIn("PWR-08", self.codes(src, src, sink))
+        self.assertNotIn("PWR-08", self.codes(src, src, sink, None))
