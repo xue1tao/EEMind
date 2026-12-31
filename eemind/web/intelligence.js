@@ -657,7 +657,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       <td class="code">${cv.output_current_ma ?? '—'} mA</td>
       <td class="code">${cv.input_current_ma ?? '—'} mA</td>
       <td class="code">${cv.loss_mw ?? '—'} mW</td>
-      <td>${esc(cv.formula || cv.issues.join('；') || '—')}</td>
+      <td>${esc([...new Set([cv.formula, ...cv.issues].filter(Boolean))].join('；') || '—')}</td>
     </tr>`).join('') || '<tr><td colspan="7" class="empty">当前工程未声明板内变换级（单级直供）</td></tr>';
 
     // Parameter live tuning controls if power_tree has sources/converters

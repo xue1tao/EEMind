@@ -196,6 +196,13 @@ def _exact(value):
     return Fraction(str(value)) if value is not None else None
 
 
+def _input_current(load, vin, vout, iq, efficiency):
+    """None here denotes a linear stage. Callers exclude unknown switching efficiencies."""
+    if efficiency is None:
+        return load + _exact(iq)
+    return _exact(vout) * load / (_exact(vin) * _exact(efficiency)) + _exact(iq)
+
+
 def _display(value, digits=4):
     """Round only for display, keeping small nonzero margins visible."""
     rounded = round(float(value), digits)
@@ -467,6 +474,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     cycle_nodes = set()
     cycles = []
     stack = []
+    finished = []
 
     def dfs(u):
         color[u] = 1
@@ -487,14 +495,37 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 dfs(v)
         stack.pop()
         color[u] = 2
+        finished.append(u)
 
     for did in sorted(domains):
         if color[did] == 0:
             dfs(did)
 
+    # A back edge gives a witness, but a second path into a finished vertex
+    # can belong to the same cycle. Finish the SCC pass on reversed edges.
+    seen = set()
+    for root in reversed(finished):
+        if root in seen:
+            continue
+        component = set()
+        pending = [root]
+        while pending:
+            u = pending.pop()
+            if u in seen:
+                continue
+            seen.add(u)
+            component.add(u)
+            pending.extend(c["input_domain"] for c in domains[u]["incoming_converters"])
+        if len(component) > 1:
+            cycle_nodes.update(component)
+    witnessed = {f["domain"] for f in findings if f["code"] == "PT-CYCLE"}
+    for did in sorted(cycle_nodes - witnessed):
+        add_finding("error", "PT-CYCLE", did, f"{did} 位于供电环路内，无法确定稳态预算")
+
     # 5. Topological reverse evaluation (bottom-up: leaves -> upstream sources)
     eval_cache = {}
     conv_results = {}
+    invalid_outputs = set()
 
     def eval_domain(did, visiting=None):
         if did in eval_cache:
@@ -618,6 +649,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 add_finding("error", "PT-VIN-RANGE", did, msg, converter=conv["id"])
 
             voltage_invalid = bool(c_issues)
+            if voltage_invalid:
+                invalid_outputs.add(out_did)
 
             # Check converter output capacity
             cap_ma = _exact(conv.get("max_current_ma"))
@@ -648,14 +681,32 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             eff_used = eff
             formula = ""
 
+            linear = topo in ("ldo", "load_switch", "ideal_diode")
+            unknown_efficiency = not linear and eff is None
+            if unknown_efficiency:
+                msg = f"开关变换级 {conv['id']} ({conv['part_number']}, {topo}) 缺少效率参数，禁止按 100% 估算"
+                c_issues.append(msg)
+                missing_reasons.append(msg)
+                add_finding("unknown", "PT-MISSING-EFFICIENCY", did, msg, converter=conv["id"])
+
             if out_dom["shared"]:
                 msg = f"变换级 {conv['id']} 输出域有多个供电端，无法分配负载"
                 c_issues.append(msg)
                 missing_reasons.append(msg)
             elif dom["ambiguous_voltage"]:
-                msg = f"变换级 {conv['id']} 上游工作电压未定，无法折算输入电流"
+                msg = f"变换级 {conv['id']} 上游工作电压未定，无法确认实际输入电流"
                 c_issues.append(msg)
                 missing_reasons.append(msg)
+                # A declared scenario is not a selected supply or a sharing rule.
+                if (not voltage_invalid and not child_missing and child_ma is not None
+                        and not dom["gnd_short"] and not out_dom["gnd_short"]
+                        and not any(f["level"] == "error" and f["domain"] == out_did for f in findings)
+                        and not unknown_efficiency and conv.get("vin_v") and vout
+                        and any(w and w[0] <= vin <= w[1] for w in dom["windows"])):
+                    estimate = _input_current(child_ma, vin, vout, iq, None if linear else eff)
+                    formula = (f"条件估算：{conv['id']} 按声明输入 {vin} V、输出 {vout} V，"
+                               f"输入电流 {_display(estimate)} mA，未计入实际供电分配")
+                    missing_reasons.append(formula)
             elif voltage_invalid:
                 missing_reasons.append(f"变换级 {conv['id']} 电压矛盾，无法折算上游电流")
             elif child_ma is None:
@@ -665,37 +716,39 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 c_issues.append(msg)
                 missing_reasons.append(msg)
                 add_finding("unknown", "PT-MISSING-VOLTAGE", did, msg, converter=conv["id"])
-            elif topo in ("ldo", "load_switch", "ideal_diode"):
-                in_ma = child_ma + _exact(iq)
+            elif linear:
+                in_ma = _input_current(child_ma, vin, vout, iq, None)
                 out_mw = vout * child_ma
                 in_mw = vin * in_ma
                 loss_mw = in_mw - out_mw
                 eff_used = round(out_mw / in_mw, 4) if in_mw > 0 else 0.0
                 formula = f"I_in = I_out({_display(child_ma, 2)}mA) + Iq({iq}mA) = {_display(in_ma, 2)} mA (LDO/线性级)"
-            else:
-                # Switching converter MUST have explicit efficiency!
-                if eff is None:
-                    msg = f"开关变换级 {conv['id']} ({conv['part_number']}, {topo}) 缺少效率参数，禁止按 100% 估算"
-                    c_issues.append(msg)
-                    missing_reasons.append(msg)
-                    add_finding("unknown", "PT-MISSING-EFFICIENCY", did, msg, converter=conv["id"])
-                else:
-                    out_mw = vout * child_ma
-                    in_ma = _exact(vout) * child_ma / (_exact(eff) * _exact(vin)) + _exact(iq)
-                    in_mw = vin * in_ma
-                    loss_mw = in_mw - out_mw
-                    formula = (
-                        f"I_in = ({vout}V × {_display(child_ma, 2)}mA) / ({eff} × {vin}V)"
-                        + (f" + {iq}mA" if iq else "")
-                        + f" = {_display(in_ma, 2)} mA"
-                    )
-
+            elif not unknown_efficiency:
+                out_mw = vout * child_ma
+                in_ma = _input_current(child_ma, vin, vout, iq, eff)
+                in_mw = vin * in_ma
+                loss_mw = in_mw - out_mw
+                formula = (
+                    f"I_in = ({vout}V × {_display(child_ma, 2)}mA) / ({eff} × {vin}V)"
+                    + (f" + {iq}mA" if iq else "")
+                    + f" = {_display(in_ma, 2)} mA"
+                )
             if in_ma is None or child.get("incomplete_load"):
                 incomplete_load = True
             if in_ma is not None:
                 downstream_ma += in_ma
                 if in_mw is not None:
                     downstream_mw += in_mw
+            elif (child_ma is not None and not voltage_invalid
+                  and not out_dom["shared"] and not dom["ambiguous_voltage"]):
+                # Known contribution only. Do not assign one shared load to every input.
+                bound = _exact(iq) + (child_ma if linear else 0)
+                downstream_ma += bound
+                if bound:
+                    msg = (f"变换级 {conv['id']} 仅计已知贡献 {_display(bound)} mA"
+                           f"（含静态电流 {iq} mA），完整输入电流未定")
+                    c_issues.append(msg)
+                    missing_reasons.append(msg)
             if child_missing:
                 missing_reasons.append(f"下游 {out_did} 存在待核实数据")
 
@@ -737,6 +790,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         total_ma = direct_ma + downstream_ma
         total_mw = direct_mw + downstream_mw if dom_v is not None else None
 
+        if incomplete_load:
+            missing_reasons.append(f"{did} 需求下限 {_display(total_ma)} mA，完整需求未定")
         has_missing = bool(missing_reasons)
         res = {
             "domain_id": did,
@@ -767,6 +822,28 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             return current
         power_limit = _exact(power) / _exact(voltage)
         return min(current, power_limit) if current is not None else power_limit
+
+    # Propagate supply-path uncertainty forward independently of reverse
+    # demand accumulation. Keep local errors and avoid poisoning siblings.
+    blocked = cycle_nodes | invalid_outputs
+    for did, dom in domains.items():
+        if dom["gnd_short"] or not (dom["sources"] or dom["incoming_converters"]):
+            blocked.add(did)
+    blocked.update(f["domain"] for f in findings if f["code"] == "PT-SOURCE-RANGE")
+    pending = sorted(blocked)
+    while pending:
+        u = pending.pop()
+        for edge in domains[u]["outgoing_converters"]:
+            v = edge["output_domain"]
+            if v not in blocked:
+                blocked.add(v)
+                pending.append(v)
+    for did in sorted(blocked - cycle_nodes):
+        dom = domains[did]
+        if dom["incoming_converters"]:
+            ev = eval_cache[did]
+            ev["has_missing_data"] = True
+            ev["missing_reasons"].append("上游供电路径未确认，局部需求不能证明负载可供电")
 
     # 6. Check per-domain supply capacity, dual sources, backfeed evidence, and GND short
     domain_reports = []
@@ -821,7 +898,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                             feeds=[f["id"] for f in feeds])
         elif len(feeds) == 0 and (dom["loads"] or dom["outgoing_converters"]):
             add_finding("unknown", "PT-NO-SOURCE", did,
-                        f"{did} ({dom['label']}) 存在负载或下游变换级，但未声明上游供电来源")
+                        f"{did} ({dom['label']}) 存在负载或下游变换级，但未声明上游供电来源"
+                        + ("，电压仅取自下游声明" if dom["nominal_v"] is not None else ""))
 
         # Check backfeed_capable downstream load connected to non-blocking feed
         bf_loads = [ld for ld in dom["loads"] if ld.get("backfeed_capable")]
@@ -1069,7 +1147,7 @@ def render_power_tree_html(report):
         f"<td class=\"mono\">{escape(str(c['output_current_ma']) if c['output_current_ma'] is not None else '—')} mA</td>"
         f"<td class=\"mono\">{escape(str(c['input_current_ma']) if c['input_current_ma'] is not None else '—')} mA</td>"
         f"<td class=\"mono\">{escape(str(c['loss_mw']) if c['loss_mw'] is not None else '—')} mW</td>"
-        f"<td>{escape(c['formula'] or '；'.join(c['issues']) or '—')}</td></tr>"
+        f"<td>{escape('；'.join(dict.fromkeys(filter(None, [c['formula'], *c['issues']]))) or '—')}</td></tr>"
         for c in report["converters"]
     ) or '<tr><td colspan="7">当前工程未声明板内变换级（单级直供）</td></tr>'
 

@@ -90,6 +90,13 @@ def review(graph):
             review_power(declared, len(facts) == len(endpoints), add)
         elif protocols:
             add("unknown", "SCOPE-01", "当前版本尚未审查该接口类型")
+        if len(facts) < len(endpoints):
+            checks = {"UART": "收发配对", "GPIO": "驱动方向", "I2C": "线序与上拉",
+                      "SPI": "端口角色与完整性", "CAN": "极性与终端", "POWER": "供电角色与预算"}
+            scope = "、".join(checks[p] for p in sorted(protocols) if p in checks)
+            for finding in findings:
+                if finding["code"] in {"DATA-01", "DATA-02", "DATA-03"}:
+                    finding["reason"] += f"，{scope or '接口检查'}无法完整核实"
         levels = None
         if not any(f["level"] == "error" for f in findings):
             levels = review_levels(declared, endpoints, add)

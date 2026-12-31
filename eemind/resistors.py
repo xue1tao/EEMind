@@ -56,7 +56,7 @@ def review_can(declared, profiles, add):
     if not ports.intersection(enabled):
         return
     if counts[ports, "H"] != 1:
-        add("unknown", "CAN-02", "未找到唯一、同端口配对的 CAN_H 连通组，无法核对终端")
+        add("unknown", "CAN-02", "本组未见 H/L 混接，但未找到唯一、同端口配对的 CAN_H 连通组，无法核对终端")
         return
     if declared[0][1]["signal"] == "L":
         return  # The matching high group reports the termination result once.
