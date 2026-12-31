@@ -179,6 +179,105 @@ class PowerTreeTests(unittest.TestCase):
                    dict(id="b", board="power", net="X", load_mw=0.6)])
         self.assertEqual(analyze_power_tree(build(spec, self.boards), spec)["overall_status"], "ok")
 
+    def test_missing_board_is_local_to_both_converter_domains(self):
+        tree = self._two_stage_spec(900)["power_tree"]
+        for group in tree.values():
+            for node in group:
+                node["board"] = "removed"
+        graph = {"pins": [], "boards": [{"id": "real"}]}
+        tree["sources"].append(dict(id="ok", board="real", net="A", voltage_v=6, max_current_ma=70))
+        report = analyze_power_tree(graph, power_tree_override=tree)
+        for d in report["domains"]:
+            if d["label"] == "real/A":
+                self.assertEqual(d["status"], "ok")
+            else:
+                self.assertEqual(d["status"], "unknown")
+                self.assertTrue(d["has_missing_data"])
+                self.assertIsNone(d["margin_ma"])
+                self.assertIn("PT-UNKNOWN-BOARD", {f["code"] for f in d["findings"]})
+
+    def test_watts_without_voltage_keep_known_overload(self):
+        tree = dict(sources=[dict(id="s", board="a", net="x", max_current_ma=90)],
+                    loads=[dict(id="led", board="a", net="x", load_mw=810),
+                           dict(id="motor", board="a", net="x", load_ma=110)])
+        graph = {"pins": [], "boards": [{"id": "a"}]}
+        report = analyze_power_tree(graph, power_tree_override=tree)
+        d, = report["domains"]
+        self.assertEqual({f["code"] for f in d["findings"]}, {"PT-MISSING-VOLTAGE", "PT-OVERLOAD"})
+        self.assertEqual(d["margin_ma"], -20)
+        self.assertEqual(d["direct_load_ma"], 110)
+        self.assertIsNone(d["total_current_ma"])
+        self.assertEqual(d["loads"][0]["load_mw"], 810)
+
+    def test_multi_input_no_arbitrary_voltage_or_double_reflection(self):
+        for reverse in (False, True):
+            spec = self._two_stage_spec(400)
+            pt = spec["power_tree"]
+            conv = pt["converters"][0]
+            conv.update(reverse_blocking=True, max_current_ma=200)
+            pt["converters"].append(dict(conv, id="aux", vout_v=3.5, vout_range_v=[3.4, 3.6]))
+            if reverse:
+                pt["converters"].reverse()
+            report = analyze_power_tree(build(spec, self.boards), spec)
+            self.assertEqual(report["overall_status"], "unknown")
+            shared, = [d for d in report["domains"] if len(d["feeds"]) == 2]
+            self.assertIsNone(shared["nominal_v"])
+            self.assertIsNone(shared["total_power_mw"])
+            self.assertTrue(all(c["input_current_ma"] is None for c in report["converters"]))
+            self.assertTrue(all(d["margin_ma"] is None for d in report["domains"]))
+
+    def test_ambiguous_rail_cannot_borrow_load_voltage(self):
+        tree = dict(sources=[dict(id=str(v), board="a", net="x", voltage_v=v,
+                                  reverse_blocking=True) for v in (9, 6)],
+                    loads=[dict(id="led", board="a", net="x", voltage_v=9, load_mw=540)])
+        for _ in range(2):
+            tree["sources"].reverse()
+            report = analyze_power_tree({"pins": [], "boards": [{"id": "a"}]}, power_tree_override=tree)
+            d, = report["domains"]
+            self.assertEqual(d["status"], "unknown")
+            self.assertIsNone(d["nominal_v"])
+            self.assertIsNone(d["loads"][0]["load_ma"])
+            self.assertIsNone(d["total_current_ma"])
+            self.assertIn("PT-MISSING-VOLTAGE", {f["code"] for f in d["findings"]})
+
+    def test_missing_power_limit_voltage_hides_spare_capacity(self):
+        tree = dict(sources=[dict(id="s", board="a", net="x", max_current_ma=90, max_power_mw=200)],
+                    loads=[dict(id="led", board="a", net="x", load_ma=50)])
+        report = analyze_power_tree({"pins": [], "boards": [{"id": "a"}]}, power_tree_override=tree)
+        d, = report["domains"]
+        self.assertIsNone(d["margin_ma"])
+        self.assertTrue(d["has_missing_data"])
+
+
+    def test_inconsistent_taps_cannot_publish_a_spare_budget(self):
+        spec = read_json(EX / "power-budget.json")
+        spec["boards"].pop()
+        spec["wires"][1][1] = ["comm", "J2", "4"]
+        spec["declarations"][-1] = dict(spec["declarations"][2], endpoint=["comm", "J2", "4"], load_ma=810)
+        report = analyze_power_tree(build(spec, self.boards), spec)
+        d, = report["domains"]
+        self.assertEqual(d["status"], "unknown")
+        self.assertIsNone(d["margin_ma"])
+        self.assertIsNone(d["total_current_ma"])
+        self.assertIn("PT-TAP-CONFLICT", {f["code"] for f in d["findings"]})
+
+    def test_partial_downstream_still_proves_upstream_overload(self):
+        spec = self._two_stage_spec()
+        spec["power_tree"]["loads"].append(dict(id="extra", board="comm", net="VCC_3V3"))
+        report = analyze_power_tree(build(spec, self.boards), spec)
+        self.assertEqual(report["overall_status"], "error")
+        self.assertTrue(all(d["total_current_ma"] is None for d in report["domains"]))
+        self.assertIsNone(report["converters"][0]["input_current_ma"])
+        self.assertEqual(next(d for d in report["domains"] if d["margin_ma"] is not None)["margin_ma"], -10)
+
+    def test_multisource_all_windows_unsafe(self):
+        tree = dict(sources=[dict(id=str(v), board="a", net="x", voltage_v=v,
+                                  reverse_blocking=True) for v in (6, 8)],
+                    loads=[dict(id="led", board="a", net="x", range_v=[3, 4], load_ma=40)])
+        report = analyze_power_tree({"pins": [], "boards": [{"id": "a"}]}, power_tree_override=tree)
+        self.assertEqual(report["overall_status"], "error")
+        self.assertIn("PT-VOLTAGE-MISMATCH", {f["code"] for f in report["findings"]})
+
     def test_cycle_detection(self):
         spec = self._two_stage_spec(limit_5v_ma=1000.0)
         spec["declarations"] = [d for d in spec["declarations"] if d["endpoint"] != ["power", "J1", "4"]]

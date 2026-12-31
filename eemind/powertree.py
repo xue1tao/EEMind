@@ -217,23 +217,16 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
     pins_by_ep = {(p["board"], p["ref"], p["number"]): p for p in graph["pins"]}
     wire_list = graph.get("wires", [])
-    wired_eps = {tuple(e) for pair in wire_list for e in pair}
 
     # Union-find over (board, net) rails joined by cross-board POWER wires (excluding pure GND rails).
     rail_keys = set()
     rail_sources = defaultdict(list)       # (board, net) -> list of source dicts
     rail_sinks = defaultdict(list)         # (board, net) -> list of sink dicts
     rail_taps = defaultdict(list)          # (board, net) -> list of endpoints
-    rail_gnd_conflict = set()
-    tap_conflicts = []
+    ground_rails = set()
     cross_edges = []
-
+    tap_conflicts = set()
     board_ids = {board["id"] for board in graph["boards"]}
-    for group in ("sources", "converters", "loads", "protections"):
-        for item in pt[group]:
-            if item["board"] not in board_ids:
-                tap_conflicts.append({"code": "PT-UNKNOWN-BOARD", "level": "unknown",
-                                      "reason": f"{group} 引用未知板卡 {item['board']}，请核实供电路径"})
 
     # 1. Gather board-local POWER declarations (deduplicating repeated taps on same (board, net)!)
     decl_by_rail = {}
@@ -245,6 +238,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         rkey = (p["board"], decl["net"])
         sig = decl["signal"]
         if sig == "GND":
+            ground_rails.add(rkey)
             continue
         rail_keys.add(rkey)
         rail_taps[rkey].append("/".join(ep))
@@ -253,12 +247,11 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             decl_by_rail[rkey] = decl
         else:
             if any(prev.get(k) != decl.get(k) for k in ("signal", "range_v", "max_current_ma", "load_ma")):
-                tap_conflicts.append({
-                    "rail": f"{rkey[0]}/{rkey[1]}",
-                    "code": "PT-TAP-CONFLICT",
-                    "level": "unknown",
-                    "reason": f"{rkey[0]}/{rkey[1]} 多个引出端（{', '.join(rail_taps[rkey])}）电源声明不一致，请核对",
-                })
+                tap_conflicts.add(rkey)
+
+    # Never select an arbitrary rating from inconsistent pins on the same rail.
+    for key in tap_conflicts:
+        del decl_by_rail[key]
 
     # Explicit board-local sources/converters in power_tree supersede connector-pin SOURCE declarations
     # on the SAME (board, net), since a connector SOURCE pin simply exports that board's regulated rail.
@@ -348,20 +341,18 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             else:
                 parent[ra] = rb
 
+    rail_gnd_conflict = ground_rails & rail_keys
     for idx, (ep_a, ep_b) in enumerate(wire_list, 1):
         wid = f"W{idx:02d}"
         pa = pins_by_ep.get(tuple(ep_a))
         pb = pins_by_ep.get(tuple(ep_b))
         if not pa or not pb or not pa.get("net") or not pb.get("net"):
             continue
-        da, db = pa.get("declaration"), pb.get("declaration")
         rka = (pa["board"], pa["net"])
         rkb = (pb["board"], pb["net"])
         # Detect GND short onto a tracked power rail
-        if (da and da.get("signal") == "GND" and rkb in rail_keys) or (
-            db and db.get("signal") == "GND" and rka in rail_keys
-        ):
-            rail_gnd_conflict.add(rka if rka in rail_keys else rkb)
+        if rka in ground_rails or rkb in ground_rails:
+            rail_gnd_conflict.update({rka, rkb} & rail_keys)
             continue
         if rka in rail_keys and rkb in rail_keys:
             union(rka, rkb)
@@ -404,6 +395,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             "protections": prots,
             "wires": dom_wires,
             "deduplicated_taps": dedup_taps,
+            "tap_conflict": any(rk in tap_conflicts for rk in members),
             "gnd_short": any(rk in rail_gnd_conflict for rk in members),
             "incoming_converters": [],
             "outgoing_converters": [],
@@ -423,32 +415,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         domains[in_did]["outgoing_converters"].append(entry)
         domains[out_did]["incoming_converters"].append(entry)
 
-    # Infer nominal voltage & voltage range for each domain
-    for did, dom in domains.items():
-        v_candidates = []
-        r_candidates = []
-        for s in dom["sources"]:
-            if s.get("voltage_v") is not None:
-                v_candidates.append(s["voltage_v"])
-            if s.get("range_v") is not None:
-                r_candidates.append(s["range_v"])
-        for c in dom["incoming_converters"]:
-            if c.get("vout_v") is not None:
-                v_candidates.append(c["vout_v"])
-            if c.get("vout_range_v") is not None:
-                r_candidates.append(c["vout_range_v"])
-        for c in dom["outgoing_converters"]:
-            if c.get("vin_v") is not None and not v_candidates:
-                v_candidates.append(c["vin_v"])
-        for ld in dom["loads"]:
-            if ld.get("voltage_v") is not None and not v_candidates:
-                v_candidates.append(ld["voltage_v"])
-        dom["nominal_v"] = v_candidates[0] if v_candidates else None
-        dom["supply_range_v"] = r_candidates[0] if r_candidates else (
-            [dom["nominal_v"], dom["nominal_v"]] if dom["nominal_v"] is not None else None
-        )
-
-    findings = list(tap_conflicts)
+    findings = []
 
     def add_finding(level, code, domain_id, reason, **extra):
         findings.append({"level": level, "code": code, "domain": domain_id, "reason": reason, **extra})
@@ -457,6 +424,39 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         return value is not None and bounds is not None and not bounds[0] <= value <= bounds[1]
 
     for did, dom in domains.items():
+        for rail in dom["rails"]:
+            board, net = rail["board"], rail["net"]
+            if board not in board_ids:
+                add_finding("unknown", "PT-UNKNOWN-BOARD", did,
+                            f"{board}/{net} 引用未知板卡，请核实供电路径")
+            if (board, net) in tap_conflicts:
+                add_finding("unknown", "PT-TAP-CONFLICT", did,
+                            f"{board}/{net} 多个引出端电源声明不一致，未采用冲突值",
+                            rail=f"{board}/{net}")
+
+        # Keep a common operating point only if every feed supports it.
+        feeds = [(src.get("voltage_v"), src.get("range_v")) for src in dom["sources"]]
+        feeds.extend((c.get("vout_v"), c.get("vout_range_v")) for c in dom["incoming_converters"])
+        dom["shared"] = len(feeds) > 1
+        voltages = {v for v, _ in feeds}
+        if not dom["shared"] and not voltages - {None}:
+            voltages = {c["vin_v"] for c in dom["outgoing_converters"] if "vin_v" in c}
+            if not voltages:
+                voltages = {ld["voltage_v"] for ld in dom["loads"] if ld.get("voltage_v") is not None}
+        ambiguous = len(voltages) > 1 or (dom["shared"] and None in voltages)
+        nominal = None if ambiguous else next(iter(voltages), None)
+        dom["ambiguous_voltage"] = ambiguous
+        dom["nominal_v"] = nominal
+        windows = [bounds or ([v, v] if v is not None else None) for v, bounds in feeds]
+        if dom["shared"]:
+            dom["supply_range_v"] = windows[0] if all(w == windows[0] for w in windows) else None
+        else:
+            dom["supply_range_v"] = (windows and windows[0]) or (
+                [nominal, nominal] if nominal is not None else None)
+        dom["windows"] = windows
+        if ambiguous:
+            add_finding("unknown", "PT-MISSING-VOLTAGE", did,
+                        f"{did} 无唯一工作电压，不能确定总功率或按单一电压折算")
         for src in dom["sources"]:
             if outside(src.get("voltage_v"), src.get("range_v")):
                 add_finding("error", "PT-SOURCE-RANGE", did,
@@ -516,28 +516,47 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         dom_v = dom["nominal_v"]
         direct_ma = Fraction(0)
         direct_mw = 0.0
-        missing_reasons = []
+        missing_reasons = [f["reason"] for f in findings
+                           if f.get("domain") == did and f["level"] == "unknown"]
+        if dom["shared"]:
+            missing_reasons.append("多路供电的电流分配未确定")
+        if not dom_v and any(feed.get("max_power_mw") is not None
+                             for feed in dom["sources"] + dom["incoming_converters"]):
+            missing_reasons.append("缺少核对功率上限的电压")
+        incomplete_load = dom["tap_conflict"]
 
         # Direct loads (already deduplicated per (board, net) for declarations!)
         load_breakdown = []
         for ld in dom["loads"]:
             lma = _exact(ld.get("load_ma"))
             lmw = ld.get("load_mw")
-            lv = dom_v if dom_v is not None else ld.get("voltage_v")
+            lv = dom_v
             if lma is None and lmw is not None and lv:
                 lma = _exact(lmw) / _exact(lv)
             elif lmw is None and lma is not None and lv:
                 lmw = float(lma * _exact(lv))
             if lma is None:
-                missing_reasons.append(f"负载 {ld['id']} ({ld['board']}/{ld['net']}) 缺少电流/功率值")
-                add_finding("unknown", "PT-MISSING-LOAD", did,
-                            f"{did} ({dom['label']}) 分支负载 {ld['id']} 缺少电流或功率数值，总额待核实",
-                            load_id=ld["id"])
+                incomplete_load = True
+                if lmw is not None:
+                    code = "PT-MISSING-VOLTAGE"
+                    detail = f"已声明 {lmw} mW，缺少唯一工作电压，无法换算电流"
+                else:
+                    code = "PT-MISSING-LOAD"
+                    detail = "缺少电流或功率数值，总额待核实"
+                msg = f"{did} ({dom['label']}) 分支负载 {ld['id']} {detail}"
+                missing_reasons.append(msg)
+                add_finding("unknown", code, did, msg, load_id=ld["id"])
             else:
                 direct_ma += lma
                 if lmw is not None:
                     direct_mw += lmw
             # Voltage range check against supply
+            if ld.get("range_v") and dom["shared"] and not dom["supply_range_v"]:
+                bounds = ld["range_v"]
+                if all(w and (w[1] < bounds[0] or w[0] > bounds[1]) for w in dom["windows"]):
+                    add_finding("error", "PT-VOLTAGE-MISMATCH", did,
+                                f"{did} 所有供电窗口均在负载 {ld['id']} 允许范围 {bounds} V 之外",
+                                load_id=ld["id"])
             if ld.get("range_v") and dom.get("supply_range_v"):
                 sr = dom["supply_range_v"]
                 lr = ld["range_v"]
@@ -562,7 +581,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             out_did = conv["output_domain"]
             out_dom = domains[out_did]
             child = eval_domain(out_did, visiting)
-            child_ma = child["total_current_ma"]
+            # A shared domain's demand cannot be charged in full to each converter.
+            child_ma = None if out_dom["shared"] else child["total_current_ma"]
             child_missing = child["has_missing_data"]
 
             vin = conv.get("vin_v") if conv.get("vin_v") is not None else dom_v
@@ -628,7 +648,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             eff_used = eff
             formula = ""
 
-            if voltage_invalid:
+            if out_dom["shared"]:
+                msg = f"变换级 {conv['id']} 输出域有多个供电端，无法分配负载"
+                c_issues.append(msg)
+                missing_reasons.append(msg)
+            elif dom["ambiguous_voltage"]:
+                msg = f"变换级 {conv['id']} 上游工作电压未定，无法折算输入电流"
+                c_issues.append(msg)
+                missing_reasons.append(msg)
+            elif voltage_invalid:
                 missing_reasons.append(f"变换级 {conv['id']} 电压矛盾，无法折算上游电流")
             elif child_ma is None:
                 missing_reasons.append(f"变换级 {conv['id']} 下游负载未确定")
@@ -662,6 +690,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                         + f" = {_display(in_ma, 2)} mA"
                     )
 
+            if in_ma is None or child.get("incomplete_load"):
+                incomplete_load = True
             if in_ma is not None:
                 downstream_ma += in_ma
                 if in_mw is not None:
@@ -669,6 +699,13 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             if child_missing:
                 missing_reasons.append(f"下游 {out_did} 存在待核实数据")
 
+            if child.get("incomplete_load"):
+                # Keep known lower bounds internally, never export them as complete stage currents.
+                child_ma = in_ma = out_mw = in_mw = loss_mw = None
+                formula = "下游总需求未定，仅按已知贡献检查过载"
+                c_issues.append(formula)
+                if topo in ("ldo", "load_switch", "ideal_diode"):
+                    eff_used = None
             conv_summary = {
                 "id": conv["id"],
                 "board": conv["board"],
@@ -699,8 +736,6 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
         total_ma = direct_ma + downstream_ma
         total_mw = direct_mw + downstream_mw if dom_v is not None else None
-        if total_mw is None and dom_v is not None:
-            total_mw = total_ma * dom_v
 
         has_missing = bool(missing_reasons)
         res = {
@@ -712,6 +747,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             "downstream_reflected_mw": downstream_mw,
             "total_current_ma": total_ma,
             "total_power_mw": total_mw,
+            "incomplete_load": incomplete_load,
             "has_missing_data": has_missing,
             "missing_reasons": list(dict.fromkeys(missing_reasons)),
             "load_breakdown": load_breakdown,
@@ -806,6 +842,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         if len(feeds) == 1 and feeds[0]["kind"] == "converter" and not ev["in_cycle"]:
             conv_feed = feeds[0]
             supply_limit_ma = current_limit(conv_feed, dom["nominal_v"])
+            if conv_feed["max_power_mw"] is not None and not dom["nominal_v"]:
+                add_finding("unknown", "PT-MISSING-VOLTAGE", did,
+                            f"变换级 {conv_feed['id']} 缺少输出电压，无法核实功率上限")
             if supply_limit_ma is not None and ev["total_current_ma"] is not None:
                 margin_ma = _display(supply_limit_ma - ev["total_current_ma"], 4)
         elif len(feeds) == 1 and primary_sources and not ev["in_cycle"]:
@@ -836,14 +875,19 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 else:
                     margin_ma = _display(supply_limit_ma - ev["total_current_ma"], 4)
 
-        if ev["has_missing_data"] and margin_ma is not None and margin_ma >= 0:
-            margin_ma = None  # A partial sum cannot establish spare capacity.
         dom_findings = [f for f in findings if f.get("domain") == did]
         dom_status = (
             "error" if any(f["level"] == "error" for f in dom_findings)
             else "unknown" if (any(f["level"] == "unknown" for f in dom_findings) or ev["has_missing_data"])
             else "ok"
         )
+        if dom_status == "unknown" and not ev["has_missing_data"]:
+            ev["has_missing_data"] = True
+            ev["missing_reasons"] = [f["reason"] for f in dom_findings]
+        if dom_status != "ok" and margin_ma is not None and margin_ma >= 0:
+            margin_ma = None
+        # Partial sums prove lower-bound overloads but are not total demand.
+        complete = not ev.get("incomplete_load")
         domain_reports.append({
             "id": did,
             "label": dom["label"],
@@ -859,8 +903,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             "loads": ev.get("load_breakdown", []),
             "direct_load_ma": _display(ev["direct_load_ma"], 4),
             "downstream_reflected_ma": _display(ev["downstream_reflected_ma"], 4),
-            "total_current_ma": _display(ev["total_current_ma"], 4) if ev["total_current_ma"] is not None else None,
-            "total_power_mw": round(ev["total_power_mw"], 2) if ev["total_power_mw"] is not None else None,
+            "total_current_ma": _display(ev["total_current_ma"], 4) if complete and ev["total_current_ma"] is not None else None,
+            "total_power_mw": round(ev["total_power_mw"], 2) if complete and ev["total_power_mw"] is not None else None,
             "supply_limit_ma": _display(supply_limit_ma, 4) if supply_limit_ma is not None else None,
             "margin_ma": margin_ma,
             "in_cycle": ev["in_cycle"],
@@ -996,6 +1040,13 @@ def render_power_tree_svg(report):
     return "".join(parts)
 
 
+def _domain_evidence(domain):
+    reasons = [f["reason"] for f in domain["findings"]]
+    if domain["total_current_ma"] is None and domain["has_missing_data"]:
+        reasons.append("合计未定，分项仅列已知贡献")
+    return list(dict.fromkeys(reasons + domain["missing_reasons"]))
+
+
 def render_power_tree_html(report):
     st = report["overall_status"]
     b_cls = "ok" if st == "ok" else "err" if st == "error" else "warn"
@@ -1008,7 +1059,7 @@ def render_power_tree_html(report):
         f"<td class=\"mono\">{escape(str(d['supply_limit_ma']) + ' mA' if d['supply_limit_ma'] is not None else '未声明')}</td>"
         f"<td class=\"mono\">{escape(str(d['margin_ma']) + ' mA' if d['margin_ma'] is not None else '—')}</td>"
         f"<td><span class=\"badge {d['status']}\">{escape(d['status_label'])}</span></td>"
-        f"<td>{escape('；'.join(f['reason'] for f in d['findings']) or ('重复引出已合并' if d['deduplicated_taps'] else '正常'))}</td></tr>"
+        f"<td>{escape('。'.join(_domain_evidence(d)) or ('重复引出已合并' if d['deduplicated_taps'] else '正常'))}</td></tr>"
         for d in report["domains"]
     )
     conv_rows = "".join(
@@ -1070,7 +1121,7 @@ def export_power_tree(folder, graph, spec=None, power_tree_override=None):
             "" if d["supply_limit_ma"] is None else str(d["supply_limit_ma"]),
             "" if d["margin_ma"] is None else str(d["margin_ma"]),
             d["status_label"],
-            " | ".join(f["reason"] for f in d["findings"]),
+            " | ".join(_domain_evidence(d)),
         ])
     write_csv(folder / "power_tree.csv", csv_rows)
 

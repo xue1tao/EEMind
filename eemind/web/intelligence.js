@@ -628,6 +628,16 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     const c = r.counts;
     const nCls = r.overall_status === 'ok' ? 'ok' : r.overall_status === 'error' ? 'err' : 'warn';
 
+    function domainEvidence(d) {
+      const items = d.findings.map(f => `<li><b>[${esc(f.code)}]</b> ${esc(f.reason)}</li>`);
+      for (const reason of d.missing_reasons || []) {
+        if (!d.findings.some(f => f.reason === reason)) items.push(`<li>${esc(reason)}</li>`);
+      }
+      if (d.total_current_ma === null) items.push('<li>合计未定，分项仅列已知贡献</li>');
+      if (items.length) return `<ul class="p8List">${items.join('')}</ul>`;
+      return d.deduplicated_taps.length ? '重复引出已去重合并' : '<span class="p8Muted">正常</span>';
+    }
+
     const domRows = r.domains.map(d => `<tr>
       <td class="code"><strong>${esc(d.id)}</strong><div class="p8Muted">${esc(d.label)}</div></td>
       <td class="code">${d.nominal_v !== null ? esc(d.nominal_v + ' V') : '未知'}</td>
@@ -637,7 +647,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       <td class="code">${d.supply_limit_ma !== null ? esc(d.supply_limit_ma + ' mA') : '未声明'}</td>
       <td class="code">${d.margin_ma !== null ? esc(d.margin_ma + ' mA') : '—'}</td>
       <td><span class="p8Badge ${d.status}">${esc(d.status_label)}</span></td>
-      <td>${d.findings.length ? `<ul class="p8List">${d.findings.map(f => `<li><b>[${esc(f.code)}]</b> ${esc(f.reason)}</li>`).join('')}</ul>` : (d.deduplicated_taps.length ? '重复引出已去重合并' : '<span class="p8Muted">正常</span>')}</td>
+      <td>${domainEvidence(d)}</td>
     </tr>`).join('') || '<tr><td colspan="9" class="empty">未检测到电源域</td></tr>';
 
     const convRows = r.converters.map(cv => `<tr>

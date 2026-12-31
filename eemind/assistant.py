@@ -326,10 +326,11 @@ class OfflineRuleAdapter(ModelAdapter):
         if wants_power:
             for d in pt["domains"]:
                 refs.append(d["id"])
+                demand = f"{d['total_current_ma']} mA" if d["total_current_ma"] is not None else "待定（分项仅列已知贡献）"
                 points.append(
                     f"电源域 {d['id']} ({d['label']}, {d['nominal_v'] or '?'}V)："
                     f"直接 {d['direct_load_ma']} mA + 下游折算 {d['downstream_reflected_ma']} mA = "
-                    f"总计 {d['total_current_ma']} mA / 上限 {d['supply_limit_ma'] or '未声明'} mA（{d['status']}）"
+                    f"总计 {demand} / 上限 {d['supply_limit_ma'] or '未声明'} mA（{d['status']}）"
                 )
                 for f in d["findings"]:
                     points.append(f"  [{f['code']}] {f['reason']}")
