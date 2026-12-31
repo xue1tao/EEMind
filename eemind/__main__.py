@@ -176,7 +176,7 @@ def analyze(args):
         graph["review"] = review(graph)
         report = analyze_power_tree(graph, spec)
         output.mkdir(parents=True, exist_ok=True)
-        export_power_tree(output, graph, spec)
+        export_power_tree(output, graph, spec, extended=args.evidence)
         print("PowerTree:", (output / "power_tree.json").resolve())
         print("Report:", (output / "power_tree.html").resolve())
         print("Status:", report["overall_status"], "domains:", report["counts"]["domains"],
@@ -494,7 +494,10 @@ def main():
     parser.add_argument("--ioc", type=Path, help="STM32CubeMX file or project directory")
     parser.add_argument("--controller", help="CubeMX board ID / MCU reference")
     parser.add_argument("--targets", type=Path, help="CubeMX explicit pin-to-endpoint JSON")
+    parser.add_argument("--evidence", action="store_true", help="Export extended power-tree JSON with path evidence")
     args = parser.parse_args()
+    if args.evidence and args.mode != "powertree":
+        parser.error("--evidence requires powertree")
     if args.repair_mux and args.mode != "cubemx":
         parser.error("--repair-mux requires cubemx")
     if not args.repair_mux and (args.lock_pin or args.preview_id):

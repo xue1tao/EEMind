@@ -107,3 +107,19 @@ class SupplyPaths(unittest.TestCase):
             t["scenarios"][0]["shares_ppm"] = shares
             with self.assertRaises(ValueError):
                 run_tree(t)
+
+    def test_closed_and_extended_exports(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from test_budget_bounds import GRAPH
+        from eemind.powertree import export_power_tree
+        with TemporaryDirectory() as tmp:
+            for extended in (False, True):
+                export_power_tree(Path(tmp), GRAPH, power_tree_override=circuit("buck", 5, 9),
+                                  extended=extended)
+                report = json.loads((Path(tmp) / "power_tree.json").read_bytes())
+                self.assertEqual("supply_path" in report["domains"][0], extended)
+                self.assertEqual("conditional_estimate" in report["converters"][0], extended)
+                self.assertEqual("topology" in report["findings"][0], extended)
+                self.assertEqual("topology" in report["domains"][0]["findings"][0], extended)

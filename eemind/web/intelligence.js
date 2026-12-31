@@ -633,6 +633,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       for (const reason of d.missing_reasons || []) {
         if (!d.findings.some(f => f.reason === reason)) items.push(`<li>${esc(reason)}</li>`);
       }
+      for (const s of d.scenarios || []) items.push(`<li>条件工况（本域额定） ${esc(JSON.stringify(s))}</li>`);
       if (d.total_current_ma === null) items.push('<li>合计未定，分项仅列已知贡献</li>');
       if (items.length) return `<ul class="p8List">${items.join('')}</ul>`;
       return d.deduplicated_taps.length ? '重复引出已去重合并' : '<span class="p8Muted">正常</span>';

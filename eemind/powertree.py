@@ -1116,7 +1116,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     )
 
     return {
-        "schema": "p8.3-powertree-v1",
+        "schema": "p14.7-powertree-v2",
         "overall_status": overall,
         "overall_label": STATUS_LABELS[overall],
         "counts": {
@@ -1308,7 +1308,25 @@ th{{background:#f4f7fb;color:#334e68;white-space:nowrap}}.mono{{font-family:Cons
 </main></html>"""
 
 
-def export_power_tree(folder, graph, spec=None, power_tree_override=None):
+def _legacy_report(report):
+    """Keep the closed v1 interchange format. HTML and CSV retain full explanations."""
+    from copy import deepcopy
+    legacy = deepcopy(report)
+    legacy["schema"] = "p8.3-powertree-v1"
+    for d in legacy["domains"]:
+        for key in ("local_margin_ma", "capacity_ceiling_ma", "demand_lower_bound_ma",
+                    "available_margin_ma", "supply_path", "upstream_domains", "scenarios"):
+            d.pop(key, None)
+    for c in legacy["converters"]:
+        c.pop("conditional_estimate", None)
+    for f in legacy["findings"]:
+        if f["code"] == "PT-TOPOLOGY":
+            for key in ("output_domain", "topology", "vin_v", "vout_v"):
+                f.pop(key, None)
+    return legacy
+
+
+def export_power_tree(folder, graph, spec=None, power_tree_override=None, *, extended=False):
     """Export power_tree.json, power_tree.csv, and power_tree.html with read-back check."""
     report = analyze_power_tree(graph, spec, power_tree_override)
 
@@ -1328,8 +1346,9 @@ def export_power_tree(folder, graph, spec=None, power_tree_override=None):
     write_csv(folder / "power_tree.csv", csv_rows)
 
     json_path = folder / "power_tree.json"
-    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
-    if json.loads(json_path.read_text(encoding="utf8")) != report:
+    payload = report if extended else _legacy_report(report)
+    json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf8")
+    if json.loads(json_path.read_text(encoding="utf8")) != payload:
         raise OSError("Power tree JSON verification failed")
 
     html = render_power_tree_html(report)
