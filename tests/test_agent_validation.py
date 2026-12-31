@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from validation import agent, verify
@@ -16,6 +17,8 @@ class AgentValidationTests(unittest.TestCase):
         temp = TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.root = Path(temp.name)
+        kit = verify.frozen_review(cls.root / 'baseline')
+        cls.enterClassContext(patch.object(agent, 'ROOT', kit))
         cls.refs = verify.reference(cls.root / 'trusted')
         cls.sample = agent.HERE / 'codex/evidence.zip'
         cls.files = verify.read_zip(cls.sample)
@@ -61,6 +64,13 @@ class AgentValidationTests(unittest.TestCase):
         report = (agent.HERE / 'REPORT.md').read_text(encoding='utf8')
         self.assertIn(result['archive_sha256'], report)
         self.assertIn('deepseek-flash', report)
+
+    def test_checkout_replays_all_archived_records(self):
+        archives = [agent.HERE / name / 'evidence.zip' for name in ('codex', 'round-01', 'round-02')]
+        result = subprocess.run([sys.executable, '-X', 'utf8', agent.HERE / 'verify.py', *archives],
+                                cwd=self.root, capture_output=True, encoding='utf8', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count('"answers_matching": 5'), len(archives))
 
     def test_wrong_answer_not_a_cli_failure(self):
         answers = verify.parse(self.files['answers.json'])
@@ -108,7 +118,7 @@ class AgentValidationTests(unittest.TestCase):
             self.assertFalse((runner / file).exists())
         self.assertEqual(agent.inputs(runner), agent.provenance()['files'])
         for folder, files in [(runner, ['PROMPT.md', 'agent.py', 'answer-template.json']),
-                              (grader, ['agent.py', 'verify.py'])]:
+                              (grader, ['agent.py'])]:
             for name in files:
                 self.assertEqual((folder / name).read_bytes(), agent.normalized((agent.HERE / name).read_bytes()))
 

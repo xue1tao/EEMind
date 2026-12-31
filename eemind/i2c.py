@@ -135,6 +135,7 @@ def review_i2c_devices(graph, group_rows):
                 add("unknown", "I2C-07",
                     f"{item['label']} 声明经由多路复用器 {via}，当前静态模型无法判定通道隔离与地址拓扑")
 
+        # A mux makes its downstream channels uncertain, not the direct targets.
         by_addr = defaultdict(list)
         for item in members:
             if item["addr_issue"]:
@@ -144,7 +145,6 @@ def review_i2c_devices(graph, group_rows):
                     and item["pins_valid"]
                     and sda_gid != scl_gid
                     and not bus_wiring_error
-                    and not mux_devices
                     and not dev.get("via_mux")
                     and item["addr_issue"] is None):
                 by_addr[dev["address"]].append(item)

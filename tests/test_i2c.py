@@ -336,7 +336,7 @@ class I2CAddressReviewTests(unittest.TestCase):
         self.assertEqual(buses[0]["status"], "error")
         self.assertEqual({f["code"] for f in buses[0]["findings"]}, {"I2C-03", "I2C-06"})
 
-    def test_mux_role_and_via_mux_are_unknown_without_false_conflict(self):
+    def test_mux_does_not_hide_direct_conflict(self):
         # Case 1: role="mux" on bus
         spec = copy.deepcopy(self.conflict)
         spec["i2c_devices"].append({
@@ -345,10 +345,18 @@ class I2CAddressReviewTests(unittest.TestCase):
             "address": 0x70, "source": "测试假设 · TCA9548A",
         })
         buses = self.bus_rows(spec)
-        self.assertEqual(buses[0]["status"], "unknown")
-        self.assertEqual([f["code"] for f in buses[0]["findings"]], ["I2C-07"])
+        self.assertEqual(buses[0]["status"], "error")
+        self.assertCountEqual([f["code"] for f in buses[0]["findings"]], ["I2C-07", "I2C-03"])
+        downstream = dict(spec["i2c_devices"][0], id="downstream", via_mux="U_MUX/CH0")
+        spec["i2c_devices"].insert(0, downstream)
+        bus = self.bus_rows(spec)[0]
+        conflict, = [f for f in bus["findings"] if f["level"] == "error"]
+        self.assertNotIn("downstream", conflict["reason"])
+        self.assertEqual(sum(f["level"] == "unknown" for f in bus["findings"]), 2)
+        spec["i2c_devices"][1]["address"] = 0x39
+        self.assertEqual(self.bus_rows(spec)[0]["status"], "unknown")
 
-        # Case 2: via_mux on target devices
+    def test_mux_channel_isolation_remains_unknown(self):
         spec2 = copy.deepcopy(self.conflict)
         spec2["i2c_devices"][0]["via_mux"] = "U_MUX/CH0"
         spec2["i2c_devices"][1]["via_mux"] = "U_MUX/CH1"

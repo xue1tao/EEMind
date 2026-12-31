@@ -137,6 +137,47 @@ class PowerTreeTests(unittest.TestCase):
         ]
         rep_prot = analyze_power_tree(build(spec, self.boards), spec)
         self.assertEqual(rep_prot["counts"]["backfeed_risks"], 0)
+        self.assertEqual(rep_prot["overall_status"], "unknown")
+        self.assertTrue(any(f["code"] == "PT-DUAL-SOURCE" and f["level"] == "unknown"
+                            for f in rep_prot["findings"]))
+
+    def test_reverse_blocking_is_not_current_sharing(self):
+        spec = self._two_stage_spec(limit_5v_ma=1000)
+        feeds = spec["power_tree"]["sources"]
+        feeds[0]["reverse_blocking"] = True
+        feeds.append(dict(feeds[0], id="backup"))
+        report = analyze_power_tree(build(spec, self.boards), spec)
+        self.assertEqual(report["counts"]["backfeed_risks"], 0)
+        self.assertEqual(report["overall_status"], "unknown")
+        self.assertIsNone(next(d for d in report["domains"] if len(d["feeds"]) == 2)["margin_ma"])
+
+    def test_exact_switching_boundary_and_true_small_overload(self):
+        for limit, expected in [(150, "ok"), (150.000001, "ok"), (149.999999, "error")]:
+            with self.subTest(limit=limit):
+                spec = self._two_stage_spec()
+                spec["declarations"] = []
+                tree = spec["power_tree"]
+                tree["sources"] = [dict(id="s", board="power", net="X", voltage_v=15, max_current_ma=limit)]
+                tree["converters"] = [dict(id="c", board="power", topology="buck", input_net="X",
+                                           output_net="Y", vin_v=15, vout_v=1.8, efficiency=0.72,
+                                           max_power_mw=1620)]
+                tree["loads"] = [dict(id="l", board="power", net="Y", load_ma=900)]
+                report = analyze_power_tree(build(spec, self.boards), spec)
+                json.dumps(report, allow_nan=False)
+                self.assertEqual(report["overall_status"], expected)
+                if expected == "error":
+                    fault, = [f for f in report["findings"] if f["code"] == "PT-OVERLOAD"]
+                    self.assertGreater(fault["overload_ma"], 0)
+                    self.assertNotIn("超出 0.0 mA", fault["reason"])
+
+    def test_decimal_load_sum_and_power_limit(self):
+        spec = self._two_stage_spec()
+        spec["declarations"] = []
+        spec["power_tree"] = dict(
+            sources=[dict(id="s", board="power", net="X", voltage_v=3, max_power_mw=0.9)],
+            loads=[dict(id="a", board="power", net="X", load_ma=0.1),
+                   dict(id="b", board="power", net="X", load_mw=0.6)])
+        self.assertEqual(analyze_power_tree(build(spec, self.boards), spec)["overall_status"], "ok")
 
     def test_cycle_detection(self):
         spec = self._two_stage_spec(limit_5v_ma=1000.0)

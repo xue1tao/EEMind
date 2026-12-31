@@ -1,5 +1,6 @@
 """Independent local replay. Read returned ZIP entries as data only, never extract them."""
 import argparse
+from io import BytesIO
 from datetime import datetime
 import json
 from pathlib import Path
@@ -117,10 +118,25 @@ def evaluate(files, refs):
                 identity_verified=False, review='需人工核实厂商、实际会话和工程建议，不自动计入厂商数')
 
 
+def frozen_review(parent):
+    """Only the committed P13.1 review kit is executable. Submitted ZIPs stay data."""
+    raw = (agent.HERE / 'P13-review.zip').read_bytes()
+    require(agent.digest(raw) == 'e1648d7d425ced3a8dadcb345db7e4a6e35e43550fc4bb401bfa379c3bd81d51',
+            'P13.1 复核包摘要不符')
+    with ZipFile(BytesIO(raw)) as archive:
+        archive.extractall(parent)
+    return Path(parent) / 'P13-review'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('zip', nargs='+', type=Path)
     args = parser.parse_args()
+    if agent.ROOT != agent.HERE:
+        with TemporaryDirectory() as tmp:
+            kit = frozen_review(tmp)
+            cmd = [sys.executable, '-B', '-E', '-s', '-X', 'utf8', 'verify.py']
+            return subprocess.run(cmd + [str(p.resolve()) for p in args.zip], cwd=kit).returncode
     ok = True
     with TemporaryDirectory() as tmp:
         refs = reference(Path(tmp))

@@ -32,10 +32,9 @@ python -X utf8 verify.py "../厂商A/第1轮/evidence.zip" "../厂商B/第1轮/e
 
 ## 从源码复现
 
-在当前参赛版本仓库根目录使用 Python 3.12。第一条复核所附证据，第二条覆盖便携包与拒绝篡改等回归测试，第三条重新生成两份分发包。源码和样例指纹已固定，后续变更需另建协议版本，旧记录请继续用本版复核。
+在当前参赛版本仓库根目录使用 Python 3.12。第一条复核所附证据，第二条覆盖便携包与拒绝篡改等回归测试。P14.2 起，仓库入口先校验 P13-review.zip 的固定摘要，再在临时目录运行原版复核器。历史证据仅代表 P13.1 版本。若要重新生成两份分发包，请在 86ff1bf 对应的独立目录执行 validation/build.py，保留原包与指纹。
 
 ```powershell
 python -X utf8 validation/verify.py validation/codex/evidence.zip validation/round-01/evidence.zip validation/round-02/evidence.zip
 python -X utf8 -m unittest discover -s tests -p test_agent_validation.py -v
-python -X utf8 validation/build.py
 ```

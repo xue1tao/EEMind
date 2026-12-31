@@ -9,6 +9,7 @@ data (marking unverified items explicitly without assuming 100% efficiency).
 from collections import defaultdict
 from html import escape
 import json
+from fractions import Fraction
 from math import isfinite
 
 from .netlist import require_text
@@ -190,11 +191,22 @@ def validate_power_tree(cfg):
     return out
 
 
+def _exact(value):
+    """Use the decimal representation of parsed inputs throughout the current budget."""
+    return Fraction(str(value)) if value is not None else None
+
+
+def _display(value, digits=4):
+    """Round only for display, keeping small nonzero margins visible."""
+    rounded = round(float(value), digits)
+    return rounded if rounded or not value else float(value)
+
+
 def _nominal_v(range_v=None, voltage_v=None):
     if voltage_v is not None:
         return float(voltage_v)
     if range_v is not None:
-        return round((float(range_v[0]) + float(range_v[1])) / 2.0, 4)
+        return float((_exact(range_v[0]) + _exact(range_v[1])) / 2)
     return None
 
 
@@ -502,20 +514,20 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
         visiting.add(did)
         dom_v = dom["nominal_v"]
-        direct_ma = 0.0
+        direct_ma = Fraction(0)
         direct_mw = 0.0
         missing_reasons = []
 
         # Direct loads (already deduplicated per (board, net) for declarations!)
         load_breakdown = []
         for ld in dom["loads"]:
-            lma = ld.get("load_ma")
+            lma = _exact(ld.get("load_ma"))
             lmw = ld.get("load_mw")
             lv = dom_v if dom_v is not None else ld.get("voltage_v")
             if lma is None and lmw is not None and lv:
-                lma = lmw / lv
+                lma = _exact(lmw) / _exact(lv)
             elif lmw is None and lma is not None and lv:
-                lmw = lma * lv
+                lmw = float(lma * _exact(lv))
             if lma is None:
                 missing_reasons.append(f"负载 {ld['id']} ({ld['board']}/{ld['net']}) 缺少电流/功率值")
                 add_finding("unknown", "PT-MISSING-LOAD", did,
@@ -535,14 +547,14 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                                 load_id=ld["id"])
             load_breakdown.append({
                 "id": ld["id"], "board": ld["board"], "net": ld["net"],
-                "load_ma": round(lma, 4) if lma is not None else None,
+                "load_ma": _display(lma, 4) if lma is not None else None,
                 "load_mw": round(lmw, 3) if lmw is not None else None,
                 "taps": ld.get("taps", []),
                 "source": ld.get("source", ""),
             })
 
         # Outgoing converters (propagate downstream load back to this domain!)
-        downstream_ma = 0.0
+        downstream_ma = Fraction(0)
         downstream_mw = 0.0
         branch_conv_summaries = []
 
@@ -588,7 +600,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             voltage_invalid = bool(c_issues)
 
             # Check converter output capacity
-            cap_ma = conv.get("max_current_ma")
+            cap_ma = _exact(conv.get("max_current_ma"))
             cap_mw = conv.get("max_power_mw")
             if cap_ma is None and cap_mw is None:
                 msg = f"变换级 {conv['id']} ({conv['part_number']}) 缺少最大输出电流/功率容量，待核实"
@@ -597,14 +609,14 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 add_finding("unknown", "PT-MISSING-CAPACITY", out_did, msg, converter=conv["id"])
             elif child_ma is not None:
                 if cap_ma is not None and child_ma > cap_ma:
-                    gap = round(child_ma - cap_ma, 4)
+                    gap = child_ma - cap_ma
                     suffix = "（下游另有未填项，至少超出）" if child_missing else ""
-                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出负载 {round(child_ma, 2)} mA 超出上限 {cap_ma} mA，超出 {round(gap, 2)} mA{suffix}"
+                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出负载 {_display(child_ma, 2)} mA 超出上限 {float(cap_ma)} mA，超出 {_display(gap, 2)} mA{suffix}"
                     c_issues.append(msg)
                     add_finding("error", "PT-OVERLOAD", out_did, msg, converter=conv["id"])
-                if cap_mw is not None and vout is not None and (child_ma * vout) > cap_mw:
-                    p_out = child_ma * vout
-                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出功率 {round(p_out, 1)} mW 超出上限 {cap_mw} mW"
+                if cap_mw is not None and vout is not None and child_ma * _exact(vout) > _exact(cap_mw):
+                    p_out = child_ma * _exact(vout)
+                    msg = f"变换级 {conv['id']} ({conv['part_number']}) 输出功率 {_display(p_out, 1)} mW 超出上限 {cap_mw} mW，超出 {_display(p_out - _exact(cap_mw))} mW"
                     c_issues.append(msg)
                     add_finding("error", "PT-OVERLOAD", out_did, msg, converter=conv["id"])
 
@@ -626,12 +638,12 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 missing_reasons.append(msg)
                 add_finding("unknown", "PT-MISSING-VOLTAGE", did, msg, converter=conv["id"])
             elif topo in ("ldo", "load_switch", "ideal_diode"):
-                in_ma = child_ma + iq
+                in_ma = child_ma + _exact(iq)
                 out_mw = vout * child_ma
                 in_mw = vin * in_ma
                 loss_mw = in_mw - out_mw
                 eff_used = round(out_mw / in_mw, 4) if in_mw > 0 else 0.0
-                formula = f"I_in = I_out({round(child_ma, 2)}mA) + Iq({iq}mA) = {round(in_ma, 2)} mA (LDO/线性级)"
+                formula = f"I_in = I_out({_display(child_ma, 2)}mA) + Iq({iq}mA) = {_display(in_ma, 2)} mA (LDO/线性级)"
             else:
                 # Switching converter MUST have explicit efficiency!
                 if eff is None:
@@ -641,13 +653,13 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                     add_finding("unknown", "PT-MISSING-EFFICIENCY", did, msg, converter=conv["id"])
                 else:
                     out_mw = vout * child_ma
-                    in_ma = (vout * child_ma) / (eff * vin) + iq
+                    in_ma = _exact(vout) * child_ma / (_exact(eff) * _exact(vin)) + _exact(iq)
                     in_mw = vin * in_ma
                     loss_mw = in_mw - out_mw
                     formula = (
-                        f"I_in = ({vout}V × {round(child_ma, 2)}mA) / ({eff} × {vin}V)"
+                        f"I_in = ({vout}V × {_display(child_ma, 2)}mA) / ({eff} × {vin}V)"
                         + (f" + {iq}mA" if iq else "")
-                        + f" = {round(in_ma, 2)} mA"
+                        + f" = {_display(in_ma, 2)} mA"
                     )
 
             if in_ma is not None:
@@ -671,10 +683,10 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 "efficiency": eff_used,
                 "efficiency_declared": eff,
                 "iq_ma": iq,
-                "max_current_ma": cap_ma,
-                "output_current_ma": round(child_ma, 4) if child_ma is not None else None,
+                "max_current_ma": conv.get("max_current_ma"),
+                "output_current_ma": _display(child_ma, 4) if child_ma is not None else None,
                 "output_power_mw": round(out_mw, 2) if out_mw is not None else None,
-                "input_current_ma": round(in_ma, 4) if in_ma is not None else None,
+                "input_current_ma": _display(in_ma, 4) if in_ma is not None else None,
                 "input_power_mw": round(in_mw, 2) if in_mw is not None else None,
                 "loss_mw": round(loss_mw, 2) if loss_mw is not None else None,
                 "formula": formula,
@@ -713,11 +725,12 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         eval_domain(did)
 
     def current_limit(feed, voltage):
-        current = feed.get("max_current_ma")
+        current = _exact(feed.get("max_current_ma"))
         power = feed.get("max_power_mw")
         if power is None or not voltage:
             return current
-        return min(current, power / voltage) if current is not None else power / voltage
+        power_limit = _exact(power) / _exact(voltage)
+        return min(current, power_limit) if current is not None else power_limit
 
     # 6. Check per-domain supply capacity, dual sources, backfeed evidence, and GND short
     domain_reports = []
@@ -767,8 +780,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                             f"{did} 存在双源/多源并联 [{feed_names}]，当前无法确认均流分配",
                             feeds=[f["id"] for f in feeds])
             else:
-                add_finding("info", "PT-DUAL-SOURCE", did,
-                            f"{did} 存在双源 [{feed_names}]，已声明防反灌保护，请核对单源冗余容量与二极管压降",
+                add_finding("unknown", "PT-DUAL-SOURCE", did,
+                            f"{did} 多源并联 [{feed_names}]，已声明防反灌保护，均流分配仍待核实，请核对单源容量与压降",
                             feeds=[f["id"] for f in feeds])
         elif len(feeds) == 0 and (dom["loads"] or dom["outgoing_converters"]):
             add_finding("unknown", "PT-NO-SOURCE", did,
@@ -794,8 +807,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             conv_feed = feeds[0]
             supply_limit_ma = current_limit(conv_feed, dom["nominal_v"])
             if supply_limit_ma is not None and ev["total_current_ma"] is not None:
-                margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
-        elif len(primary_sources) == 1 and not ev["in_cycle"]:
+                margin_ma = _display(supply_limit_ma - ev["total_current_ma"], 4)
+        elif len(feeds) == 1 and primary_sources and not ev["in_cycle"]:
             src = primary_sources[0]
             supply_limit_ma = current_limit(src, dom["nominal_v"])
             if src.get("max_power_mw") is not None and not dom["nominal_v"]:
@@ -812,16 +825,16 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                     suffix = "（另有未确定项，至少超出）" if ev["has_missing_data"] else ""
                     add_finding(
                         "error", "PT-OVERLOAD", did,
-                        f"{did} ({dom['label']}) 总电流需求 {round(ev['total_current_ma'], 2)} mA "
-                        f"（直接负载 {round(ev['direct_load_ma'], 2)} mA + 下游折算 {round(ev['downstream_reflected_ma'], 2)} mA）"
-                        f"超出电源 {src['id']} 上限 {round(supply_limit_ma, 2)} mA，超出 {round(gap, 2)} mA{suffix}",
-                        required_ma=round(ev["total_current_ma"], 4),
-                        limit_ma=round(supply_limit_ma, 4),
-                        overload_ma=round(gap, 4),
+                        f"{did} ({dom['label']}) 总电流需求 {_display(ev['total_current_ma'], 2)} mA "
+                        f"（直接负载 {_display(ev['direct_load_ma'], 2)} mA + 下游折算 {_display(ev['downstream_reflected_ma'], 2)} mA）"
+                        f"超出电源 {src['id']} 上限 {_display(supply_limit_ma, 2)} mA，超出 {_display(gap, 2)} mA{suffix}",
+                        required_ma=_display(ev["total_current_ma"], 4),
+                        limit_ma=_display(supply_limit_ma, 4),
+                        overload_ma=_display(gap, 4),
                     )
-                    margin_ma = -round(gap, 4)
+                    margin_ma = -_display(gap, 4)
                 else:
-                    margin_ma = round(supply_limit_ma - ev["total_current_ma"], 4)
+                    margin_ma = _display(supply_limit_ma - ev["total_current_ma"], 4)
 
         if ev["has_missing_data"] and margin_ma is not None and margin_ma >= 0:
             margin_ma = None  # A partial sum cannot establish spare capacity.
@@ -844,11 +857,11 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             "feeds": feeds,
             "protections": dom["protections"],
             "loads": ev.get("load_breakdown", []),
-            "direct_load_ma": round(ev["direct_load_ma"], 4),
-            "downstream_reflected_ma": round(ev["downstream_reflected_ma"], 4),
-            "total_current_ma": round(ev["total_current_ma"], 4) if ev["total_current_ma"] is not None else None,
+            "direct_load_ma": _display(ev["direct_load_ma"], 4),
+            "downstream_reflected_ma": _display(ev["downstream_reflected_ma"], 4),
+            "total_current_ma": _display(ev["total_current_ma"], 4) if ev["total_current_ma"] is not None else None,
             "total_power_mw": round(ev["total_power_mw"], 2) if ev["total_power_mw"] is not None else None,
-            "supply_limit_ma": round(supply_limit_ma, 4) if supply_limit_ma is not None else None,
+            "supply_limit_ma": _display(supply_limit_ma, 4) if supply_limit_ma is not None else None,
             "margin_ma": margin_ma,
             "in_cycle": ev["in_cycle"],
             "has_missing_data": ev["has_missing_data"],
