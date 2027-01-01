@@ -629,7 +629,8 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
     const nCls = r.overall_status === 'ok' ? 'ok' : r.overall_status === 'error' ? 'err' : 'warn';
 
     function domainEvidence(d) {
-      const items = d.findings.map(f => `<li><b>[${esc(f.code)}]</b> ${esc(f.reason)}</li>`);
+      const items = d.findings.map(f => `<li><b>[${esc(f.id || f.code)}]</b> ${esc(f.reason)} ${esc(f.action || '')}</li>`);
+      if (d.upstream_finding_ids?.length) items.push(`<li>上游相关诊断 ${esc(d.upstream_finding_ids.join('、'))}</li>`);
       for (const reason of d.missing_reasons || []) {
         if (!d.findings.some(f => f.reason === reason)) items.push(`<li>${esc(reason)}</li>`);
       }

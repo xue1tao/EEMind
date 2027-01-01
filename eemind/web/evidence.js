@@ -41,7 +41,11 @@ export function evidence(graph,row) {
   const power=endpoints.some(ep=>pins.get(key(ep)).declaration?.protocol==='POWER');
   const note=power?'同一板内电源网络的重复引出仅计一次。':
     !row.levels?'本组未计算电平裕量。请结合端子类型和声明完整性复核。':'';
-  const reasons=row.findings.map(f=>`<p><b>${esc(f.code)}</b>　${esc(f.reason)}</p>`).join('');
+  const trace=graph.evidence?.[graph.review.indexOf(row)];
+  const reasons=row.findings.map((f,i)=>{
+    const check=trace?.checks[i];
+    return `<p><b>${esc(check?.id || f.code)}</b>　${esc(f.reason)} ${esc(check?.action || '')}</p>`;
+  }).join('') + (trace?.related_groups.length ? `<p>相关组 ${esc(trace.related_groups.join('、'))}</p>` : '');
   return `<div class="evidence">${reasons||'<p>按当前声明及已执行的规则，未发现冲突。</p>'}
     ${row.levels?margins(row.levels,pins):''}
     <h3>端子与声明来源</h3>

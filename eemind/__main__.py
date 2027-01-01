@@ -22,7 +22,8 @@ from .manufacturing import evaluate_manufacturing, export_manufacturing
 from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets
-from .powertree import analyze_power_tree, export_power_tree
+from .powertree import export_power_tree
+from .trace import topology_trace
 from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply
 from .repair import RepairError, apply_repair, preview_repair, propose_repairs
@@ -174,9 +175,11 @@ def analyze(args):
     if args.mode == "powertree":
         graph = build(spec, snapshots)
         graph["review"] = review(graph)
-        report = analyze_power_tree(graph, spec)
         output.mkdir(parents=True, exist_ok=True)
-        export_power_tree(output, graph, spec, extended=args.evidence)
+        report = export_power_tree(output, graph, spec, extended=args.evidence)
+        if args.evidence:
+            for finding in report["findings"]:
+                print(finding["id"], finding["reason"], finding["action"])
         print("PowerTree:", (output / "power_tree.json").resolve())
         print("Report:", (output / "power_tree.html").resolve())
         print("Status:", report["overall_status"], "domains:", report["counts"]["domains"],
@@ -381,6 +384,11 @@ def analyze(args):
         return 0
     graph = build(spec, snapshots)
     graph["review"] = review(graph)
+    if args.evidence:
+        graph["evidence"] = topology_trace(graph)
+        for item in graph["evidence"]:
+            for check in item["checks"]:
+                print(check["id"], check["action"] or check["reason"])
     path = output / "topology.json"
     path.write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf8")
     if json.loads(path.read_text(encoding="utf8")) != graph:
@@ -494,10 +502,10 @@ def main():
     parser.add_argument("--ioc", type=Path, help="STM32CubeMX file or project directory")
     parser.add_argument("--controller", help="CubeMX board ID / MCU reference")
     parser.add_argument("--targets", type=Path, help="CubeMX explicit pin-to-endpoint JSON")
-    parser.add_argument("--evidence", action="store_true", help="Export extended power-tree JSON with path evidence")
+    parser.add_argument("--evidence", action="store_true", help="Export extended power-tree or topology JSON with evidence")
     args = parser.parse_args()
-    if args.evidence and args.mode != "powertree":
-        parser.error("--evidence requires powertree")
+    if args.evidence and args.mode not in ("powertree", "topology"):
+        parser.error("--evidence requires powertree or topology")
     if args.repair_mux and args.mode != "cubemx":
         parser.error("--repair-mux requires cubemx")
     if not args.repair_mux and (args.lock_pin or args.preview_id):

@@ -12,9 +12,9 @@ def review_power(declared, complete, add):
             add("unknown", "PWR-06", f"{ep[0]}/{fact['net']} 各引出端的电源声明不一致")
             ambiguous = True
     roles = {f["signal"] for _, f in declared}
-    if "GND" in roles and len(roles) > 1:
+    short = "GND" in roles and len(roles) > 1
+    if short:
         add("error", "PWR-01", "声明的电源轨与地线相连")
-        complete = False
     if ambiguous:
         return
     sources = [f for f in rails.values() if f["signal"] == "SOURCE"]
@@ -44,6 +44,8 @@ def review_power(declared, complete, add):
     missing = len(sinks) - len(known)
     if limit is None and not known:
         return  # Voltage-only manifests remain usable.
+    if short and (not complete or not sinks or limit is None):
+        return
     if not complete or not sinks or limit is None:
         add("unknown", "PWR-07", "电流预算缺少可供电流、负载或端子声明")
         return
@@ -57,5 +59,5 @@ def review_power(declared, complete, add):
         return
     if total > limit:
         add("error", "PWR-08", f"{len(sinks)} 路合计 {total} mA 超出可供 {limit} mA，缺口 {total-limit} mA")
-    else:
+    elif not short:
         add("info", "PWR-09", f"{len(sinks)} 路合计 {total} mA，可供 {limit} mA，余量 {limit-total} mA")

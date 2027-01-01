@@ -175,3 +175,46 @@ class FaultIsolation(unittest.TestCase):
         sink = dict(protocol="POWER", signal="SINK", load_ma=71)
         self.assertIn("PWR-08", self.codes(src, src, sink))
         self.assertNotIn("PWR-08", self.codes(src, src, sink, None))
+
+
+class Traceability(unittest.TestCase):
+    def test_blocked_path_has_valid_references(self):
+        t = circuit("buck", 10, 5, 200)
+        t["sources"][0]["max_current_ma"] = 50
+        t["sources"].append(source("z", 15, 60))
+        r = run_tree(t)
+        ids = [f["id"] for f in r["findings"]]
+        self.assertTrue(ids)
+        self.assertEqual(ids, domain(r, "y")["upstream_finding_ids"])
+        self.assertEqual([], domain(r, "z")["upstream_finding_ids"])
+        self.assertEqual(ids, [f["id"] for f in run_tree(t)["findings"]])
+
+    def test_short_is_not_missing_data(self):
+        a = dict(protocol="POWER", signal="SOURCE", max_current_ma=15, range_v=[4, 6])
+        b = dict(protocol="POWER", signal="SINK", load_ma=16, range_v=[3, 4])
+        g = dict(protocol="POWER", signal="GND")
+        codes = {f["code"] for f in FaultIsolation.group(a, b, g)["findings"]}
+        self.assertEqual(codes, {"PWR-01", "PWR-05", "PWR-08"})
+
+    def test_absolute_limit_and_conditional_threshold(self):
+        a = dict(protocol="UART", signal="TX", logic_mv=dict(vol_max=500, voh_min=1500, vout_max=4500))
+        b = dict(protocol="GPIO", signal="IN", logic_mv=dict(vil_max=300, vih_min=2400, vin_max=3300))
+        r = FaultIsolation.group(a, b)
+        self.assertEqual({f["code"]: f["level"] for f in r["findings"]},
+                         {"LINK-01": "error", "LVL-04": "error", "LVL-02": "unknown", "LVL-03": "unknown"})
+
+    def test_closed_schema_and_csv_links(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+        from test_budget_bounds import GRAPH
+        from eemind.powertree import export_power_tree
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            r = export_power_tree(path, GRAPH, power_tree_override=circuit("boost", 10, 4))
+            fid = r["findings"][0]["id"]
+            for ext in ("csv", "html"):
+                self.assertIn(fid, (path / ("power_tree." + ext)).read_text(encoding="utf8"))
+            legacy = json.loads((path / "power_tree.json").read_bytes())
+            self.assertNotIn("id", legacy["findings"][0])
+            self.assertNotIn("action", legacy["domains"][0]["findings"][0])

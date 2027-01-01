@@ -14,6 +14,7 @@ from math import isfinite
 
 from .netlist import require_text
 from .solution import write_csv
+from .trace import power_trace
 
 TOPOLOGIES = {"buck", "boost", "buck_boost", "ldo", "load_switch", "ideal_diode"}
 PROTECTION_TYPES = {"oring_diode", "ideal_diode", "load_switch"}
@@ -1107,6 +1108,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                             "error" if d["status"] == "error" else "unconfirmed")
         d["upstream_domains"] = parents
 
+    power_trace(domain_reports)
     err_n = sum(1 for f in findings if f["level"] == "error")
     unk_n = sum(1 for f in findings if f["level"] == "unknown")
     overall = (
@@ -1234,7 +1236,10 @@ def render_power_tree_svg(report):
 
 
 def _domain_evidence(domain):
-    reasons = [f["reason"] for f in domain["findings"]]
+    reasons = [f"[{f['id']}] {f['reason']} · {f['action']}" if "id" in f else f["reason"]
+               for f in domain["findings"]]
+    if domain.get("upstream_finding_ids"):
+        reasons.append("上游相关诊断 " + "、".join(domain["upstream_finding_ids"]))
     if "supply_path" in domain:
         for key, title in (("local_margin_ma", "局部额定余量"), ("capacity_ceiling_ma", "多源乐观上界")):
             if domain[key] is not None:
@@ -1315,11 +1320,13 @@ def _legacy_report(report):
     legacy["schema"] = "p8.3-powertree-v1"
     for d in legacy["domains"]:
         for key in ("local_margin_ma", "capacity_ceiling_ma", "demand_lower_bound_ma",
-                    "available_margin_ma", "supply_path", "upstream_domains", "scenarios"):
+                    "available_margin_ma", "supply_path", "upstream_domains", "scenarios", "upstream_finding_ids"):
             d.pop(key, None)
     for c in legacy["converters"]:
         c.pop("conditional_estimate", None)
     for f in legacy["findings"]:
+        f.pop("id", None)
+        f.pop("action", None)
         if f["code"] == "PT-TOPOLOGY":
             for key in ("output_domain", "topology", "vin_v", "vout_v"):
                 f.pop(key, None)

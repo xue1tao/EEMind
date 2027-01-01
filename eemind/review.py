@@ -123,7 +123,9 @@ def review(graph):
             # Preserve independently provable limits, without issuing a
             # compatibility verdict for a connection with wiring errors.
             def independent(level, code, reason):
-                if level == "error":
+                if code in ("LVL-02", "LVL-03"):
+                    add("unknown", code, f"若按声明方向传输数字信号，{reason}；接线异常，逻辑功能未确认")
+                elif level == "error":
                     add(level, code, reason)
             before = len(findings)
             margins = review_levels(declared, endpoints, independent)

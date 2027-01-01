@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 
 from .harness import COLOR_SWATCHES, wire_key
+from .trace import topology_trace
 
 
 def render(graph):
@@ -59,10 +60,14 @@ small{font-size:13px;color:#576b82}h1{font-size:30px}h2{letter-spacing:.03em}
         blocks.append("<p>按已接线端子和显式声明的设备核对。未见冲突仅限已实现规则，不代表整机可以上电。"
                       "点击组号查看组内全部针脚。</p>")
         rows = []
-        for row in sorted(results, key=lambda r: list(states).index(r["status"])):
+        traced = zip(results, topology_trace(graph))
+        for row, trace in sorted(traced, key=lambda pair: list(states).index(pair[0]["status"])):
             status = row["status"]
             badge = f'<strong class="{status}">{states[status]}</strong>'
-            why = "<br>".join(text(f["code"]+"　"+f["reason"]) for f in row["findings"])
+            why = "<br>".join(text(f["id"] + "　" + f["reason"] +
+                                   (" · " + f["action"] if f["action"] else "")) for f in trace["checks"])
+            if trace["related_groups"] and row.get("group"):
+                why += "<br>同端口相关组 " + "、".join(f"G{g:02}" for g in trace["related_groups"])
             if row.get("kind") == "mating":
                 ends = "直接对插 " + " ↔ ".join(map(text, row["ports"]))
                 rows.append((f"镜像后 {row['rotation_deg']}°", badge, ends, why))

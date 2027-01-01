@@ -24,6 +24,7 @@ from .testing import evaluate_test_plan, export_test_package
 from .recognition import recognize_interfaces, export_recognition
 from .datasheets import extract_datasheets, export_datasheets, apply_datasheet_decisions, write_datasheet_report
 from .powertree import analyze_power_tree, export_power_tree, render_power_tree_svg
+from .trace import topology_trace
 from .diagnose import diagnose as run_diagnose, export_diagnosis
 from .assistant import ask_assistant, export_assistant_reply, list_adapters
 from .repair import RepairError, apply_repair, preview_repair, project_fingerprint, propose_repairs
@@ -280,6 +281,7 @@ class Workbench:
             folder.mkdir(parents=True)
         graph["review"] = review(graph)
         write_report(_json(folder / "topology.json", graph))
+        graph["evidence"] = topology_trace(graph)
         return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph,
                     power_locks=power_locks(graph))
 
@@ -568,7 +570,7 @@ class Workbench:
         if request.get("export"):
             folder = base.directory / datetime.now().strftime("powertree-%Y%m%d-%H%M%S-%f")
             folder.mkdir()
-            report = export_power_tree(folder, graph, spec)
+            report = export_power_tree(folder, graph, spec, extended=True)
             return dict(self._save(Session(spec, base.snapshots, folder, base.source)),
                         powertree=report, svg=render_power_tree_svg(report))
         report = analyze_power_tree(graph, spec)
