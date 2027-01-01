@@ -281,8 +281,7 @@ class Workbench:
             folder.mkdir(parents=True)
         graph["review"] = review(graph)
         write_report(_json(folder / "topology.json", graph))
-        graph["evidence"] = topology_trace(graph)
-        return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph,
+        return dict(self._save(Session(spec, snapshots, folder, source)), graph=graph, evidence=topology_trace(graph),
                     power_locks=power_locks(graph))
 
     def electrical(self, request):
@@ -306,7 +305,7 @@ class Workbench:
         write_report(_json(folder / "topology.json", replay))
         if replay["wires"]:
             export_assembly(folder, replay)
-        return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay,
+        return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay, evidence=topology_trace(replay),
                     power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
                     snapshots=json.dumps(compact, ensure_ascii=False))
 
@@ -334,7 +333,7 @@ class Workbench:
         write_report(_json(folder / "topology.json", replay))
         if replay["wires"]:
             export_assembly(folder, replay)
-        return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay,
+        return dict(self._save(Session(spec, compact, folder, "offline")), graph=replay, evidence=topology_trace(replay),
                     power_locks=power_locks(replay), system=json.dumps(spec, ensure_ascii=False, indent=2),
                     snapshots=json.dumps(compact, ensure_ascii=False))
 
@@ -545,7 +544,7 @@ class Workbench:
             write_datasheet_report(folder, report)
             return dict(
                 self._save(Session(new_spec, compact, folder, "offline")),
-                graph=new_graph,
+                graph=new_graph, evidence=topology_trace(new_graph),
                 power_locks=power_locks(new_graph),
                 datasheet=report,
                 applied=applied,
@@ -670,7 +669,7 @@ class Workbench:
             }
             return dict(
                 saved_meta,
-                graph=applied["repaired_graph"],
+                graph=applied["repaired_graph"], evidence=topology_trace(applied["repaired_graph"]),
                 power_locks=power_locks(applied["repaired_graph"]),
                 record=applied["record"],
                 can_undo=True,
@@ -695,7 +694,7 @@ class Workbench:
             return dict(
                 saved_meta,
                 undone=True,
-                graph=graph,
+                graph=graph, evidence=topology_trace(graph),
                 power_locks=power_locks(graph),
                 system=json.dumps(restored_spec, ensure_ascii=False, indent=2),
                 snapshots=json.dumps(restored_snaps, ensure_ascii=False),
@@ -732,6 +731,7 @@ class Workbench:
                         replay=replay_source(original.spec, original.snapshots))
         if result["status"] == "solved":
             response["graph"] = read_json(folder / "topology.json")
+            response["evidence"] = topology_trace(response["graph"])
         return response
 
     def compare(self, request):

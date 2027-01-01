@@ -34,14 +34,13 @@ function terminal(pin,ep) {
     <small>${fact?esc(state[fact.status]+' · '+fact.source):'缺少端子声明'}</small></div>`;
 }
 
-export function evidence(graph,row) {
+export function evidence(graph,row,trace=null) {
   if (row.kind==='mating') return mateEvidence(row,graph.harness.mates.find(m=>m.ports[0]===row.ports[0]));
   const pins=new Map(graph.pins.map(p=>[key([p.board,p.ref,p.number]),p]));
   const endpoints=row.levels?[row.levels.driver,row.levels.receiver]:row.endpoints;
   const power=endpoints.some(ep=>pins.get(key(ep)).declaration?.protocol==='POWER');
   const note=power?'同一板内电源网络的重复引出仅计一次。':
     !row.levels?'本组未计算电平裕量。请结合端子类型和声明完整性复核。':'';
-  const trace=graph.evidence?.[graph.review.indexOf(row)];
   const reasons=row.findings.map((f,i)=>{
     const check=trace?.checks[i];
     return `<p><b>${esc(check?.id || f.code)}</b>　${esc(f.reason)} ${esc(check?.action || '')}</p>`;

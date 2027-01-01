@@ -716,7 +716,7 @@ $('rows').onclick=e=>{
   const index=+tr.dataset.index;
   if(e.target.closest('.inspect')){
     const row=graph().review[index];
-    dialog(row.levels?'电平裕量 · mV':'审查依据',evidence(graph(),row));
+    dialog(row.levels?'电平裕量 · mV':'审查依据',evidence(graph(),row,graph()===active().graph ? active().evidence?.[index] : null));
     $('modal').scrollTop=0;
     return;
   }
