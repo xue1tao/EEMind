@@ -204,6 +204,7 @@ async function run() {
     await click('#p8PtRecalc');
     await el('#p8Body:has-text("PT-OVERLOAD")').waitFor();
     assert.match(await el('#p8Body').innerText(), /超出 10/);
+    assert.match(await el('#p8Body').innerText(), /供电路径存在错误/);
     await shot('p83-powertree-overload');
     await click('[data-p8-tab="diagnose"]');
     await el('#p8Body:has-text("PT-OVERLOAD")').waitFor();

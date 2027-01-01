@@ -696,7 +696,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             if cap_ma is None and cap_mw is None:
                 msg = f"变换级 {conv['id']} ({conv['part_number']}) 缺少最大输出电流/功率容量，待核实"
                 c_issues.append(msg)
-                missing_reasons.append(msg)
+                # This rating constrains the output, not a known input draw.
                 add_finding("unknown", "PT-MISSING-CAPACITY", out_did, msg, converter=conv["id"])
             elif child_ma is not None:
                 if cap_ma is not None and child_ma > cap_ma:
@@ -1149,6 +1149,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     # loads fixed. Sibling headrooms compete for the same upstream budget.
     reports = {d["id"]: d for d in domain_reports}
     available = {}
+    # Cyclic domains already have local errors. Visit the remaining DAG from
+    # source to load. An alternative feed prevents proving all paths failed.
+    failed = {did for did, d in reports.items() if d["status"] == "error"}
     for did in reversed(finished):
         d = reports[did]
         dom = domains[did]
@@ -1156,6 +1159,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         if d["status"] != "ok" or did in blocked or len(d["feeds"]) != 1:
             room = None
         parents = sorted({c["input_domain"] for c in dom["incoming_converters"]})
+        if parents and not dom["sources"] and failed.issuperset(parents):
+            failed.add(did)
         if room is not None and parents:
             c = conv_results.get(dom["incoming_converters"][0]["id"])
             upstream = available.get(parents[0])
@@ -1168,7 +1173,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         available[did] = room
         d["available_margin_ma"] = _display(room) if room is not None else None
         d["supply_path"] = ("confirmed" if room is not None else
-                            "error" if d["status"] == "error" else "unconfirmed")
+                            "error" if did in failed else "unconfirmed")
         d["upstream_domains"] = parents
 
     power_trace(domain_reports)
@@ -1308,7 +1313,10 @@ def _domain_evidence(domain):
             if domain[key] is not None:
                 reasons.append(f"{title} {domain[key]} mA")
         room = domain["available_margin_ma"]
-        reasons.append(f"单支路可增载 {room} mA" if room is not None else "供电路径可用余量未确认")
+        if domain["supply_path"] == "error":
+            reasons.append("供电路径存在错误，禁止据局部余量增载")
+        else:
+            reasons.append(f"单支路可增载 {room} mA" if room is not None else "供电路径可用余量未确认")
     if domain["total_current_ma"] is None and domain["has_missing_data"]:
         reasons.append("合计未定，分项仅列已知贡献")
     for case in domain.get("scenarios", []):

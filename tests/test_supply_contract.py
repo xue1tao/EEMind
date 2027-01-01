@@ -95,3 +95,55 @@ class PartialBudgetTests(unittest.TestCase):
         c, = r["converters"]
         self.assertEqual(c["conditional_estimate"]["input_current_ma"], 50)
         self.assertIsNone(c["input_current_ma"])
+
+class PathEvidenceTests(unittest.TestCase):
+    def test_missing_output_rating_does_not_erase_input_budget(self):
+        c = stage(efficiency=.8)
+        del c["max_current_ma"]
+        r = run_tree(dict(sources=[source()], converters=[c],
+                          loads=[dict(id="out", board="b", net="y", load_ma=80)]))
+        self.assertEqual(domain(r, "x")["available_margin_ma"], 48)
+        self.assertEqual(domain(r, "y")["supply_path"], "unconfirmed")
+        self.assertEqual(r["overall_status"], "unknown")
+
+    def test_two_independent_faults_and_repaired_controls(self):
+        from eemind.powertree import export_power_tree
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from test_budget_bounds import GRAPH
+        import csv
+        for left, right in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            t = dict(sources=[source(limit=1000)], converters=[], loads=[])
+            for name, fault in (("a", left), ("b", right), ("c", 0)):
+                t["converters"].extend([dict(stage(name, end=name, efficiency=.8),
+                                              max_current_ma=30 if fault else 100),
+                                        stage(name+"2", name, name+"2", 5, 2, efficiency=.8)])
+                t["loads"].append(dict(id="load"+name, board="b", net=name+"2", load_ma=100))
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                r = export_power_tree(root, GRAPH, power_tree_override=t, extended=True)
+                rows = {x[0]: x[-1] for x in csv.reader((root/"power_tree.csv").read_text(
+                    encoding="utf-8-sig").splitlines())}
+                html = (root/"power_tree.html").read_text(encoding="utf8")
+                for name, fault in (("a", left), ("b", right), ("c", 0)):
+                    parent, d = domain(r, name), domain(r, name+"2")
+                    self.assertEqual(d["status"], "ok")
+                    self.assertEqual(d["local_margin_ma"], 400)
+                    ids = [f["id"] for f in parent["findings"] if f["code"] == "PT-OVERLOAD"]
+                    self.assertEqual(len(ids), fault)
+                    self.assertEqual(d["upstream_finding_ids"], ids)
+                    self.assertEqual(d["supply_path"], "error" if fault else "confirmed")
+                    self.assertEqual(d["available_margin_ma"] is None, bool(fault))
+                    if fault:
+                        for content in (html, rows[d["id"]]):
+                            self.assertIn(ids[0], content)
+                            self.assertIn("供电路径存在错误", content)
+
+    def test_alternate_feed_keeps_path_unconfirmed(self):
+        t = dict(sources=[source(limit=1), dict(source("y", 5), id="backup")],
+                 converters=[stage(efficiency=.9, reverse_blocking=True)],
+                 loads=[dict(id="device", board="b", net="y", load_ma=10)])
+        r = run_tree(t)
+        self.assertEqual(domain(r, "x")["status"], "error")
+        self.assertEqual(domain(r, "y")["supply_path"], "unconfirmed")
+        self.assertIsNone(domain(r, "y")["available_margin_ma"])

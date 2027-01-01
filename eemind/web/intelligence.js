@@ -652,7 +652,7 @@ export function openIntelligence({api: send, icon, say, active, getCurrent, onCl
       <td>${domainEvidence(d)}
         <div>${d.local_margin_ma != null ? '局部额定余量 ' + esc(d.local_margin_ma) + ' mA' : ''}
         ${d.capacity_ceiling_ma != null ? '多源乐观上界 ' + esc(d.capacity_ceiling_ma) + ' mA' : ''}</div>
-        <strong>${d.available_margin_ma != null ? '单支路可增载 ' + esc(d.available_margin_ma) + ' mA' : '供电路径可用余量未确认'}</strong></td>
+        <strong>${d.supply_path === 'error' ? '供电路径存在错误，禁止据局部余量增载' : d.available_margin_ma != null ? '单支路可增载 ' + esc(d.available_margin_ma) + ' mA' : '供电路径可用余量未确认'}</strong></td>
     </tr>`).join('') || '<tr><td colspan="9" class="empty">未检测到电源域</td></tr>';
 
     const convRows = r.converters.map(cv => `<tr>
