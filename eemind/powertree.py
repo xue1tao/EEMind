@@ -546,17 +546,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             return eval_cache[did]
         dom = domains[did]
         visiting = set(visiting or ())
-        if did in cycle_nodes or did in visiting:
-            res = {
-                "domain_id": did, "in_cycle": True,
-                "direct_load_ma": 0.0, "direct_load_mw": 0.0,
-                "downstream_reflected_ma": 0.0, "downstream_reflected_mw": 0.0,
-                "total_current_ma": None, "total_power_mw": None,
-                "has_missing_data": True, "missing_reasons": ["供电环路导致预算不可计算"],
-            }
-            eval_cache[did] = res
-            return res
-
+        in_cycle = did in cycle_nodes or did in visiting
         visiting.add(did)
         dom_v = dom["nominal_v"]
         direct_ma = Fraction(0)
@@ -568,7 +558,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         if not dom_v and any(feed.get("max_power_mw") is not None
                              for feed in dom["sources"] + dom["incoming_converters"]):
             missing_reasons.append("缺少核对功率上限的电压")
-        incomplete_load = dom["tap_conflict"]
+        incomplete_load = in_cycle or dom["tap_conflict"]
+        if in_cycle:
+            missing_reasons.append("供电环路仅保留本域直载和环外支路下限")
 
         # Direct loads (already deduplicated per (board, net) for declarations!)
         load_breakdown = []
@@ -649,9 +641,12 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         for conv in dom["outgoing_converters"]:
             out_did = conv["output_domain"]
             out_dom = domains[out_did]
+            # Cut feedback before reflection, retaining independent local loads.
+            if in_cycle and out_did in cycle_nodes:
+                continue
             child = eval_domain(out_did, visiting)
             # A shared domain's demand cannot be charged in full to each converter.
-            child_ma = None if out_dom["shared"] else child["total_current_ma"]
+            child_ma = None if out_dom["shared"] or child["in_cycle"] else child["total_current_ma"]
             child_missing = child["has_missing_data"]
 
             vin = conv.get("vin_v") if conv.get("vin_v") is not None else dom_v
@@ -791,10 +786,10 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 downstream_ma += in_ma
                 if in_mw is not None:
                     downstream_mw += in_mw
-            elif (child_ma is not None and not voltage_invalid
-                  and not out_dom["shared"] and not dom["ambiguous_voltage"]):
-                # Known contribution only. Do not assign one shared load to every input.
-                bound = _exact(iq) + (child_ma if linear else 0)
+            elif not voltage_invalid and not child["in_cycle"]:
+                # Declared active-stage Iq is per device, independent of load sharing.
+                transfer = linear and child_ma is not None and not dom["ambiguous_voltage"]
+                bound = _exact(iq) + (child_ma if transfer else 0)
                 downstream_ma += bound
                 if bound:
                     msg = (f"变换级 {conv['id']} 仅计已知贡献 {_display(bound)} mA"
@@ -848,7 +843,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         has_missing = bool(missing_reasons)
         res = {
             "domain_id": did,
-            "in_cycle": False,
+            "in_cycle": in_cycle,
             "direct_load_ma": direct_ma,
             "direct_load_mw": direct_mw,
             "downstream_reflected_ma": downstream_ma,
@@ -1125,7 +1120,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         d = matches[0]
         voltage = scenario["voltage_v"]
         ev = eval_cache[d["id"]]
-        known = ev["total_current_ma"] if voltage == d["nominal_v"] else None
+        known = ev["total_current_ma"] if voltage == d["nominal_v"] and not d["in_cycle"] else None
         # At a different operating voltage, reuse only directly declared loads.
         if known is None and not domains[d["id"]]["outgoing_converters"] and not d["in_cycle"]:
             loads = domains[d["id"]]["loads"]

@@ -53,3 +53,45 @@ class OperatingPointTests(unittest.TestCase):
 
     def test_dual_amount_impossible_in_window(self):
         self.assertEqual(run_tree(circuit(load_ma=100, load_mw=1200))["overall_status"], "error")
+
+class PartialBudgetTests(unittest.TestCase):
+    def test_cycle_preserves_local_loads_in_both_orders(self):
+        t = dict(converters=[stage("a", efficiency=.8),
+                             dict(stage("b", "y", "x", 5, 10, efficiency=.7), topology="boost")],
+                 loads=[dict(id="p", board="b", net="x", load_mw=630),
+                        dict(id="i", board="b", net="y", load_ma=81)])
+        for _ in range(2):
+            t["converters"].reverse()
+            r = run_tree(t)
+            for net, expected in (("x", 63), ("y", 81)):
+                d = domain(r, net)
+                self.assertTrue(d["in_cycle"])
+                self.assertEqual(d["direct_load_ma"], expected)
+                self.assertEqual(d["demand_lower_bound_ma"], expected)
+                self.assertIsNone(d["total_current_ma"])
+                self.assertIsNone(d["available_margin_ma"])
+                self.assertEqual(len(d["loads"]), 1)
+
+    def test_shared_output_charges_only_declared_static_current(self):
+        t = dict(sources=[source(limit=6)], converters=[
+            stage("one", iq=3, efficiency=.9, reverse_blocking=True),
+            stage("two", iq=4, efficiency=.8, reverse_blocking=True)],
+            loads=[dict(id="out", board="b", net="y", load_ma=193)])
+        for _ in range(2):
+            r = run_tree(t)
+            d = domain(r, "x")
+            self.assertEqual(d["demand_lower_bound_ma"], 7)
+            self.assertEqual(d["margin_ma"], -1)
+            self.assertIsNone(d["total_current_ma"])
+            self.assertTrue(all(c["input_current_ma"] is None for c in r["converters"]))
+            t["converters"].reverse()
+
+    def test_conditional_is_separate_from_static_draw(self):
+        t = dict(sources=[source(), source(voltage=13)], converters=[stage(iq=7, efficiency=.5)],
+                 loads=[dict(id="out", board="b", net="y", load_ma=43)])
+        r = run_tree(t)
+        self.assertEqual(domain(r, "x")["demand_lower_bound_ma"], 7)
+        self.assertIsNone(domain(r, "x")["total_current_ma"])
+        c, = r["converters"]
+        self.assertEqual(c["conditional_estimate"]["input_current_ma"], 50)
+        self.assertIsNone(c["input_current_ma"])

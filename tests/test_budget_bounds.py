@@ -71,7 +71,10 @@ class BudgetTests(unittest.TestCase):
         t["converters"][0]["efficiency"] = 0.8
         self.assertEqual(domain(run_tree(t), "x")["total_current_ma"], 101)
         t["converters"].append(stage("other", iq=4))
-        self.assertEqual(domain(run_tree(t), "x")["downstream_reflected_ma"], 0)
+        d = domain(run_tree(t), "x")
+        self.assertEqual(d["downstream_reflected_ma"], 6)
+        self.assertEqual(d["demand_lower_bound_ma"], 105)
+        self.assertIsNone(d["total_current_ma"])
 
     def test_conditional_estimate_never_enters_actual_budget(self):
         t = tree(0)
