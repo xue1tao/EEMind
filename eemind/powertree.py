@@ -229,8 +229,9 @@ def _display(value, digits=4):
 def _nominal_v(range_v=None, voltage_v=None):
     if voltage_v is not None:
         return float(voltage_v)
-    if range_v is not None:
-        return float((_exact(range_v[0]) + _exact(range_v[1])) / 2)
+    # A receiving window or a midpoint does not establish an operating point.
+    if range_v and range_v[0] == range_v[1] and range_v[0] > 0:
+        return float(range_v[0])
     return None
 
 
@@ -310,7 +311,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 "net": rkey[1],
                 "load_ma": float(decl["load_ma"]) if "load_ma" in decl else None,
                 "load_mw": None,
-                "voltage_v": _nominal_v(decl.get("range_v")),
+                "voltage_v": None,
                 "range_v": decl.get("range_v"),
                 "backfeed_capable": False,
                 "taps": taps,
@@ -338,7 +339,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         rail_sinks[rkey].append({
             **ld,
             "origin": "power_tree",
-            "voltage_v": _nominal_v(ld.get("range_v"), ld.get("voltage_v")),
+            "voltage_v": ld.get("voltage_v"),
             "taps": sorted(set(rail_taps.get(rkey, []))),
         })
 
@@ -460,13 +461,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
 
         # Keep a common operating point only if every feed supports it.
         feeds = [(src.get("voltage_v"), src.get("range_v")) for src in dom["sources"]]
-        feeds.extend((c.get("vout_v"), c.get("vout_range_v")) for c in dom["incoming_converters"])
+        feeds.extend((_nominal_v(c.get("vout_range_v"), c.get("vout_v")), c.get("vout_range_v")) for c in dom["incoming_converters"])
         dom["shared"] = len(feeds) > 1
         voltages = {v for v, _ in feeds}
-        if not dom["shared"] and not voltages - {None}:
-            voltages = {c["vin_v"] for c in dom["outgoing_converters"] if "vin_v" in c}
-            if not voltages:
-                voltages = {ld["voltage_v"] for ld in dom["loads"] if ld.get("voltage_v") is not None}
         ambiguous = len(voltages) > 1 or (dom["shared"] and None in voltages)
         nominal = None if ambiguous else next(iter(voltages), None)
         dom["ambiguous_voltage"] = ambiguous
@@ -579,7 +576,21 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             lma = _exact(ld.get("load_ma"))
             lmw = ld.get("load_mw")
             lv = dom_v
-            if lma is not None and lmw is not None and lv and lma * _exact(lv) != _exact(lmw):
+            if lma is not None and lmw is not None and not lv:
+                # The ratio may disprove consistency but cannot select a supply.
+                windows = dom["windows"]
+                impossible = (not lma and bool(lmw)) or (
+                    lma and windows and all(w and not _exact(w[0]) * lma <= _exact(lmw)
+                                            <= _exact(w[1]) * lma for w in windows))
+                msg = (f"负载 {ld['id']} 双量声明与电压窗口矛盾" if impossible else
+                       f"负载 {ld['id']} 无唯一工作电压，双量声明待核实")
+                add_finding("error" if impossible else "unknown",
+                            "PT-LOAD-CONFLICT" if impossible else "PT-MISSING-VOLTAGE",
+                            did, msg, load_id=ld["id"])
+                incomplete_load = True
+                missing_reasons.append(msg)
+                lma = lmw = None
+            elif lma is not None and lmw is not None and lv and lma * _exact(lv) != _exact(lmw):
                 msg = (f"负载 {ld['id']} 在 {lv} V 下声明 {_display(lma)} mA 对应 "
                        f"{_display(lma * _exact(lv))} mW，与声明 {lmw} mW 矛盾，两项均不计入确定需求")
                 add_finding("error", "PT-LOAD-CONFLICT", did, msg, load_id=ld["id"])
@@ -593,7 +604,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 lma = _exact(lmw) / _exact(lv)
             elif lmw is None and lma is not None and lv:
                 lmw = float(lma * _exact(lv))
-            if lma is None:
+            if lma is None and ld.get("load_ma") is None:
                 incomplete_load = True
                 if lmw is not None:
                     code = "PT-MISSING-VOLTAGE"
@@ -604,7 +615,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                 msg = f"{did} ({dom['label']}) 分支负载 {ld['id']} {detail}"
                 missing_reasons.append(msg)
                 add_finding("unknown", code, did, msg, load_id=ld["id"])
-            else:
+            elif lma is not None:
                 direct_ma += lma
                 if lmw is not None:
                     direct_mw += lmw
@@ -905,7 +916,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         for c in dom["incoming_converters"]:
             feeds.append({
                 "kind": "converter", "id": c["id"], "board": c["board"], "net": c["output_net"],
-                "voltage_v": c.get("vout_v"), "range_v": c.get("vout_range_v"),
+                "voltage_v": _nominal_v(c.get("vout_range_v"), c.get("vout_v")),
+                "range_v": c.get("vout_range_v"),
                 "max_current_ma": c.get("max_current_ma"), "max_power_mw": c.get("max_power_mw"),
                 "reverse_blocking": bool(c.get("reverse_blocking", False)),
                 "source": c.get("source", ""),
@@ -956,6 +968,26 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                             f"{_display(sum(upper))} mW，至少超出 {_display(minimum_mw - sum(upper))} mW",
                             feeds=sorted(f["id"] for f in feeds))
 
+            # For one bounded source, intersect both rating constraints in V.
+            # A nonempty intersection alone cannot confirm an operating point.
+            if len(feeds) == 1 and dom["supply_range_v"]:
+                low, high = map(_exact, dom["supply_range_v"])
+                ma = ev["total_current_ma"]
+                imax = _exact(feeds[0].get("max_current_ma"))
+                pmax = _exact(feeds[0].get("max_power_mw"))
+                if ma and pmax is not None:
+                    high = min(high, (pmax - minimum_mw) / ma)
+                if minimum_mw and imax is not None:
+                    if imax > ma:
+                        low = max(low, minimum_mw / (imax - ma))
+                    else:
+                        high = -1
+                if high < low and not any(f["domain"] == did and f["code"] == "PT-OVERLOAD"
+                                          for f in findings):
+                    add_finding("error", "PT-OVERLOAD", did,
+                                f"{did} 电压窗口内无工作点可同时满足电流和功率额度"
+                                f"（已知需求至少 {_display(ma)} mA 加 {_display(minimum_mw)} mW）")
+
         # Dual / multi-source & backfeed analysis
         if len(feeds) > 1:
             unblocked = [f for f in feeds if not f["reverse_blocking"] and not has_backfeed_prot]
@@ -980,7 +1012,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         elif len(feeds) == 0 and (dom["loads"] or dom["outgoing_converters"]):
             add_finding("unknown", "PT-NO-SOURCE", did,
                         f"{did} ({dom['label']}) 存在负载或下游变换级，但未声明上游供电来源"
-                        + ("，电压仅取自下游声明" if dom["nominal_v"] is not None else ""))
+                        + ("，电压线索仅取自下游声明，不能作为供电工作点"
+                           if any(c.get("vin_v") is not None for c in dom["outgoing_converters"])
+                           or any(ld.get("voltage_v") is not None for ld in dom["loads"]) else ""))
 
         # Check backfeed_capable downstream load connected to non-blocking feed
         bf_loads = [ld for ld in dom["loads"] if ld.get("backfeed_capable")]
@@ -1047,7 +1081,8 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             margin_ma = None
         # Partial sums prove lower-bound overloads but are not total demand.
         complete = not ev.get("incomplete_load")
-        if complete and supply_limit_ma is not None and ev["total_current_ma"] is not None:
+        rating_complete = dom["nominal_v"] or not any(f["max_power_mw"] for f in feeds)
+        if complete and rating_complete and supply_limit_ma is not None and ev["total_current_ma"] is not None:
             local_room[did] = supply_limit_ma - ev["total_current_ma"]
         domain_reports.append({
             "local_margin_ma": _display(local_room[did]) if did in local_room else None,
