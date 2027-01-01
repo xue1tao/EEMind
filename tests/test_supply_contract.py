@@ -147,3 +147,22 @@ class PathEvidenceTests(unittest.TestCase):
         self.assertEqual(domain(r, "x")["status"], "error")
         self.assertEqual(domain(r, "y")["supply_path"], "unconfirmed")
         self.assertIsNone(domain(r, "y")["available_margin_ma"])
+
+    def test_bad_conversion_is_not_a_failed_sibling_path(self):
+        for invalid in (dict(vout_v=14), dict(vin_range_v=[11, 13])):
+            for overloaded in (False, True):
+                t = dict(sources=[source(limit=1 if overloaded else 500)],
+                         converters=[dict(stage("branch", efficiency=.8), **invalid),
+                                     stage("parallel", end="z", efficiency=.9),
+                                     stage("tail", "z", "leaf", 5, 2, efficiency=.7)],
+                         loads=[dict(id="base", board="b", net="x", load_ma=2)])
+                for _ in range(2):
+                    t["converters"].reverse()
+                    r = run_tree(t)
+                    self.assertEqual(domain(r, "x")["status"], "error")
+                    self.assertEqual(domain(r, "y")["supply_path"], "error")
+                    for net in ("z", "leaf"):
+                        d = domain(r, net)
+                        self.assertEqual(d["status"], "ok")
+                        self.assertEqual(d["supply_path"], "error" if overloaded else "unconfirmed")
+                        self.assertIsNone(d["available_margin_ma"])

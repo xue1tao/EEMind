@@ -1151,7 +1151,15 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
     available = {}
     # Cyclic domains already have local errors. Visit the remaining DAG from
     # source to load. An alternative feed prevents proving all paths failed.
-    failed = {did for did, d in reports.items() if d["status"] == "error"}
+    # Input-range and direction faults are reported on the input domain,
+    # but invalidate only that edge. A simultaneous source overload still
+    # affects every branch supplied from it.
+    edge_faults = {"PT-VIN-RANGE", "PT-TOPOLOGY"}
+    bad_edges = {f["converter"] for f in findings
+                 if f["level"] == "error" and f["code"] in edge_faults}
+    failed = {did for did, d in reports.items()
+              if any(f["level"] == "error" and f["code"] not in edge_faults
+                     for f in d["findings"])}
     for did in reversed(finished):
         d = reports[did]
         dom = domains[did]
@@ -1159,7 +1167,9 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         if d["status"] != "ok" or did in blocked or len(d["feeds"]) != 1:
             room = None
         parents = sorted({c["input_domain"] for c in dom["incoming_converters"]})
-        if parents and not dom["sources"] and failed.issuperset(parents):
+        if parents and not dom["sources"] and all(
+                c["input_domain"] in failed or c["id"] in bad_edges
+                for c in dom["incoming_converters"]):
             failed.add(did)
         if room is not None and parents:
             c = conv_results.get(dom["incoming_converters"][0]["id"])
@@ -1173,7 +1183,7 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         available[did] = room
         d["available_margin_ma"] = _display(room) if room is not None else None
         d["supply_path"] = ("confirmed" if room is not None else
-                            "error" if did in failed else "unconfirmed")
+                            "error" if did in failed or d["status"] == "error" else "unconfirmed")
         d["upstream_domains"] = parents
 
     power_trace(domain_reports)
