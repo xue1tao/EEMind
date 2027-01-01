@@ -68,6 +68,7 @@ def power_trace(domains):
             f["id"] = reference(code, d["rails"], f["reason"])
             f["action"] = {
                 "PT-OVERLOAD": "核对负载、上游容量及变换效率",
+                "PT-LOAD-CONFLICT": "核对同一工作点下的负载电流、功率及单位",
                 "PT-TOPOLOGY": "核对转换拓扑与输入输出方向",
                 "PT-GND-SHORT": "核对电源与地的连通关系",
                 "PT-CYCLE": "检查循环供电路径和独立来源",

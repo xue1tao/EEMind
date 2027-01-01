@@ -218,3 +218,32 @@ class Traceability(unittest.TestCase):
             legacy = json.loads((path / "power_tree.json").read_bytes())
             self.assertNotIn("id", legacy["findings"][0])
             self.assertNotIn("action", legacy["domains"][0]["findings"][0])
+
+
+class PowerUnits(unittest.TestCase):
+    def test_disagreeing_load_is_not_a_valid_budget(self):
+        for power in (749.9999, 750, 750.0001):
+            t = circuit("buck", 10, 5, 150)
+            t["loads"][-1]["load_mw"] = power
+            report = run_tree(t)
+            if power == 750:
+                self.assertEqual(report["overall_status"], "ok")
+                self.assertEqual(domain(report, "y")["total_current_ma"], 150)
+            else:
+                self.assertEqual(report["overall_status"], "error")
+                self.assertIn("PT-LOAD-CONFLICT", {f["code"] for f in report["findings"]})
+                for net in ("x", "y"):
+                    self.assertIsNone(domain(report, net)["total_current_ma"])
+
+    def test_power_bound_without_selected_voltage(self):
+        for power in (1999.9999, 2000, 2000.0001):
+            sources = [source("x", 9), source("x", 12)]
+            for s in sources:
+                s.pop("max_current_ma")
+                s["max_power_mw"] = 1000
+            t = dict(sources=sources, loads=[dict(board="b", net="x", id="lamp", load_mw=power)])
+            r = run_tree(t)
+            self.assertEqual(r["overall_status"], "error" if power > 2000 else "unknown")
+            self.assertIsNone(domain(r, "x")["total_current_ma"])
+            sources[1].pop("max_power_mw")
+            self.assertEqual(run_tree(t)["overall_status"], "unknown")

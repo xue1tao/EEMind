@@ -26,7 +26,7 @@ PRIORITY_LABELS = {
 P0_CODES = {
     "PWR-01", "PWR-05", "PWR-08", "UART-01", "GPIO-02", "LVL-04",
     "PT-GND-SHORT", "PT-VOLTAGE-MISMATCH", "PT-VIN-RANGE", "PT-VOUT-RANGE", "PT-SOURCE-RANGE", "PT-CYCLE",
-    "PT-BACKFEED", "PT-OVERLOAD", "PT-TOPOLOGY",
+    "PT-BACKFEED", "PT-OVERLOAD", "PT-TOPOLOGY", "PT-LOAD-CONFLICT",
 }
 P1_CODES = {
     "LINK-01", "UART-02", "CAN-01", "I2C-01", "I2C-03", "I2C-04", "I2C-05",
@@ -475,7 +475,7 @@ def diagnose(graph, spec=None, snapshots=None, *, extra_docs=None):
             cat, dkey = "power_backfeed_or_dual", ("power_dual", dom_nets)
         elif code == "PT-CYCLE":
             cat, dkey = "power_cycle", ("power_cycle", tuple(sorted(f.get("cycle") or [did])))
-        elif code in ("PT-VIN-RANGE", "PT-VOUT-RANGE", "PT-SOURCE-RANGE", "PT-VOLTAGE-MISMATCH", "PT-GND-SHORT", "PT-TOPOLOGY"):
+        elif code in ("PT-VIN-RANGE", "PT-VOUT-RANGE", "PT-SOURCE-RANGE", "PT-VOLTAGE-MISMATCH", "PT-GND-SHORT", "PT-TOPOLOGY", "PT-LOAD-CONFLICT"):
             cat, dkey = "voltage_or_level", ("power_voltage", dom_nets, code)
         else:
             cat, dkey = "missing_or_unknown", ("power_missing", dom_nets)

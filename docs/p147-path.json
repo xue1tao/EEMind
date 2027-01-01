@@ -1,0 +1,50 @@
+{
+  "boards": [
+    {
+      "id": "board",
+      "project": "EEMind-Power",
+      "connectors": [
+        "J1"
+      ]
+    }
+  ],
+  "power_tree": {
+    "sources": [
+      {
+        "id": "rail",
+        "board": "board",
+        "net": "input",
+        "voltage_v": 10,
+        "max_current_ma": 100
+      }
+    ],
+    "converters": [
+      {
+        "id": "aux",
+        "board": "board",
+        "topology": "buck",
+        "input_net": "input",
+        "output_net": "output",
+        "vin_v": 10,
+        "vout_v": 5,
+        "iq_ma": 2,
+        "max_current_ma": 500,
+        "efficiency": 0.9
+      }
+    ],
+    "loads": [
+      {
+        "id": "direct",
+        "board": "board",
+        "net": "input",
+        "load_ma": 0
+      },
+      {
+        "id": "standby",
+        "board": "board",
+        "net": "output",
+        "load_ma": 180
+      }
+    ]
+  }
+}

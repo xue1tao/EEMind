@@ -1,5 +1,7 @@
 # P13.1 · 同一组 EEMind 任务的模型实测
 
+[P14.7 工程验证](../docs/p147.md) · 额定余量、供电路径、复合故障和严格判卷变化。
+
 [P13.3 兼容性复核报告](REPORT.md) 收录 **Codex、Antigravity（Gemini Neon）及 Claude Code（CC Switch 接入 deepseek-flash）三份操作记录**。每份均完成五项任务。五条 CLI 命令复跑一致，18 份导出匹配，五项结构化结论匹配。范围为模型操作本地工具和解释结果，不涉及云端模型 API 适配器。厂商归属仍需对照平台记录，竞赛认可情况以主办方审核为准。
 
 [Codex 逐项记录](codex/README.md) · [脱敏证据](codex/evidence.zip) · [复核报告](codex/score.json) · [固定源码](https://github.com/xue1tao/EEMind/tree/b9376b0f5eb0ab73718f6bcc4a3ab26000c119d4)

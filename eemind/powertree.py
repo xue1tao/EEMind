@@ -579,6 +579,16 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
             lma = _exact(ld.get("load_ma"))
             lmw = ld.get("load_mw")
             lv = dom_v
+            if lma is not None and lmw is not None and lv and lma * _exact(lv) != _exact(lmw):
+                msg = (f"负载 {ld['id']} 在 {lv} V 下声明 {_display(lma)} mA 对应 "
+                       f"{_display(lma * _exact(lv))} mW，与声明 {lmw} mW 矛盾，两项均不计入确定需求")
+                add_finding("error", "PT-LOAD-CONFLICT", did, msg, load_id=ld["id"])
+                incomplete_load = True
+                missing_reasons.append(msg)
+                load_breakdown.append(dict(id=ld["id"], board=ld["board"], net=ld["net"],
+                                           load_ma=None, load_mw=None, taps=ld.get("taps", []),
+                                           source=ld.get("source", "")))
+                continue
             if lma is None and lmw is not None and lv:
                 lma = _exact(lmw) / _exact(lv)
             elif lmw is None and lma is not None and lv:
@@ -925,6 +935,27 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
                                 required_ma=_display(minimum), limit_ma=_display(ceiling),
                                 overload_ma=_display(minimum - ceiling))
 
+        # A power ceiling remains testable when no unique operating voltage
+        # exists. Use direct power-only loads once; never infer sharing.
+        if feeds and not dom["nominal_v"] and not ev["in_cycle"]:
+            minimum_mw = sum(_exact(ld["load_mw"]) for ld in dom["loads"]
+                        if ld.get("load_ma") is None and ld.get("load_mw") is not None)
+            upper = []
+            for feed, window in zip(feeds, dom["windows"]):
+                limits = []
+                if feed.get("max_power_mw") is not None:
+                    limits.append(_exact(feed["max_power_mw"]))
+                if window and window[1] > 0 and feed.get("max_current_ma") is not None:
+                    limits.append(_exact(window[1]) * _exact(feed["max_current_ma"]))
+                if not limits:
+                    break
+                upper.append(min(limits))
+            if len(upper) == len(feeds) and minimum_mw > sum(upper):
+                add_finding("error", "PT-OVERLOAD", did,
+                            f"{did} 已知直接负载至少 {_display(minimum_mw)} mW，超出额定功率上界之和 "
+                            f"{_display(sum(upper))} mW，至少超出 {_display(minimum_mw - sum(upper))} mW",
+                            feeds=sorted(f["id"] for f in feeds))
+
         # Dual / multi-source & backfeed analysis
         if len(feeds) > 1:
             unblocked = [f for f in feeds if not f["reverse_blocking"] and not has_backfeed_prot]
@@ -1063,9 +1094,11 @@ def analyze_power_tree(graph, spec=None, power_tree_override=None):
         # At a different operating voltage, reuse only directly declared loads.
         if known is None and not domains[d["id"]]["outgoing_converters"] and not d["in_cycle"]:
             loads = domains[d["id"]]["loads"]
-            if all(x.get("load_ma") is not None or x.get("load_mw") is not None for x in loads):
+            if all((x.get("load_ma") is not None) != (x.get("load_mw") is not None) for x in loads):
                 known = sum((_exact(x["load_ma"]) if x.get("load_ma") is not None else
                              _exact(x["load_mw"]) / _exact(voltage)) for x in loads)
+        if any(f["code"] == "PT-LOAD-CONFLICT" for f in d["findings"]):
+            known = None
         result = dict(name=scenario["name"], voltage_v=voltage, shares_ppm=shares, allocations=[])
         for f, window in zip(d["feeds"], domains[d["id"]]["windows"]):
             share = shares[f["id"]]
