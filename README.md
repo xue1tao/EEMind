@@ -8,6 +8,8 @@
 
 [参赛开发分支](https://github.com/xue1tao/EEMind/tree/work/codex-p9) · [目标验收表](ACCEPTANCE.md) · [七例复现](#评委快速复现) · [视频简介](docs/contest.md) · [P13 模型实测与验证包](validation/README.md)
 
+[P14.10 Agent 操作与复核](validation/p1410/README.md)　[离线 CLI、Skill 与八个 MCP 工具](docs/p1410.md)。Codex 20 项本地操作已复算，未联测其他厂商在线 API。
+
 [P14.9 供电结论与验证边界](docs/p149.md)　电压窗口何时可以用于功率折算？用独立算例核对环路直载、多源静态电流和上游故障对增载的影响。
 
 [P14.7 故障隔离与路径预算](docs/p147.md)　输出级还有 320 mA，输入电源却已超载。用三个工况核对局部余量和实际可增载量。P14.7.5 第三轮严格直接 302/336、同因合并 307/336，原始 302/336、308/336 保留。
