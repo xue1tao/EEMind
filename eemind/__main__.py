@@ -461,7 +461,11 @@ def prepare(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    import sys
+    from . import protocol
+    if sys.argv[1:2] and sys.argv[1] in protocol.OPERATIONS:
+        return protocol.run(sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Agent: capabilities, doctor, explain, verify (--json)")
     parser.add_argument("mode", choices=["cubemx", "replay", "live", "topology", "solve", "compare", "ui", "check", "prepare", "assembly", "select", "ampacity", "route", "drawing", "manufacture", "testplan", "pincheck", "recognize", "datasheet", "powertree", "diagnose", "ask", "repair"])
     parser.add_argument("--project", action="append", default=[], metavar="ID=PROJECT",
                         help="Board instance for prepare (repeat for multiple boards)")
